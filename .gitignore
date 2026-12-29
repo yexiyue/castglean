@@ -40,3 +40,6 @@ src/locales/**/messages.js
 
 # Python experiment bytecode; raw experiment data lives in src-tauri/target.
 __pycache__/
+
+# Downloaded TaleChime GPU programs for desktop packaging.
+/gpu/

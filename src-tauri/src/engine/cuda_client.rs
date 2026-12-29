@@ -1,16 +1,16 @@
 //! Desktop-owned worker process. Staging is deleted only after child teardown.
 use super::cuda::diagnostics::Fault;
-use crate::chapter_audio::WorkerUnit;
 use anyhow::{Context, ensure};
 use std::{path::Path, process::Stdio, time::Duration};
 use talechime::Pcm;
-use talechime::isolated::{self, Channel, ChannelError, Failure, MAX_PCM_BYTES, Outcome};
+use talechime::isolated::{
+    self, Channel, ChannelError, Command, Failure, MAX_PCM_BYTES, Outcome, Synthesis,
+};
 use tokio::{
     io::BufReader,
     process::{Child, ChildStdin, ChildStdout},
 };
 
-type Command = talechime::isolated::Command<WorkerUnit>;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(360);
 
 pub(crate) struct CudaClient {
@@ -28,10 +28,83 @@ fn checked(outcome: Outcome, stage: &'static str) -> anyhow::Result<Outcome> {
         Failure::DeviceUnavailable => "device_unavailable",
         Failure::ModelUnavailable => "model_unavailable",
         Failure::UnexpectedCommand => "unexpected_command",
+        Failure::InstallationFailed => "installation_failed",
         Failure::SynthesisFailed => "synthesis_failed",
         Failure::OutputFailed => "output_failed",
     };
     anyhow::bail!(Fault::new(stage, reason))
+}
+
+/// Capabilities belong to the loaded model and change when a reference is installed.
+pub(crate) struct GpuSession {
+    client: CudaClient,
+    pub(super) capabilities: talechime::Capabilities,
+    pub(super) library: talechime::VoiceLibrary,
+    pub(crate) readback: bool,
+}
+
+impl GpuSession {
+    pub(crate) async fn close(mut self) -> anyhow::Result<()> {
+        self.client.close().await
+    }
+
+    pub(super) async fn synthesize(
+        &mut self,
+        unit: Synthesis,
+        cancel: &mut tokio::sync::watch::Receiver<bool>,
+    ) -> anyhow::Result<Pcm> {
+        let (id, outcome) = self
+            .client
+            .exchange(Command::Synthesize { unit }, super::cancelled(cancel))
+            .await?;
+        ensure!(
+            matches!(outcome, Outcome::Audio),
+            Fault::new("synthesis", "unexpected_reply")
+        );
+        let scratch = self
+            .client
+            .scratch
+            .as_ref()
+            .context(Fault::new("worker", "closed"))?;
+        let scratch = scratch.path().to_owned();
+        tokio::task::spawn_blocking(move || isolated::take_pcm(&scratch, id, MAX_PCM_BYTES))
+            .await
+            .context(Fault::new("synthesis", "audio_task_failed"))?
+            .context(Fault::new("synthesis", "invalid_audio"))
+    }
+
+    pub(crate) async fn install(
+        &mut self,
+        candidate: &talechime::VoiceCandidate,
+        cancel: &mut tokio::sync::watch::Receiver<bool>,
+    ) -> anyhow::Result<String> {
+        let scratch = self
+            .client
+            .scratch
+            .as_ref()
+            .context(Fault::new("worker", "closed"))?;
+        let command = isolated::stage_candidate(scratch.path(), candidate)
+            .context(Fault::new("synthesis", "reference_staging_failed"))?;
+        let (_, outcome) = self
+            .client
+            .exchange(command, super::cancelled(cancel))
+            .await?;
+        let Outcome::Installed {
+            voice,
+            capabilities,
+        } = outcome
+        else {
+            anyhow::bail!(Fault::new("synthesis", "unexpected_reply"));
+        };
+        ensure!(
+            capabilities.backend == self.capabilities.backend
+                && capabilities.model == self.capabilities.model
+                && capabilities.voices.contains(&voice),
+            Fault::new("synthesis", "identity_mismatch")
+        );
+        self.capabilities = *capabilities;
+        Ok(voice)
+    }
 }
 
 impl CudaClient {
@@ -42,11 +115,23 @@ impl CudaClient {
         scratch: &Path,
         gpu: &str,
     ) -> anyhow::Result<Self> {
+        Self::spawn(
+            std::process::Command::new(binary.canonicalize()?),
+            runtime,
+            scratch,
+            gpu,
+        )
+    }
+
+    fn spawn(
+        mut command: std::process::Command,
+        runtime: &[std::path::PathBuf],
+        scratch: &Path,
+        gpu: &str,
+    ) -> anyhow::Result<Self> {
         #[cfg(target_os = "macos")]
         let _ = runtime;
-        let binary = binary.canonicalize()?;
         let scratch = isolated::create_scratch(scratch)?;
-        let mut command = std::process::Command::new(binary);
         command
             .arg(scratch.path())
             .current_dir(scratch.path())
@@ -107,7 +192,7 @@ impl CudaClient {
         let stage = match command {
             Command::Probe => "probe",
             Command::Load { .. } => "load",
-            Command::Synthesize { .. } => "synthesis",
+            Command::Install { .. } | Command::Synthesize { .. } => "synthesis",
             Command::Shutdown => "shutdown",
         };
         let child = self.child.as_mut().context(CLOSED)?;
@@ -162,37 +247,42 @@ impl CudaClient {
         mut self,
         command: Command,
         cancel: &mut tokio::sync::watch::Receiver<bool>,
-    ) -> anyhow::Result<Self> {
+    ) -> anyhow::Result<GpuSession> {
+        let Command::Load {
+            ref voices,
+            ref backend,
+            ref model,
+            ..
+        } = command
+        else {
+            anyhow::bail!(Fault::new("load", "invalid_request"));
+        };
+        let library = talechime::VoiceLibrary::open(voices)?;
+        let expected = (backend.clone(), model.clone());
         let result = self.exchange(command, super::cancelled(cancel)).await;
-        if matches!(result, Ok((_, Outcome::Loaded))) {
-            return Ok(self);
+        match result {
+            Ok((
+                _,
+                Outcome::Loaded {
+                    capabilities,
+                    readback,
+                },
+            )) if capabilities.backend == expected.0
+                && capabilities.model.as_ref() == Some(&expected.1) =>
+            {
+                Ok(GpuSession {
+                    client: self,
+                    capabilities: *capabilities,
+                    readback,
+                    library,
+                })
+            }
+            other => {
+                self.terminate().await?;
+                other?;
+                anyhow::bail!(Fault::new("load", "unexpected_reply"))
+            }
         }
-        self.terminate().await?;
-        result?;
-        anyhow::bail!(Fault::new("load", "unexpected_reply"))
-    }
-
-    pub(crate) async fn synthesize(
-        &mut self,
-        unit: WorkerUnit,
-        cancel: &mut tokio::sync::watch::Receiver<bool>,
-    ) -> anyhow::Result<Pcm> {
-        let (id, outcome) = self
-            .exchange(Command::Synthesize { unit }, super::cancelled(cancel))
-            .await?;
-        ensure!(
-            matches!(outcome, Outcome::Audio),
-            Fault::new("synthesis", "unexpected_reply")
-        );
-        let scratch = self
-            .scratch
-            .as_ref()
-            .context(Fault::new("worker", "closed"))?;
-        let scratch = scratch.path().to_owned();
-        tokio::task::spawn_blocking(move || isolated::take_pcm(&scratch, id, MAX_PCM_BYTES))
-            .await
-            .context(Fault::new("synthesis", "audio_task_failed"))?
-            .context(Fault::new("synthesis", "invalid_audio"))
     }
 
     pub(crate) async fn close(&mut self) -> anyhow::Result<()> {
@@ -265,18 +355,97 @@ impl Drop for CudaClient {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
+    // Exercise real pipes and process reaping without creating executable files in temp.
+    fn fixture(dir: &Path, response: &str) -> anyhow::Result<CudaClient> {
+        let mut command = std::process::Command::new("/bin/sh");
+        command
+            .arg("-c")
+            .arg(format!("read -r request\n{response}"));
+        CudaClient::spawn(command, &[], dir, "GPU-test")
+    }
+
+    #[tokio::test]
+    async fn remote_render_keeps_the_model_and_original_pcm_rate() -> anyhow::Result<()> {
+        use crate::engine::{RenderEngine, SynthVoice, SynthesisMode};
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let hub_cache = root.join("hub");
+        let registry = talechime::Registry::with_storage_paths(
+            root.join("data"),
+            root.join("cache"),
+            &talechime::DownloadConfig {
+                cache_dir: hub_cache.clone(),
+                endpoint: None,
+                token: None,
+            },
+            Default::default(),
+        )?;
+        let caps = registry
+            .catalog()?
+            .into_iter()
+            .find(|c| c.backend == "kokoro")
+            .context("Kokoro catalog")?;
+        let model = caps.model.clone().context("Kokoro model")?;
+        let version = isolated::VERSION;
+        let replies = [
+            serde_json::json!({"status":"loaded","capabilities":caps,"readback":false}),
+            serde_json::json!({"status":"audio"}),
+            serde_json::json!({"status":"closed"}),
+        ];
+        for (index, outcome) in replies.into_iter().enumerate() {
+            let id = index + 1;
+            let reply = serde_json::json!({"version":version,"id":id,"outcome":outcome});
+            std::fs::write(root.join(format!("reply-{id}")), format!("{reply}\n"))?;
+        }
+        let client = fixture(
+            root,
+            "/bin/cat ../reply-1\nread -r unit\nprintf '%s' \"$unit\" > ../request\n/bin/cat ../reply-2\nread -r close\n/bin/cat ../reply-3",
+        )?;
+        let command = Command::Load {
+            backend: "kokoro".into(),
+            model,
+            hub_cache,
+            voices: root.join("voices"),
+            readback: false,
+        };
+        let (_tx, mut cancel) = tokio::sync::watch::channel(false);
+        let mut session = client.load(command, &mut cancel).await?;
+        let scratch = session.client.scratch.as_ref().unwrap().path();
+        let mut wav = hound::WavWriter::create(
+            scratch.join("2.wav"),
+            hound::WavSpec {
+                channels: 1,
+                sample_rate: 24_000,
+                bits_per_sample: 32,
+                sample_format: hound::SampleFormat::Float,
+            },
+        )?;
+        wav.write_sample(0.25f32)?;
+        wav.finalize()?;
+        let pcm = SynthVoice::Direct("zf_001".into())
+            .synthesize(
+                &mut RenderEngine::Cuda(&mut session),
+                "测试。",
+                None,
+                Default::default(),
+                SynthesisMode::Planned,
+                &mut cancel,
+            )
+            .await?;
+        session.close().await?;
+        let request: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(root.join("request"))?)?;
+        assert_eq!(request["command"]["unit"]["voice"], "zf_001");
+        assert_eq!(request["command"]["unit"]["planned"], true);
+        assert_eq!(pcm.sample_rate, 24_000);
+        assert_eq!(pcm.samples, [0.25]);
+        Ok(())
+    }
 
     #[tokio::test]
     async fn cancelled_load_reaps_worker_before_returning() -> anyhow::Result<()> {
         let dir = tempfile::tempdir()?;
-        let binary = dir.path().join("worker");
-        std::fs::write(
-            &binary,
-            "#!/bin/sh\nread -r request\n> started\nread -r next\n",
-        )?;
-        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o700))?;
-        let client = CudaClient::start(&binary, &[], dir.path(), "GPU-test")?;
+        let client = fixture(dir.path(), "> started\nread -r next")?;
         let scratch = client.scratch.as_ref().unwrap().path().to_owned();
         let (tx, mut cancel) = tokio::sync::watch::channel(false);
         let command = Command::Load {
@@ -284,6 +453,7 @@ mod tests {
             model: "test".into(),
             hub_cache: dir.path().into(),
             voices: dir.path().into(),
+            readback: false,
         };
         let stop = async {
             while !scratch.join("started").exists() {
@@ -303,12 +473,12 @@ mod tests {
     #[tokio::test]
     async fn worker_failures_retain_command_and_protocol_reason() -> anyhow::Result<()> {
         let dir = tempfile::tempdir()?;
-        let binary = dir.path().join("worker");
         for (command, stage, reason) in [
             (
                 Command::Load {
                     backend: "test".into(),
                     voices: dir.path().into(),
+                    readback: false,
                     model: "private".into(),
                     hub_cache: dir.path().into(),
                 },
@@ -317,27 +487,23 @@ mod tests {
             ),
             (
                 Command::Synthesize {
-                    unit: WorkerUnit {
-                        text: "private".into(),
-                        voice: "private".into(),
-                        continuous: false,
-                        style: None,
-                        reference: None,
-                    },
+                    unit: Synthesis::new("private", "private", None, false, Default::default()),
                 },
                 "synthesis",
                 "output_failed",
             ),
+            (
+                Command::Install {
+                    id: "private".into(),
+                    digest: "private".into(),
+                },
+                "synthesis",
+                "installation_failed",
+            ),
             (Command::Probe, "probe", "device_unavailable"),
         ] {
             let reply = serde_json::json!({"version":isolated::VERSION,"id":1,"outcome":{"status":"failed","reason":reason}});
-            std::fs::write(
-                &binary,
-                format!("#!/bin/sh\nread -r request\necho '{reply}'\n"),
-            )?;
-            std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o700))?;
-            let mut client =
-                CudaClient::start(&binary, &[dir.path().to_owned()], dir.path(), "GPU-test")?;
+            let mut client = fixture(dir.path(), &format!("echo '{reply}'"))?;
             let Err(error) = client.request(command).await else {
                 anyhow::bail!("unexpected success")
             };
@@ -351,17 +517,10 @@ mod tests {
     #[tokio::test]
     async fn shutdown_waits_for_exit_and_cleans_scratch() -> anyhow::Result<()> {
         let dir = tempfile::tempdir()?;
-        let binary = dir.path().join("worker");
         let reply =
             serde_json::json!({"version":isolated::VERSION,"id":1,"outcome":{"status":"closed"}});
         for code in [0, 23] {
-            std::fs::write(
-                &binary,
-                format!("#!/bin/sh\nread -r request\necho '{reply}'\nexit {code}\n"),
-            )?;
-            std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o700))?;
-            let mut client =
-                CudaClient::start(&binary, &[dir.path().to_owned()], dir.path(), "GPU-test")?;
+            let mut client = fixture(dir.path(), &format!("echo '{reply}'\nexit {code}"))?;
             let scratch = client.scratch.as_ref().unwrap().path().to_owned();
             let result = client.close().await;
             if code == 0 {
@@ -377,15 +536,11 @@ mod tests {
     #[tokio::test]
     async fn worker_exit_is_distinct_from_a_malformed_reply() -> anyhow::Result<()> {
         let dir = tempfile::tempdir()?;
-        let binary = dir.path().join("worker");
         for (script, reason, code) in [
             ("exit 23", "exited", Some(23)),
             ("echo private-output", "invalid_reply", None),
         ] {
-            std::fs::write(&binary, format!("#!/bin/sh\nread -r request\n{script}\n"))?;
-            std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o700))?;
-            let mut client =
-                CudaClient::start(&binary, &[dir.path().to_owned()], dir.path(), "GPU-test")?;
+            let mut client = fixture(dir.path(), script)?;
             let Err(error) = client.request(Command::Probe).await else {
                 anyhow::bail!("unexpected successful probe");
             };

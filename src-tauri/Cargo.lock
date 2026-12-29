@@ -1313,9 +1313,7 @@ source = "git+https://github.com/yexiyue/candle?rev=02188fcc002560363e4cd549eb73
 dependencies = [
  "accelerate-src",
  "byteorder",
- "candle-kernels",
  "candle-metal-kernels",
- "cudarc",
  "float8",
  "gemm",
  "half",
@@ -1336,14 +1334,6 @@ dependencies = [
  "yoke",
  "zerocopy",
  "zip",
-]
-
-[[package]]
-name = "candle-kernels"
-version = "0.11.1"
-source = "git+https://github.com/yexiyue/candle?rev=02188fcc002560363e4cd549eb734ac95790dff4#02188fcc002560363e4cd549eb734ac95790dff4"
-dependencies = [
- "cudaforge",
 ]
 
 [[package]]
@@ -2126,36 +2116,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cudaforge"
-version = "0.1.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8d475ff95b9e4096878f47fe0ca5dbad0e23849a79fc225305ea06c2f25771cd"
-dependencies = [
- "anyhow",
- "fs2",
- "glob",
- "num_cpus",
- "rayon",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "thiserror 2.0.24",
- "walkdir",
- "which",
-]
-
-[[package]]
-name = "cudarc"
-version = "0.19.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7359bf1de037ddada72729c3acec9b040f3468400c6e9e740b01ba0cd2e89562"
-dependencies = [
- "float8",
- "half",
- "libloading 0.9.0",
-]
-
-[[package]]
 name = "daachorse"
 version = "3.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2684,12 +2644,6 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
-
-[[package]]
-name = "env_home"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c7f84e12ccf0a7ddc17a6c41c93326024c42920d7ee630d04950e6926645c0fe"
 
 [[package]]
 name = "equivalent"
@@ -4616,7 +4570,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6e9ec52138abedcc58dc17a7c6c0c00a2bdb4f3427c7f63fa97fd0d859155caf"
 dependencies = [
  "gtk-sys",
- "libloading 0.7.4",
+ "libloading",
  "once_cell",
 ]
 
@@ -4643,16 +4597,6 @@ checksum = "b67380fd3b2fbe7527a606e18729d21c6f3951633d0500574c4dc22d2d638b9f"
 dependencies = [
  "cfg-if",
  "winapi",
-]
-
-[[package]]
-name = "libloading"
-version = "0.9.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "754ca22de805bb5744484a5b151a9e1a8e837d5dc232c2d7d8c2e3492edc8b60"
-dependencies = [
- "cfg-if",
- "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -9373,7 +9317,6 @@ dependencies = [
  "candle-core",
  "candle-nn",
  "candle-transformers",
- "cudarc",
  "half",
  "hound",
  "rand 0.10.5",
@@ -9431,7 +9374,6 @@ dependencies = [
  "candle-core",
  "candle-nn",
  "candle-transformers",
- "cudarc",
  "hound",
  "num-complex",
  "rubato",
@@ -9459,7 +9401,6 @@ version = "0.4.0"
 dependencies = [
  "candle-core",
  "candle-nn",
- "cudarc",
  "serde_json",
  "tokenizers 1.0.1",
  "tracing",
@@ -11428,18 +11369,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "which"
-version = "7.0.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "24d643ce3fd3e5b54854602a080f34fb10ab75e0b813ee32d00ca2b44fa74762"
-dependencies = [
- "either",
- "env_home",
- "rustix",
- "winsafe",
-]
-
-[[package]]
 name = "whoami"
 version = "2.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11870,12 +11799,6 @@ dependencies = [
  "cfg-if",
  "windows-sys 0.61.2",
 ]
-
-[[package]]
-name = "winsafe"
-version = "0.0.19"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d135d17ab770252ad95e9a872d365cf3090e3be864a34ab46f48555993efc904"
 
 [[package]]
 name = "wit-bindgen"

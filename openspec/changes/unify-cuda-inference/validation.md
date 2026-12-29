@@ -1,6 +1,15 @@
 # CUDA 验证边界
 
-## 本地回归
+## 独立引擎协议 v2
+
+2026-12-29，TaleChime [42bded0](https://github.com/yexiyue/talechime/commit/42bded025864b14dbc1196218fb7c54fa1e6d02d)。macOS 本地编译独立入口，验证无 CUDA 设备时返回不可用、正常关闭和旧版本拒绝。协议测试覆盖参考摘要不符、采样参数和回读策略传递。Windows、Linux [原生试构建](https://github.com/yexiyue/talechime/actions/runs/52499597297)与组件发行分开记录，构建成功不能代表 GPU 推理通过。
+
+- 使用同一 `isolated::serve` 入口的临时 CPU 测试程序和本地缓存的 Kokoro 1.1-zh-g2pw，在空白临时目录里完成探测、加载、合成和关闭。验证 `zf_001` 返回 24 kHz 浮点单声道 WAV，包含 34,080 个有限值采样，峰值约 0.30。测试程序未投入发行。
+- 桌面端核对 Windows MSVC、Linux GNU 的锁定依赖树，宿主不含 `cudarc`、`candle-kernels` 和 `cudaforge`。管道测试覆盖协议与架构清单匹配、真实模型目录的能力回传、24 kHz PCM、取消回收和错误分类。打包脚本测试拒绝错误来源、篡改文件、缺失架构和混合构建。
+- 独立试构建完成，耗时见[交付记录](../../../docs/knowledge/decisions/parallel-gpu-builds.md)。核对试构建工作流、来源分支、提交及 GitHub 归档摘要后，下载四份 ZIP，使用桌面端的 `unpack`、`collect` 和 `attach_workers` 验证两个架构的八个二进制文件、协议、运行号、摘要和路径。Windows 四个 PE 程序映射到 `engine/`，Linux 四个可执行 ELF 映射到 `/usr/libexec/taletwill/`。没有把临时归档加入正式下载逻辑。
+- 未发布 GPU 组件或桌面版本。GitHub 正式构建证明、已安装应用及显卡实测待验。
+
+## 旧桌面进程本地回归
 
 2026-12-29，macOS Apple Silicon，TaleChime ad4e44d，未发布。
 

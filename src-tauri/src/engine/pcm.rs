@@ -19,15 +19,7 @@ impl Accumulator {
         let samples = old
             .checked_add(pcm.samples.len())
             .ok_or("PCM size overflow")?;
-        let (mib, seconds) = match self.1 {
-            PcmBudget::Short => (16, 30),
-            PcmBudget::Unit => (64, 180),
-        };
-        if samples > mib * 1024 * 1024 / size_of::<f32>()
-            || samples as u64 > u64::from(pcm.sample_rate) * u64::from(pcm.channels) * seconds
-        {
-            return Err("audio exceeds the collection budget".into());
-        }
+        self.1.check(samples, pcm.sample_rate, pcm.channels)?;
         let audio = self.0.get_or_insert_with(|| Pcm {
             samples: vec![],
             sample_rate: pcm.sample_rate,
@@ -41,6 +33,24 @@ impl Accumulator {
     }
 }
 impl PcmBudget {
+    pub(super) fn check(
+        self,
+        samples: usize,
+        sample_rate: u32,
+        channels: u16,
+    ) -> Result<(), String> {
+        let (mib, seconds) = match self {
+            PcmBudget::Short => (16, 30),
+            PcmBudget::Unit => (64, 180),
+        };
+        if samples > mib * 1024 * 1024 / size_of::<f32>()
+            || samples as u64 > u64::from(sample_rate) * u64::from(channels) * seconds
+        {
+            return Err("audio exceeds the collection budget".into());
+        }
+        Ok(())
+    }
+
     pub(crate) async fn collect(
         self,
         mut stream: PcmStream,

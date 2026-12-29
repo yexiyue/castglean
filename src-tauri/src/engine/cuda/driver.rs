@@ -60,7 +60,7 @@ pub(super) fn select(facts: &mut Diagnostics, devices: Option<&str>) -> anyhow::
     const TOO_OLD: Fault = Fault::new("driver", "driver_too_old");
     let devices = devices.context(Fault::new("driver", "query_failed"))?;
     let targets: std::collections::BTreeMap<&str, &str> =
-        serde_json::from_str(include_str!("targets.json"))?;
+        serde_json::from_str(talechime::isolated::CUDA_TARGETS)?;
     let mut failure = INVALID;
     let mut best: Option<Gpu> = None;
     for line in devices.lines() {
@@ -114,6 +114,20 @@ pub(super) fn select(facts: &mut Diagnostics, devices: Option<&str>) -> anyhow::
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn package_matches_sdk_protocol_and_routing() -> anyhow::Result<()> {
+        use std::collections::{BTreeMap, BTreeSet};
+        let build: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../.github/desktop-build.json"))?;
+        let gpu = &build["gpu"];
+        assert_eq!(gpu["protocol"], talechime::isolated::VERSION);
+        let targets: BTreeMap<String, String> =
+            serde_json::from_str(talechime::isolated::CUDA_TARGETS)?;
+        let packaged: BTreeSet<String> = serde_json::from_value(gpu["arches"].clone())?;
+        assert_eq!(targets.into_values().collect::<BTreeSet<_>>(), packaged);
+        Ok(())
+    }
+
     #[test]
     fn selects_largest_compatible_device_and_matching_worker() -> anyhow::Result<()> {
         for (devices, reason) in [

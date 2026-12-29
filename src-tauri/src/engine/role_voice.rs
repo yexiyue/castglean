@@ -6,7 +6,7 @@ use super::{
 };
 use crate::voice_binding::VoiceGender::{self, Female, Male};
 use sha2::{Digest, Sha256};
-use talechime::{Capabilities, Engine, SeedPolicy, SynthesisOptions, VoiceCandidate, VoiceSource};
+use talechime::{Capabilities, SeedPolicy, SynthesisOptions, VoiceCandidate, VoiceSource};
 use tokio::sync::watch;
 
 const REFERENCE: &str = "清晨，阳光穿过窗帘。街道渐渐热闹起来，新的一天开始了。";
@@ -159,16 +159,16 @@ impl Anchor {
 
     async fn materialize(
         &self,
-        engine: &Engine,
+        engine: &mut super::RenderEngine<'_>,
         caps: &Capabilities,
         cancel: &mut watch::Receiver<bool>,
         preparing: impl FnOnce(),
-    ) -> Result<String, String> {
+    ) -> anyhow::Result<String> {
         let id = self.reference_id();
         let installed = format!("custom:{id}");
         if caps.voices.contains(&installed) {
             if caps.voice_names.get(&installed).map(String::as_str) != Some(self.name) {
-                return Err("role reference identity mismatch".into());
+                anyhow::bail!("role reference identity mismatch");
             }
             return Ok(installed);
         }
@@ -177,32 +177,28 @@ impl Anchor {
             seed: SeedPolicy::Pinned(self.seed),
             ..Default::default()
         };
-        let stream = engine
-            .synthesize_with_options(
-                REFERENCE,
-                "narrator",
-                self.description.map(str::to_owned),
-                options,
+        let pcm = engine
+            .render(
+                super::render::Request {
+                    text: REFERENCE,
+                    voice: "narrator",
+                    style: self.description.map(str::to_owned),
+                    options,
+                    planned: false,
+                    budget: PcmBudget::Short,
+                },
+                cancel,
             )
-            .await
-            .map_err(|error| error.to_string())?;
-        let pcm = PcmBudget::Short.collect(stream, cancel).await?;
+            .await?;
         let reference = VoiceCandidate::new(
             &id,
             self.name,
-            encode_wav(&pcm)?,
+            encode_wav(&pcm).map_err(anyhow::Error::msg)?,
             REFERENCE,
             self.description,
             VoiceSource::Designed(caps.backend.clone()),
-        )
-        .map_err(|error| error.to_string())?;
-        if *cancel.borrow() {
-            return Err("cancelled".into());
-        }
-        engine
-            .install_candidate(&reference)
-            .await
-            .map_err(|error| error.to_string())
+        )?;
+        engine.install(&reference, cancel).await
     }
 }
 
@@ -214,19 +210,19 @@ pub(crate) enum SynthVoice {
 
 impl SynthVoice {
     pub(crate) async fn preset(
-        engine: &Engine,
+        engine: &mut super::RenderEngine<'_>,
         voice: &str,
         cancel: &mut watch::Receiver<bool>,
         preparing: impl FnOnce(),
-    ) -> Result<Self, String> {
+    ) -> anyhow::Result<Self> {
         if *cancel.borrow() {
-            return Err("cancelled".into());
+            anyhow::bail!("cancelled");
         }
         if voice == "narrator" {
-            let caps = engine.capabilities().map_err(|error| error.to_string())?;
+            let caps = engine.capabilities()?;
             if use_narrator(&caps.backend, caps.model.as_deref(), voice) {
                 if !caps.cloning || !caps.voices.iter().any(|id| id == voice) {
-                    return Err("missing fixed narrator capabilities".into());
+                    anyhow::bail!("missing fixed narrator capabilities");
                 }
                 return NARRATOR
                     .materialize(engine, &caps, cancel, preparing)
@@ -237,9 +233,9 @@ impl SynthVoice {
         let Some(role) = role_by_id(voice) else {
             return Ok(Self::Direct(voice.to_owned()));
         };
-        let caps = engine.capabilities().map_err(|error| error.to_string())?;
+        let caps = engine.capabilities()?;
         if !supports(&caps) {
-            return Err("unsupported role voice".into());
+            anyhow::bail!("unsupported role voice");
         }
         Anchor::from(role)
             .materialize(engine, &caps, cancel, preparing)
@@ -249,15 +245,15 @@ impl SynthVoice {
 
     pub(crate) async fn synthesize(
         &self,
-        engine: &Engine,
+        engine: &mut super::RenderEngine<'_>,
         text: &str,
         style: Option<String>,
         options: SynthesisOptions,
         mode: SynthesisMode,
         cancel: &mut watch::Receiver<bool>,
-    ) -> Result<talechime::Pcm, String> {
+    ) -> anyhow::Result<talechime::Pcm> {
         if *cancel.borrow() {
-            return Err("cancelled".into());
+            anyhow::bail!("cancelled");
         }
         let (Self::Direct(id) | Self::Role(id)) = self;
         let mut pcm = mode

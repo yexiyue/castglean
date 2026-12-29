@@ -4,7 +4,10 @@ use super::{
     diagnostics::{Diagnostics, Fault},
     driver::{self, Gpu},
 };
-use crate::engine::{EngineState, cuda_client::CudaClient};
+use crate::engine::{
+    EngineState,
+    cuda_client::{CudaClient, GpuSession},
+};
 use anyhow::{Context, ensure};
 use std::{path::PathBuf, sync::Mutex};
 use talechime::isolated::{Command, ModelKey, Outcome};
@@ -289,7 +292,7 @@ pub(crate) async fn load(
     backend: &str,
     model: &str,
     cancel: &mut tokio::sync::watch::Receiver<bool>,
-) -> anyhow::Result<CudaClient> {
+) -> anyhow::Result<GpuSession> {
     let launch = app
         .state::<State>()
         .snapshot()
@@ -298,14 +301,18 @@ pub(crate) async fn load(
         .cloned()
         .context(Fault::new("load", "device_unavailable"))?;
     let engine = app.state::<EngineState>();
+    let hub_cache = engine
+        .download_config()
+        .context(Fault::new("load", "cache_unavailable"))?
+        .cache_dir;
     let command = Command::Load {
         backend: backend.to_owned(),
         model: model.to_owned(),
         voices: engine.voice_library_root(),
-        hub_cache: engine
-            .download_config()
-            .context(Fault::new("load", "cache_unavailable"))?
-            .cache_dir,
+        readback: backend == "moss"
+            && model == "nano-candle"
+            && crate::engine::asr_available(&hub_cache),
+        hub_cache,
     };
     start(app, launch).await?.load(command, cancel).await
 }
@@ -331,7 +338,7 @@ mod tests {
     }
 
     async fn smoke(kind: Worker, backend: &str, model: &str) -> anyhow::Result<()> {
-        use crate::chapter_audio::{WorkerUnit, plan::Reference};
+        use crate::engine::{RenderEngine, SynthVoice, SynthesisMode};
         let gpu = driver::detect(&mut Diagnostics::default()).await?;
         let cuda = runtime::cuda().context("system CUDA")?;
         let dir =
@@ -361,13 +368,9 @@ mod tests {
                     None,
                     talechime::VoiceSource::Imported,
                 )?;
-                let reference = Reference {
-                    binding_id: "test".into(),
-                    binding_revision: 1,
-                    id: "test-voice".into(),
-                    fingerprint: asset.fingerprint().to_owned(),
-                };
-                (reference.id.clone(), Some(reference))
+                let candidate = talechime::VoiceLibrary::open(&voices)?
+                    .load_reference(asset.id(), asset.fingerprint())?;
+                (asset.id().to_owned(), Some(candidate))
             }
         };
         let mut client = CudaClient::start(
@@ -388,19 +391,24 @@ mod tests {
             backend: backend.into(),
             model: model.into(),
             hub_cache,
+            readback: false,
             voices,
         };
         let (_tx, mut cancel) = tokio::sync::watch::channel(false);
-        let mut client = client.load(command, &mut cancel).await?;
-        let pcm = client
+        let mut session = client.load(command, &mut cancel).await?;
+        let mut engine = RenderEngine::Cuda(&mut session);
+        let voice = if let Some(reference) = reference {
+            engine.install(&reference, &mut cancel).await?
+        } else {
+            voice
+        };
+        let pcm = SynthVoice::Direct(voice)
             .synthesize(
-                WorkerUnit {
-                    text: "春天来了，院子里的花开了。".into(),
-                    voice,
-                    continuous: true,
-                    reference,
-                    style: None,
-                },
+                &mut engine,
+                "春天来了，院子里的花开了。",
+                None,
+                Default::default(),
+                SynthesisMode::Planned,
                 &mut cancel,
             )
             .await?;
@@ -409,7 +417,7 @@ mod tests {
             assert_eq!(pcm.sample_rate, 22_050);
         }
         assert!(pcm.samples.iter().any(|value| value.abs() > 0.001));
-        client.close().await?;
+        session.close().await?;
         Ok(())
     }
 

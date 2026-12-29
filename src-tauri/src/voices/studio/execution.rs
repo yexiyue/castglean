@@ -230,10 +230,14 @@ async fn audition(
     let result = async {
         let (voice, asset) = match voice {
             VoiceSelection::Preset { voice } => (
-                SynthVoice::preset(&engine, voice, cancel, || {
-                    publish(app, id, JobState::Running, "preparing_voice", None)
-                })
-                .await?,
+                SynthVoice::preset(
+                    &mut crate::engine::RenderEngine::Local(&engine),
+                    voice,
+                    cancel,
+                    || publish(app, id, JobState::Running, "preparing_voice", None),
+                )
+                .await
+                .map_err(|e| e.to_string())?,
                 None,
             ),
             VoiceSelection::Library { id, version: None } => {
@@ -269,14 +273,15 @@ async fn audition(
         let synth_started = std::time::Instant::now();
         let pcm = voice
             .synthesize(
-                &engine,
+                &mut crate::engine::RenderEngine::Local(&engine),
                 text,
                 style,
                 Default::default(),
                 SynthesisMode::Preview,
                 cancel,
             )
-            .await?;
+            .await
+            .map_err(|e| e.to_string())?;
         *timing = (
             synth_started.elapsed().as_secs_f64() * 1000.0,
             pcm.samples.len() as f64 / f64::from(pcm.channels) / f64::from(pcm.sample_rate)

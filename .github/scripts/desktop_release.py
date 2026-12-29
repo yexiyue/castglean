@@ -11,7 +11,9 @@ import subprocess
 import sys
 import tempfile
 
-ROOT = Path(__file__).resolve().parents[2]
+import gpu_components
+from release_files import ROOT, digest, read_json, write_json
+
 TAURI = ROOT / "src-tauri"
 REPOSITORY = "yexiyue/taletwill"
 TAG = os.environ.get("RELEASE_TAG", "")
@@ -30,19 +32,6 @@ def command(*args, capture=False, env=None):
         [executable, *args[1:]], cwd=ROOT, check=True,
         text=True, capture_output=capture, env=env,
     ).stdout
-
-
-def read_json(path):
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def write_json(path, value):
-    path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-
-
-def digest(path):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def release_version():
@@ -99,35 +88,6 @@ def only_file(directory, pattern):
     return files[0]
 
 
-def cuda_libraries():
-    cuda = Path(os.environ["CUDA_PATH"])
-    # Match the NVRTC loader name and skip the alternate DLL shipped by CUDA 13.
-    patterns = ("cudart64_*.dll", "cublas64_*.dll", "cublasLt64_*.dll",
-                "curand64_*.dll", "nvrtc64_*_0.dll", "nvrtc-builtins64_*.dll")
-    libraries = []
-    root = cuda / "bin"
-    # CUDA 13 Windows installations may place these runtime libraries in bin/x64.
-    for pattern in patterns:
-        matches = sorted(root.rglob(pattern))
-        if len(matches) != 1 or not matches[0].is_file():
-            raise SystemExit(f"Expected exactly one CUDA redistributable matching {pattern}: {matches}")
-        libraries.append(matches[0])
-    return libraries
-
-
-def cuda_targets():
-    targets = read_json(ROOT / "src-tauri/src/engine/cuda/targets.json")
-    if not targets or not all(re.fullmatch(r"[0-9]{2,3}", value) for value in targets.values()):
-        raise SystemExit("Invalid CUDA target map")
-    return sorted(set(targets.values()), key=int)
-
-
-def worker_specs():
-    for target in cuda_targets():
-        for runtime in ("cuda", "cudnn"):
-            yield target, f"{runtime}-worker", f"taletwill-{runtime}-worker-{target}"
-
-
 def linux_worker_config(workers):
     # Keep optional CUDA dependencies outside linuxdeploy's host library scan.
     return {"appimage": {"files": {
@@ -135,59 +95,11 @@ def linux_worker_config(workers):
     }}}
 
 
-def check_ptx(worker, target):
-    if not re.search(rb"\.target\s+sm_" + target.encode() + rb"[af]?\b", worker.read_bytes()):
-        raise SystemExit(f"Missing embedded PTX for sm_{target}")
-
-
-def build_cuda_workers(staging, platform, env, arch):
-    if arch not in cuda_targets():
-        raise ValueError("Unknown GPU architecture")
-    windows = platform.endswith("-windows-msvc")
-    target_dir = TAURI / "target"
-    suffix = ".exe" if windows else ""
-    built = target_dir / platform / "release" / f"taletwill-cuda-worker{suffix}"
-    staged_dir = staging
-    staged_dir.mkdir(parents=True, exist_ok=True)
-    workers = []
-    if windows:
-        libraries = cuda_libraries()
-        provided = {path.name.lower() for path in libraries} | {"nvcuda.dll"}
-        for library in libraries:
-            validate_windows_imports(library, provided)
-    # cudaforge tracks CUDA_COMPUTE_CAP in both PTX and object cache keys.
-    # Copy before rebuilding and verify the embedded PTX to reject a stale artifact.
-    for target, feature, name in worker_specs():
-        if target != arch:
-            continue
-        command(
-            "cargo", "build", "--locked", "--release", "--target", platform,
-            "--target-dir", str(target_dir), "--manifest-path", str(TAURI / "Cargo.toml"),
-            "--bin", "taletwill-cuda-worker", "--features", feature,
-            env=env | {"CUDA_COMPUTE_CAP": target},
-        )
-        worker = staged_dir / f"{name}{suffix}"
-        shutil.copy(built, worker)
-        check_ptx(worker, target)
-        if windows:
-            validate_windows_imports(worker, provided, cudnn=feature == "cudnn-worker")
-        workers.append(worker)
-    return workers
-
-
-def validate_windows_imports(path, provided=(), *, cudnn=False):
+def validate_windows_imports(path):
     imports = command("dumpbin", "/DEPENDENTS", str(path), capture=True)
-    dependencies = {name.lower() for name in re.findall(r"^\s+([\w.-]+\.dll)\s*$", imports, re.M | re.I)}
-    if cudnn and "cudnn64_9.dll" not in dependencies:
-        raise SystemExit(f"Missing cuDNN import in {path.name}")
-    for library in sorted(dependencies):
-        if library.startswith("cudnn"):
-            if cudnn and library == "cudnn64_9.dll":
-                continue
-            raise SystemExit(f"Unexpected cuDNN import {library} in {path.name}")
-        if library.startswith(("cuda", "nvcuda", "cublas", "curand", "nvrtc", "nvjitlink")):
-            if library not in provided:
-                raise SystemExit(f"Unexpected CUDA import {library} in {path.name}")
+    for library in re.findall(r"^\s+([\w.-]+\.dll)\s*$", imports, re.M | re.I):
+        if library.lower().startswith(("cuda", "nvcuda", "cublas", "curand", "nvrtc", "nvjitlink", "cudnn")):
+            raise SystemExit(f"Unexpected CUDA import {library} in the CPU host")
 
 
 def check_macos_package(archive, product_name):
@@ -206,8 +118,7 @@ def check_macos_package(archive, product_name):
 
 
 def attach_workers(config, target):
-    from gpu_components import collect
-    workers, components = collect(target, ROOT / "gpu")
+    workers, components = gpu_components.collect(target, ROOT / "gpu")
     if target == "linux-x86_64":
         config["bundle"]["linux"] = linux_worker_config(workers)
     else:
@@ -420,7 +331,8 @@ if __name__ == "__main__":
         release_version()
         update_display((ROOT / f".github/release-notes/{TAG}.md").read_text(encoding="utf-8"), {})
     elif mode == "worker-names":
-        print(*(name for _, _, name in worker_specs()))
+        print(*(name for arch in gpu_components.pins()["arches"]
+                for name in gpu_components.filenames("linux-x86_64", arch)))
     elif mode == "build":
         build(args[0], Path(args[1]).resolve())
     elif mode == "assemble":

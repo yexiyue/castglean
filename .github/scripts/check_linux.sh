@@ -19,7 +19,7 @@ for name in "${workers[@]}"; do
   [[ -x "$worker" ]]
   deps=$(readelf -d "$worker")
   grep -E 'NEEDED.*(libcuda|libcublas|libcurand)' <<< "$deps"
-  if [[ "$name" == taletwill-cudnn-* ]]; then
+  if [[ "$name" == talechime-cudnn-* ]]; then
     grep -F 'libcudnn.so.9]' <<< "$deps"
   elif grep -F 'libcudnn' <<< "$deps"; then
     echo 'The base CUDA worker must not require cuDNN.'

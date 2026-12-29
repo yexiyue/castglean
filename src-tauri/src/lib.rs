@@ -10,8 +10,6 @@ mod atomic_json;
 mod audio_protocol;
 mod chapter_analysis;
 mod chapter_audio;
-#[cfg(any(feature = "isolated-worker", test))]
-pub use chapter_audio::serve_cuda;
 mod database;
 mod desktop_updates;
 mod desktop_window;

@@ -13,7 +13,7 @@ mod host;
 #[cfg(any(windows, target_os = "linux", test))]
 mod runtime;
 #[cfg(any(windows, target_os = "linux"))]
-pub(crate) use super::cuda_client::CudaClient as Client;
+pub(crate) use super::cuda_client::GpuSession;
 #[cfg(any(windows, target_os = "linux"))]
 pub(crate) use host::{State, active, ensure_checked, load, refresh, vram};
 
@@ -47,7 +47,6 @@ pub(crate) fn vram(_: &tauri::AppHandle, _: &str, _: &str, _: bool) -> Option<u6
     None
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
 #[cfg(not(any(windows, target_os = "linux")))]
 pub(crate) fn active(_: &tauri::AppHandle) -> bool {
     false

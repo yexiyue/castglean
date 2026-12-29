@@ -5,7 +5,7 @@ on:
       task:
         description: Non-publishing operation
         type: choice
-        options: [check, prepare-gpu, inspect-packages]
+        options: [check, verify-gpu, inspect-packages]
         default: check
       tag:
         description: Published version for installation checks
@@ -17,16 +17,6 @@ permissions:
   actions: read
 
 jobs:
-  prepare:
-    if: inputs.task == 'prepare-gpu' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [linux-x86_64, windows-x86_64]
-    uses: ./.github/workflows/desktop-workers.yml
-    with:
-      target: ${{ matrix.target }}
-
   release-contract:
     if: inputs.task == 'check'
     runs-on: ubuntu-24.04
@@ -46,7 +36,10 @@ jobs:
           node --test website/scripts/release.test.mjs
 
   components:
-    if: inputs.task == 'check'
+    if: inputs.task == 'verify-gpu'
+    permissions:
+      contents: read
+      attestations: read
     runs-on: ubuntu-24.04
     strategy:
       matrix:
@@ -54,9 +47,8 @@ jobs:
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0
         with:
-          fetch-depth: 0
           persist-credentials: false
-      - name: Check reusable files without building anything
+      - name: Verify the pinned TaleChime GPU packages
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B .github/scripts/gpu_components.py fetch "${{ matrix.target }}"

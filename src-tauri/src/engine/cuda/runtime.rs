@@ -13,10 +13,7 @@ impl Worker {
             Self::Cuda => "cuda",
             Self::Cudnn => "cudnn",
         };
-        format!(
-            "taletwill-{kind}-worker-{target}{}",
-            std::env::consts::EXE_SUFFIX
-        )
+        format!("talechime-{kind}-{target}{}", std::env::consts::EXE_SUFFIX)
     }
 }
 

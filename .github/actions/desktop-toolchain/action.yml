@@ -2,11 +2,8 @@ name: Set up desktop toolchain
 description: Check out the pinned engine adjacent to TaleTwill and provision native build tools.
 inputs:
   cache-scope:
-    description: Independent Cargo cache for a host profile or GPU architecture. Skip for bundling.
+    description: Cargo cache for the desktop profile. Skip for package inspection.
     required: true
-  cuda:
-    description: Install the pinned NVIDIA compiler for the GPU worker.
-    default: 'false'
 runs:
   using: composite
   steps:
@@ -22,7 +19,6 @@ runs:
             for name, pattern in {
                 'talechime': r'[0-9a-f]{40}', 'node': r'[0-9]+\.[0-9]+\.[0-9]+',
                 'pnpm': r'[0-9]+\.[0-9]+\.[0-9]+', 'rust': r'[0-9]+\.[0-9]+\.[0-9]+',
-                'cuda': r'[0-9]+\.[0-9]+\.[0-9]+', 'cudnn': r'9\.[0-9]+\.[0-9]+',
             }.items():
                 value = pins[name]
                 if not re.fullmatch(pattern, value):
@@ -35,8 +31,7 @@ runs:
         ref: ${{ steps.pins.outputs.talechime }}
         path: talechime
         persist-credentials: false
-    - if: inputs.cuda != 'true'
-      uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+    - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
       with:
         node-version: ${{ steps.pins.outputs.node }}
         package-manager-cache: false
@@ -53,11 +48,6 @@ runs:
           librsvg2-dev libasound2-dev libssl-dev libxdo-dev libfuse2t64 patchelf libsecret-1-dev \
           gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio \
           xvfb xauth dbus-x11 xdotool
-    - name: Prepare pinned CUDA Toolkit and cuDNN for compilation
-      if: inputs.cuda == 'true'
-      shell: pwsh
-      working-directory: taletwill
-      run: python .github/scripts/setup_cuda.py .github/desktop-build.json
     - shell: bash
       working-directory: taletwill
       env:
@@ -68,14 +58,12 @@ runs:
         test "$(git -C ../talechime rev-parse HEAD)" = "$TALECHIME_SHA"
         rustup toolchain install "$RUST_VERSION" --profile minimal
         echo "RUSTUP_TOOLCHAIN=$RUST_VERSION" >> "$GITHUB_ENV"
-        if [[ "${{ inputs.cuda }}" != true ]]; then
-          npm install --global "pnpm@$PNPM_VERSION"
-          pnpm install --frozen-lockfile
-        fi
+        npm install --global "pnpm@$PNPM_VERSION"
+        pnpm install --frozen-lockfile
     - if: inputs.cache-scope != 'bundle'
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
         workspaces: "taletwill/src-tauri -> target"
-        shared-key: "desktop-v3-${{ inputs.cache-scope }}-${{ steps.pins.outputs.rust }}-${{ steps.pins.outputs.cuda }}-${{ steps.pins.outputs.cudnn }}"
+        shared-key: "desktop-v3-${{ inputs.cache-scope }}-${{ steps.pins.outputs.rust }}"
         key: "${{ steps.pins.outputs.talechime }}"
         save-if: "${{ github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' }}"

@@ -45,7 +45,7 @@
 
 已发布版本中，Windows 和 Linux 的 CUDA 加速用于 Kokoro 1.1-zh-g2pw。当前要求 NVIDIA 计算能力 12.0、驱动主版本 580 或更高。Linux 另需 CUDA 13.0 运行库。[发行说明](.github/release-notes/v0.3.1.md)列出了实机未测项。
 
-**开发版变更**　Windows 和 Linux 的章节加速改用系统 CUDA 13.0。仅在提示缺少运行库时，从 [NVIDIA 官网](https://developer.nvidia.com/cuda-13-0-2-download-archive)按默认位置安装 CUDA Toolkit 13.0.2，回到向导或设置重新检测并启用。没有 NVIDIA 显卡可直接使用 CPU。旧版下载的运行库不会再加载，也不会被自动删除。
+**开发版变更**　Windows 和 Linux 的章节加速使用系统 CUDA 13.0。桌面端改为打包 [TaleChime 独立推理引擎](docs/knowledge/decisions/parallel-gpu-builds.md)，首次组件发行和显卡实测待完成。仅在提示缺少运行库时，从 [NVIDIA 官网](https://developer.nvidia.com/cuda-13-0-2-download-archive)按默认位置安装 CUDA Toolkit 13.0.2，回到向导或设置重新检测并启用。没有 NVIDIA 显卡可直接使用 CPU。旧版下载的运行库不会再加载，也不会被自动删除。
 
 新构建面向计算能力 8.6、8.9 和 12.0，要求驱动主版本至少 580。Kokoro、Qwen、VoxCPM、MOSS Nano、MOSS Realtime、OmniVoice 和 CosyVoice3 按具体模型探测。IndexTTS 2.5 的章节克隆可额外安装 [适用于 CUDA 13 的 cuDNN 9](https://developer.nvidia.com/cudnn-downloads)，启用 CUDA 后重新检测。缺少 cuDNN 时新建 IndexTTS 任务使用 CPU，其他模型仍可使用 CUDA。[各代显卡和模型的真机验证](openspec/changes/unify-cuda-inference/validation.md)尚未完成。
 

@@ -96,6 +96,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      attestations: read
     strategy:
       fail-fast: false
       matrix:
@@ -112,9 +113,8 @@ jobs:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0
         with:
           path: taletwill
-          fetch-depth: 0
           persist-credentials: false
-      - name: Fetch prebuilt NVIDIA components
+      - name: Fetch the pinned TaleChime GPU packages
         if: runner.os != 'macOS'
         working-directory: taletwill
         env:

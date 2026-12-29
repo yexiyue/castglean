@@ -38,20 +38,23 @@ async fn age_audition_pair() -> anyhow::Result<()> {
             options.voices = Some(root.path().join("voices"));
             let mut engine = Engine::load(&registry, options, |_| {}).await?;
             let (_send, mut cancel) = tokio::sync::watch::channel(false);
-            let voice = SynthVoice::preset(&engine, id, &mut cancel, || {})
-                .await
-                .map_err(anyhow::Error::msg)?;
+            let voice = SynthVoice::preset(
+                &mut crate::engine::RenderEngine::Local(&engine),
+                id,
+                &mut cancel,
+                || {},
+            )
+            .await?;
             let pcm = voice
                 .synthesize(
-                    &engine,
+                    &mut crate::engine::RenderEngine::Local(&engine),
                     "你先回去吧，等天亮了，我自己去渡口。",
                     None,
                     Default::default(),
                     SynthesisMode::Preview,
                     &mut cancel,
                 )
-                .await
-                .map_err(anyhow::Error::msg)?;
+                .await?;
             anyhow::ensure!(
                 pcm.duration_ms()? > 0
                     && pcm.samples.iter().all(|s| s.is_finite())

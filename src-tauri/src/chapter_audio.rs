@@ -9,10 +9,6 @@ pub(crate) mod batch;
 pub(crate) mod cleanup;
 pub(crate) mod commands;
 mod execution;
-#[cfg(any(windows, target_os = "linux", test, feature = "isolated-worker"))]
-pub(crate) use execution::WorkerUnit;
-#[cfg(any(feature = "isolated-worker", test))]
-pub use execution::serve_cuda;
 mod export;
 mod group_voices;
 pub(crate) use group_voices::references as group_voice_references;

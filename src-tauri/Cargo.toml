@@ -6,11 +6,6 @@ authors = ["yexiyue"]
 edition = "2024"
 default-run = "taletwill"
 
-[[bin]]
-name = "taletwill-cuda-worker"
-path = "src/bin/taletwill-cuda-worker.rs"
-required-features = ["isolated-worker"]
-
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [lib]
@@ -21,9 +16,6 @@ name = "taletwill_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]
-isolated-worker = []
-cuda-worker = ["isolated-worker", "talechime/cuda-tts"]
-cudnn-worker = ["isolated-worker", "talechime/indextts-cuda-cudnn"]
 mcp-development = ["dep:tauri-plugin-mcp-bridge"]
 
 [build-dependencies]

@@ -6,17 +6,19 @@
 
 ## 标签打包与手动维护
 
-日常推送和 PR 不跑桌面构建。[版本标签](../../../.github/workflows/desktop-release.yml)只构建一次前端和源码映射，随后三台原生 runner 并行各执行一次 Tauri 构建、打包和更新签名。宿主使用 ThinLTO、16 个代码生成单元和优化级别 3。Windows 和 Linux 只取预编译组件，缺件停止发布，避免意外发布仅支持 CPU 的版本。
+日常推送和 PR 不跑桌面构建。[版本标签](../../../.github/workflows/desktop-release.yml)只构建一次前端和源码映射，三台原生 runner 并行各执行一次 Tauri 构建、打包和更新签名。宿主使用 ThinLTO、16 个代码生成单元和优化级别 3。Windows 和 Linux 各自下载两份 TaleChime GPU 归档。桌面仓库无需 CUDA 编译工具链。
 
-[Desktop maintenance](../../../.github/workflows/desktop-delivery-checks.yml) 不发布版本，也不访问发布密钥。首次使用新入口时选择含新工作流的分支。
+[desktop-build.json](../../../.github/desktop-build.json) 的 `talechime` 固定宿主 SDK 源码，`gpu.commit` 独立固定已发布的引擎。仅改桌面业务代码不需要重建 GPU。升级引擎时先确认 [TaleChime GPU engine](https://github.com/yexiyue/talechime/actions/workflows/gpu-engine.yml) 已从 main 交付 `gpu-<完整提交>`，对齐 `gpu.protocol`、SDK 协议和 `gpu.arches`。试编译产生的 Actions 归档仅作验证，不能代替正式来源。首次引擎发行前请勿推桌面版本标签。
+
+[下载脚本](../../../.github/scripts/gpu_components.py)按平台及架构并行取包，在解压前核验 GitHub 构建证明的仓库、工作流、来源提交和分支。解压只允许 component.json 和普通 CUDA、cuDNN 两个指定文件。摘要、平台、架构、协议或运行号不符时停止打包。构建清单 `gpuComponents` 保留每份程序的 SHA-256、NVCC、来源提交和运行号。架构 8.6 和 8.9 共用 sm_86，12.0 使用 sm_120。详见[交付边界](../../../docs/knowledge/decisions/parallel-gpu-builds.md)。
+
+[Desktop maintenance](../../../.github/workflows/desktop-delivery-checks.yml) 不发布版本，也不访问发布密钥。
 
 | 操作 | 用途 |
 | --- | --- |
-| `gh workflow run desktop-delivery-checks.yml --ref develop -f task=check` | 手动运行脚本测试并实际下载验证 Windows、Linux 的预编译组件，不编译原生程序 |
-| `gh workflow run desktop-delivery-checks.yml --ref develop -f task=prepare-gpu` | 原生输入变化或组件过期时，在打标签前手动生成两平台的全部架构，归档保留 90 天 |
-| `gh workflow run desktop-delivery-checks.yml --ref develop -f task=inspect-packages -f tag="$TAG"` | 指定采用新架构的已发布版本，检查 Windows 安装及官方音色、Linux 解包及无 GPU 启动。使用与该版本架构一致的分支 |
-
-可将准备分支换成 `main`。准备提交必须是发布提交本身或其祖先。若标签已经创建，需在仍指向兼容祖先的受信分支上准备后重跑，不能移动标签。架构 8.6、8.9 共用 sm_86，12.0 使用 sm_120。每个架构各有普通 CUDA 和 cuDNN 两个程序。构建清单的 `gpuComponents` 记录来源提交、原始运行、NVCC、输入指纹和文件 SHA-256。详见[复用边界](../../../docs/knowledge/decisions/parallel-gpu-builds.md)。
+| `gh workflow run desktop-delivery-checks.yml --ref develop -f task=check` | 脚本回归，不依赖引擎发行状态 |
+| `gh workflow run desktop-delivery-checks.yml --ref develop -f task=verify-gpu` | 引擎发行后核对四份归档及构建证明 |
+| `gh workflow run desktop-delivery-checks.yml --ref develop -f task=inspect-packages -f tag="$TAG"` | 指定采用新架构的已发布版本，检查 Windows 安装和官方音色、Linux 解包及无 GPU 启动 |
 
 ## 配置签名
 
@@ -31,7 +33,7 @@
 
 ## 发布前自检
 
-发行时不合并 `tauri.mcp.conf.json`，也不启用 `mcp-development` 或 `--all-features`。分别检查默认宿主和 Windows、Linux 的 `cuda-worker` 依赖树，确认未引入 `tauri-plugin-mcp-bridge`。从更新包和安装器检查主程序及 worker 的桥接命令与插件标记，启动实物后用系统控件复核常用操作。
+发行时不合并 `tauri.mcp.conf.json`，也不启用 `mcp-development` 或 `--all-features`。分别检查默认宿主和 TaleChime 独立引擎的依赖树，确认未引入 `tauri-plugin-mcp-bridge`。从更新包和安装器检查主程序及 worker 的桥接命令与插件标记，启动实物后用系统控件复核常用操作。
 
 可在仓库根执行 `python3 -B -m unittest discover -s .github/scripts`。安装 `minisign` 时还会用临时测试密钥验证签名原件可读、文件替换后拒绝。标签流程只对实际更新包验签。使用 `RELEASE_TAG=v0.3.1 python3 -B .github/scripts/desktop_release.py validate` 核对版本与本次平台策略。该命令只读取标签、包版本、锁文件与发布说明。
 

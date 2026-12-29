@@ -1,7 +1,7 @@
 //! Host synthesis policy shared by auditions and chapter generation.
 //! Planning targets leave headroom for the backend's hard inference limits.
 use super::PcmBudget;
-use talechime::{Engine, SeedPolicy, SynthesisOptions};
+use talechime::{SeedPolicy, SynthesisOptions};
 use tokio::sync::watch;
 
 pub(crate) fn unit_budget(backend: &str, model: &str) -> Option<usize> {
@@ -71,38 +71,41 @@ pub(crate) enum SynthesisMode {
 impl SynthesisMode {
     pub(super) async fn synthesize(
         self,
-        engine: &Engine,
+        engine: &mut super::RenderEngine<'_>,
         text: &str,
         id: &str,
         style: Option<String>,
         mut options: SynthesisOptions,
         cancel: &mut watch::Receiver<bool>,
-    ) -> Result<talechime::Pcm, String> {
+    ) -> anyhow::Result<talechime::Pcm> {
         // The same speaker may arrive as a library ID or an installed custom ID.
         // Keep sampling consistent across auditions and units without rewriting either.
-        let caps = engine.capabilities().map_err(|error| error.to_string())?;
+        let caps = engine.capabilities()?;
         options.seed = stable_seed(&caps.backend, caps.model.as_deref(), options.seed);
         chinese_narration_defaults(&caps.backend, caps.model.as_deref(), text, &mut options);
-        let stream = if matches!(self, Self::Planned) {
-            engine
-                .synthesize_unit_with_options(
-                    planned_text(caps.model.as_deref().unwrap_or_default(), text).as_ref(),
-                    id,
-                    style,
-                    options,
-                )
-                .await
+        let planned = matches!(self, Self::Planned);
+        let text = if planned {
+            planned_text(caps.model.as_deref().unwrap_or_default(), text)
         } else {
-            engine
-                .synthesize_with_options(text, id, style, options)
-                .await
-        }
-        .map_err(|error| error.to_string())?;
+            text.into()
+        };
         let budget = match self {
             Self::Preview => PcmBudget::Short,
             Self::Chapter | Self::Planned => PcmBudget::Unit,
         };
-        budget.collect(stream, cancel).await
+        engine
+            .render(
+                super::render::Request {
+                    text: &text,
+                    voice: id,
+                    style,
+                    options,
+                    planned,
+                    budget,
+                },
+                cancel,
+            )
+            .await
     }
 }
 #[cfg(test)]

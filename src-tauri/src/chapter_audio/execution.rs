@@ -10,7 +10,9 @@ use super::{
     types::*,
 };
 use crate::database::entity::chapter_audio_run as run;
-use crate::engine::{EmotionSession, InferenceDevice, SynthVoice, SynthesisMode, cancelled};
+use crate::engine::{
+    EmotionSession, InferenceDevice, RenderEngine, SynthVoice, SynthesisMode, cancelled,
+};
 use sea_orm::DatabaseConnection;
 use std::{collections::HashMap, rc::Rc, sync::Arc};
 use talechime::{Engine, ModelOptions, Pcm};
@@ -68,19 +70,18 @@ impl UnitSynth for EngineSynth<'_> {
     async fn synthesize(&mut self, utterance: Utterance<'_>) -> anyhow::Result<Pcm> {
         let (_tx, mut cancel) = watch::channel(false);
         synthesize_unit(
-            self.0,
+            &mut RenderEngine::Local(self.0),
             &mut HashMap::new(),
             utterance,
             &mut cancel,
             Default::default(),
         )
         .await
-        .map_err(anyhow::Error::msg)
     }
 }
 
 async fn synthesize_unit(
-    engine: &Engine,
+    engine: &mut RenderEngine<'_>,
     installed: &mut HashMap<String, String>,
     Utterance {
         continuous,
@@ -91,16 +92,16 @@ async fn synthesize_unit(
     }: Utterance<'_>,
     cancel: &mut watch::Receiver<bool>,
     options: talechime::SynthesisOptions,
-) -> Result<Pcm, String> {
+) -> anyhow::Result<Pcm> {
     if *cancel.borrow() {
-        return Err("cancelled".into());
+        anyhow::bail!("cancelled");
     }
     let selected = match reference {
         None => SynthVoice::preset(engine, voice, cancel, || {}).await?,
         Some(reference) => {
-            let caps = engine.capabilities().map_err(|e| e.to_string())?;
+            let caps = engine.capabilities()?;
             if !caps.cloning || reference.id != voice || style.is_some() {
-                return Err("invalid clone configuration".into());
+                anyhow::bail!("invalid clone configuration");
             }
             // The cache belongs to this loaded engine. A different reference, or
             // re-opening an evicted model, goes through verified installation.
@@ -110,12 +111,10 @@ async fn synthesize_unit(
             {
                 SynthVoice::Direct(id.clone())
             } else {
-                let studio = engine.voices().ok_or("missing voice library")?;
-                let candidate = reference.candidate(studio.library())?;
-                let id = engine
-                    .install_candidate(&candidate)
-                    .await
-                    .map_err(|e| e.to_string())?;
+                let candidate = reference
+                    .candidate(engine.library()?)
+                    .map_err(anyhow::Error::msg)?;
+                let id = engine.install(&candidate, cancel).await?;
                 installed.insert(reference.fingerprint.clone(), id.clone());
                 SynthVoice::Direct(id)
             }
@@ -169,59 +168,13 @@ fn unit_options(readback: bool, text: &str) -> talechime::SynthesisOptions {
     options
 }
 
-#[cfg(any(windows, target_os = "linux", test, feature = "isolated-worker"))]
-#[derive(serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct WorkerUnit {
-    pub text: String,
-    pub voice: String,
-    pub reference: Option<super::plan::Reference>,
-    pub style: Option<String>,
-    pub continuous: bool,
-}
-
-/// CUDA process entry. Keep voice materialization and verification identical to local production.
-#[cfg(any(feature = "isolated-worker", test))]
-pub async fn serve_cuda(scratch: &std::path::Path) -> anyhow::Result<()> {
-    let mut installed = HashMap::new();
-    let mut readback = None;
-    let (_tx, mut cancel) = watch::channel(false);
-    talechime::isolated::serve(
-        scratch,
-        talechime::Device::Cuda,
-        async |engine, registry, unit: WorkerUnit| {
-            let enabled = match readback {
-                Some(value) => value,
-                None => {
-                    let value = install_readback(engine, registry).await?;
-                    readback = Some(value);
-                    value
-                }
-            };
-            synthesize_unit(
-                engine,
-                &mut installed,
-                Utterance {
-                    continuous: unit.continuous,
-                    text: &unit.text,
-                    voice: &unit.voice,
-                    style: unit.style.as_deref(),
-                    reference: unit.reference.as_ref(),
-                },
-                &mut cancel,
-                unit_options(enabled, &unit.text),
-            )
-            .await
-            .map_err(anyhow::Error::msg)
-        },
-    )
-    .await
-}
-
 enum LoadedModel {
     Local(Box<Engine>, HashMap<String, String>, bool),
     #[cfg(any(windows, target_os = "linux"))]
-    Cuda(Box<crate::engine::cuda::Client>),
+    Cuda(
+        Box<crate::engine::cuda::GpuSession>,
+        HashMap<String, String>,
+    ),
 }
 
 // A second CPU model is optional. Preserve headroom for loading and synthesis.
@@ -288,7 +241,7 @@ impl ChapterSynth {
                 engine.close().await.map_err(anyhow::Error::from)
             }
             #[cfg(any(windows, target_os = "linux"))]
-            Some((_, LoadedModel::Cuda(mut client))) => client.close().await,
+            Some((_, LoadedModel::Cuda(session, _))) => session.close().await,
             None => Ok(()),
         }
     }
@@ -336,7 +289,7 @@ impl ChapterSynth {
             )
             .await
             .map(Box::new)
-            .map(LoadedModel::Cuda);
+            .map(|session| LoadedModel::Cuda(session, HashMap::new()));
         }
         let mut options = ModelOptions::new(&config.backend, self.registry.root());
         options.model = Some(config.model.clone());
@@ -403,35 +356,25 @@ impl UnitSynth for ChapterSynth {
 
     async fn synthesize(&mut self, utterance: Utterance<'_>) -> anyhow::Result<Pcm> {
         let continuous = utterance.continuous;
-        let mut pcm = match self.loaded.as_mut().map(|(_, model)| model) {
+        let (mut engine, installed, readback) = match self.loaded.as_mut().map(|(_, model)| model) {
             Some(LoadedModel::Local(engine, installed, readback)) => {
-                #[cfg_attr(not(test), allow(unused_mut))]
-                let mut options = unit_options(*readback, utterance.text);
-                #[cfg(test)]
-                if let Some(seed) = self.benchmark_seed {
-                    options.seed = talechime::SeedPolicy::Pinned(seed);
-                }
-                synthesize_unit(engine, installed, utterance, &mut self.cancel, options)
-                    .await
-                    .map_err(anyhow::Error::msg)
+                (RenderEngine::Local(engine), installed, *readback)
             }
             #[cfg(any(windows, target_os = "linux"))]
-            Some(LoadedModel::Cuda(client)) => {
-                client
-                    .synthesize(
-                        WorkerUnit {
-                            text: utterance.text.to_owned(),
-                            voice: utterance.voice.to_owned(),
-                            reference: utterance.reference.cloned(),
-                            style: utterance.style.map(str::to_owned),
-                            continuous,
-                        },
-                        &mut self.cancel,
-                    )
-                    .await
+            Some(LoadedModel::Cuda(session, installed)) => {
+                let readback = session.readback;
+                (RenderEngine::Cuda(session), installed, readback)
             }
-            None => Err(anyhow::anyhow!("no model loaded")),
-        }?;
+            None => anyhow::bail!("no model loaded"),
+        };
+        #[cfg_attr(not(test), allow(unused_mut))]
+        let mut options = unit_options(readback, utterance.text);
+        #[cfg(test)]
+        if let Some(seed) = self.benchmark_seed {
+            options.seed = talechime::SeedPolicy::Pinned(seed);
+        }
+        let mut pcm =
+            synthesize_unit(&mut engine, installed, utterance, &mut self.cancel, options).await?;
         if continuous {
             super::pauses::compact(&mut pcm);
         }
