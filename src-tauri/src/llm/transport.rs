@@ -87,6 +87,9 @@ struct HttpObservation {
     started: Option<Instant>,
     status: Option<u16>,
     bytes: usize,
+    attempt: u64,
+    input_kib_bucket: u64,
+    retrying: bool,
 }
 
 impl HttpObservation {
@@ -100,7 +103,11 @@ impl HttpObservation {
             "headers_failed" | "http_status" | "body_failed" | "body_limit"
         ) {
             tracing::warn!(
+                name: "host.llm_transport_failed",
                 event = "llm_request_failed",
+                retry_count=self.attempt,
+                retrying=self.retrying,
+                input_kib_bucket=self.input_kib_bucket,
                 http_request_id = %self.id,
                 host = self.host,
                 status = self.status,
@@ -132,6 +139,78 @@ impl Drop for HttpObservation {
             "request_dropped"
         };
         self.finish(reason);
+    }
+}
+
+// Replay only a known rejection or a failed connection, never a partial stream.
+fn backoff(status: u16, delay: Option<&str>) -> Option<Duration> {
+    if status != 429 {
+        return None;
+    }
+    let seconds = match delay {
+        None => 1,
+        Some(raw) => raw.trim().parse::<u64>().ok()?,
+    };
+    (seconds <= 8).then(|| Duration::from_secs(seconds))
+}
+
+async fn dispatch(
+    client: &reqwest::Client,
+    request: reqwest::Request,
+    account: Option<RequestAccounting>,
+    count: usize,
+) -> Result<(reqwest::Response, HttpObservation), Box<http_client::Error>> {
+    let mut attempt = 0;
+    loop {
+        if let Some(account) = account.clone() {
+            tokio::task::spawn_blocking(move || account(count))
+                .await
+                .map_err(|_| rejected())?
+                .map_err(|_| rejected())?;
+        }
+        let can_retry = attempt == 0 && account.is_some();
+        let mut observation = HttpObservation {
+            id: uuid::Uuid::new_v4(),
+            host: request.url().host_str().unwrap_or_default().into(),
+            started: Some(Instant::now()),
+            status: None,
+            bytes: 0,
+            attempt,
+            retrying: false,
+            input_kib_bucket: count.div_ceil(1024).next_power_of_two() as u64,
+        };
+        let delay = match client
+            .execute(request.try_clone().ok_or_else(rejected)?)
+            .await
+        {
+            Ok(response) => {
+                let status = response.status().as_u16();
+                observation.status = Some(status);
+                if !can_retry {
+                    return Ok((response, observation));
+                }
+                let retry_after = response
+                    .headers()
+                    .get("retry-after")
+                    .map(|value| value.to_str().unwrap_or(""));
+                let Some(delay) = backoff(status, retry_after) else {
+                    return Ok((response, observation));
+                };
+                observation.retrying = true;
+                observation.finish("http_status");
+                delay
+            }
+            Err(error) => {
+                observation.retrying = can_retry && error.is_connect() && !error.is_timeout();
+                observation.finish("headers_failed");
+                if !observation.retrying {
+                    return Err(Box::new(http_client::Error::transient(error)));
+                }
+                Duration::from_millis(500)
+            }
+        };
+        attempt += 1;
+        tokio::time::sleep(delay).await;
     }
 }
 
@@ -192,33 +271,17 @@ impl HttpClientExt for BoundedHttp {
             if bytes.len() > MAX_HTTP_BYTES {
                 return Err(rejected());
             }
-            if let Some(account) = account? {
-                let count = bytes.len();
-                tokio::task::spawn_blocking(move || account(count))
-                    .await
-                    .map_err(|_| rejected())?
-                    .map_err(|_| rejected())?;
-            }
+            let count = bytes.len();
             let request = client
                 .request(parts.method, parts.uri.to_string())
                 .headers(parts.headers)
                 .body(bytes)
                 .build()
                 .map_err(http_client::Error::permanent)?;
-            let started = Instant::now();
-            let mut observation = HttpObservation {
-                id: uuid::Uuid::new_v4(),
-                host: parts.uri.host().unwrap_or_default().to_owned(),
-                started: Some(started),
-                status: None,
-                bytes: 0,
-            };
-            let response = client.execute(request).await.map_err(|error| {
-                observation.finish("headers_failed");
-                http_client::Error::transient(error)
-            })?;
+            let (response, mut observation) = dispatch(&client, request, account?, count)
+                .await
+                .map_err(|error| *error)?;
             let status = response.status();
-            observation.status = Some(status.as_u16());
             // 只记状态码与主机名；请求体可能含正文或密钥，永不落日志。
             tracing::debug!(
                 target: "perf",
@@ -226,7 +289,7 @@ impl HttpClientExt for BoundedHttp {
                 http_request_id = %observation.id,
                 host = observation.host,
                 status = status.as_u16(),
-                duration_ms = started.elapsed().as_millis() as u64,
+                duration_ms = observation.started.map_or(0,|start|start.elapsed().as_millis() as u64),
             );
             let headers = response.headers().clone();
             if !status.is_success() {
@@ -280,9 +343,85 @@ impl HttpClientExt for BoundedHttp {
 }
 
 #[cfg(test)]
+pub(crate) fn exercise_projection() {
+    HttpObservation {
+        id: uuid::Uuid::new_v4(),
+        host: "SECRET".into(),
+        started: Some(Instant::now()),
+        status: Some(429),
+        bytes: 99999,
+        attempt: 1,
+        retrying: false,
+        input_kib_bucket: 16,
+    }
+    .finish("http_status");
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::llm::test_support::Fixture;
+    #[test]
+    fn respects_server_backoff_or_defers_to_manual_retry() {
+        assert_eq!(backoff(429, Some("5")), Some(Duration::from_secs(5)));
+        assert_eq!(backoff(429, Some("60")), None);
+        assert_eq!(backoff(429, Some("date")), None);
+        for status in [400, 401, 403, 408, 500, 503, 504] {
+            assert_eq!(backoff(status, None), None);
+        }
+    }
+
+    #[tokio::test]
+    async fn cancellation_during_backoff_does_not_restart_dispatch() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+        let fixture = Fixture::raw(|_, _, _| (429, "text/plain", vec![]));
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let seen = attempts.clone();
+        let client = BoundedHttp::new(&fixture.endpoint)
+            .unwrap()
+            .with_account(Arc::new(move |_| {
+                seen.fetch_add(1, Ordering::Relaxed);
+                Ok(())
+            }));
+        let request = Request::builder()
+            .uri(fixture.endpoint.as_str())
+            .body(Bytes::new())
+            .unwrap();
+        assert!(
+            tokio::time::timeout(Duration::from_millis(500), client.send_streaming(request))
+                .await
+                .is_err()
+        );
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        assert_eq!(attempts.load(Ordering::Relaxed), 1);
+    }
+
+    #[tokio::test]
+    async fn retries_rate_limit_only_once_and_charges_both_attempts() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+        let fixture = Fixture::raw(|_, _, _| (429, "text/plain", vec![]));
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let seen = attempts.clone();
+        let client = BoundedHttp::new(&fixture.endpoint)
+            .unwrap()
+            .with_account(Arc::new(move |count| {
+                assert_eq!(count, 3);
+                seen.fetch_add(1, Ordering::Relaxed);
+                Ok(())
+            }));
+        let request = Request::builder()
+            .uri(fixture.endpoint.as_str())
+            .body(Bytes::from_static(b"abc"))
+            .unwrap();
+        assert!(client.send_streaming(request).await.is_err());
+        assert_eq!(attempts.load(Ordering::Relaxed), 2);
+    }
 
     #[tokio::test]
     async fn reports_the_http_lifecycle_without_recording_payload_or_url_path() {

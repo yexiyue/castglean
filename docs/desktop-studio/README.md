@@ -1,5 +1,7 @@
 # TaleTwill 桌面有声书工作台企划
 
+v0.3.8 的播放栏支持在多角色模式下确认语音资源下载、取消自动播放或单独开始分析。参见[首听准备与恢复](../knowledge/decisions/listening-recovery.md)。
+
 v0.3.7 使用 [TaleChime 预编译引擎](../knowledge/decisions/parallel-gpu-builds.md)，在首次设置向导和设置页共用 [NVIDIA CUDA 检查](../knowledge/decisions/system-cuda.md)。缺少系统运行库时可前往 NVIDIA 官网，安装后重新检测。IndexTTS 2.5 的 GPU 克隆还需要适用于 CUDA 13 的 cuDNN 9，可从同一入口打开下载页。开启后，符合条件的新章节和模型试听可使用 CUDA。音色中心可在「模型与试听设置」手动切换到 CPU。续跑和重录沿用原任务设备。
 
 [官方音色 1.0.1](../../openspec/changes/add-official-voice-packs/edition-1.0.1.md)保留首批 22 个中文音色。仅限非商业用途，须署名 TaleTwill 并标明 AI 合成。

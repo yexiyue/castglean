@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ModelPreparationDialog } from "@/components/models/model-preparation-dialog";
 import { ResourceStatus } from "@/components/models/model-resource-feedback";
 import { ModelRecommendationBlockers } from "@/components/models/speech-recommendation";
@@ -18,6 +18,7 @@ import {
   synthesisDeviceLabel,
   variantOf,
 } from "@/lib/models";
+import { captureAnalyticsEvent } from "@/lib/telemetry";
 
 type ZoneParts = {
   status?: ReactNode;
@@ -25,10 +26,11 @@ type ZoneParts = {
 };
 
 /**
- * 旁白准备。播放栏左区只放只读状态、右区集中操作，所以同一份状态分别交出
+ * 收听准备。播放栏左区只放只读状态、右区集中操作，所以同一份状态分别交出
  * `status` 与 `action`；两者必须成对渲染，不能各挂一个实例。
  */
-export function usePrepareNarrator({
+export function usePrepareListening({
+  multi,
   scope,
   projectId,
   chapterId,
@@ -38,7 +40,14 @@ export function usePrepareNarrator({
   blocked,
   onListen,
 }: {
-  /** 章节与设备的组合。传入 null 时停用，范围变化时丢弃上一范围的状态。 */
+  multi?: {
+    modelKey?: string;
+    analyze?: () => void;
+    analysisReady: boolean;
+    analysisFailed: boolean;
+    analyzing: boolean;
+  };
+  /** A change of chapter, device, mode or batch invalidates autoplay. */
   scope: string | null;
   projectId: string;
   chapterId: string;
@@ -49,12 +58,7 @@ export function usePrepareNarrator({
   onListen: () => void;
 }): ZoneParts | null {
   const { t } = useLingui();
-  const {
-    entries,
-    refresh,
-    loading: readingModels,
-    error: modelError,
-  } = useModelResources();
+  const { entries, refresh, loading: readingModels } = useModelResources();
   const {
     recommendation,
     pending: loading,
@@ -63,11 +67,24 @@ export function usePrepareNarrator({
   } = useTtsRecommendation(scope !== null, projectId, chapterId, device);
   const [intent, setIntent] = useState<{
     scope: string;
+    parallel?: boolean;
+    modelKey?: string;
     model: RecommendedModel;
     phase: "confirm" | "starting" | "waiting" | "failed";
   } | null>(null);
   // A dismissed or superseded chapter must never start playing after a download.
-  if (intent && intent.scope !== scope) setIntent(null);
+  // Creating the first assistant session briefly hides the selected model.
+  // Wait through that read. A different resolved binding cancels this intent.
+  const modelKey = multi?.modelKey;
+  if (
+    intent &&
+    (intent.scope !== scope ||
+      (modelKey !== undefined && intent.modelKey !== modelKey))
+  )
+    setIntent(null);
+  const consumed = useRef<typeof intent>(null);
+  const hasCandidate = multi ? !!recommendation?.readyVoice : hasVoice;
+  const analysisPending = intent?.parallel && !multi?.analysisReady;
   const model = intent?.model ?? recommendation?.primary;
   const waiting = intent?.phase === "starting" || intent?.phase === "waiting";
   const error = intent?.phase === "failed";
@@ -82,27 +99,35 @@ export function usePrepareNarrator({
     entry.resource.Preparing?.phase === "Cancelling";
   const running = !!progress && !progress.paused && !cancelling;
   useEffect(() => {
-    if (scope === null || !waiting || readingModels) return;
     if (
+      scope === null ||
+      !waiting ||
+      readingModels ||
+      intent === consumed.current
+    )
+      return;
+    const interrupted =
       cancelling ||
       state === "Paused" ||
       (intent.phase === "waiting" &&
-        (state === "Missing" || state === "Partial"))
-    ) {
-      // An interrupted or cancelled download no longer authorizes autoplay.
+        (state === "Missing" || state === "Partial"));
+    const analysisStopped =
+      analysisPending && !multi?.analyzing && multi?.analysisFailed;
+    // A failed analysis or catalog read must not pin an outdated download
+    // suggestion after the resource becomes ready. Let its own control recover.
+    if (interrupted || analysisStopped || failed) {
       setIntent(null);
+    } else if (state === "Failed") {
+      setIntent({ ...intent, phase: "failed" });
     } else if (running && intent.phase === "starting") {
       setIntent({ ...intent, phase: "waiting" });
-    } else if (
-      modelError ||
-      failed ||
-      (state === "Ready" &&
-        !loading &&
-        (blocked || !recommendation?.readyVoice)) ||
-      state === "Failed"
-    ) {
-      setIntent((current) => current && { ...current, phase: "failed" });
-    } else if (state === "Ready" && ready && hasVoice) {
+    } else if (state === "Ready" && !loading) {
+      if (blocked || !recommendation?.readyVoice) {
+        setIntent(null);
+        return;
+      }
+      if (!ready || !hasCandidate || analysisPending) return;
+      consumed.current = intent;
       setIntent(null);
       onListen();
     }
@@ -115,16 +140,20 @@ export function usePrepareNarrator({
     cancelling,
     state,
     ready,
-    hasVoice,
+    hasCandidate,
+    analysisPending,
+    multi?.analysisFailed,
+    multi?.analyzing,
     blocked,
-    modelError,
     failed,
     loading,
     recommendation,
     onListen,
   ]);
-  if (scope === null) return null;
-  if (hasVoice && !waiting && !error) return null;
+  if (scope === null || (multi && modelKey === undefined && !intent))
+    return null;
+  if (!intent && hasCandidate) return null;
+  if (!intent && multi && !failed && (!model || model.ready)) return null;
   if (!model && loading)
     return {
       status: (
@@ -183,7 +212,12 @@ export function usePrepareNarrator({
         </>
       ) : waiting ? (
         <span role="status" className="min-w-0 truncate">
-          <Trans>正在准备旁白</Trans> · {model.name}
+          {analysisPending
+            ? t`正在分析角色`
+            : multi
+              ? t`正在准备音色`
+              : t`正在准备旁白`}{" "}
+          · {model.name}
         </span>
       ) : error ? (
         <span role="alert" className="min-w-0 truncate">
@@ -195,19 +229,41 @@ export function usePrepareNarrator({
         </span>
       ),
     action: waiting ? (
-      <Button
-        variant="outline"
-        size="sm"
-        title={t`取消自动开听，下载会继续。`}
-        aria-description={t`取消自动开听，下载会继续。`}
-        onClick={() => setIntent(null)}
-      >
-        <Trans>取消开听</Trans>
-      </Button>
+      <>
+        {multi?.analyze && !intent.parallel && state !== "Ready" && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setIntent({ ...intent, parallel: true });
+              captureAnalyticsEvent("listening_recovery_selected", {
+                action: "parallel",
+              });
+              multi.analyze?.();
+            }}
+          >
+            <Trans>同时分析本章</Trans>
+          </Button>
+        )}
+        <Button
+          variant="outline"
+          size="sm"
+          title={t`取消自动开听，下载会继续。`}
+          aria-description={t`取消自动开听，下载会继续。`}
+          onClick={() => {
+            captureAnalyticsEvent("listening_recovery_selected", {
+              action: "cancel",
+            });
+            setIntent(null);
+          }}
+        >
+          <Trans>取消开听</Trans>
+        </Button>
+      </>
     ) : cancelling ? null : running && !confirm ? (
       <Button
         size="sm"
-        onClick={() => setIntent({ scope, model, phase: "waiting" })}
+        onClick={() => setIntent({ scope, model, modelKey, phase: "waiting" })}
       >
         <Trans>就绪后开听</Trans>
       </Button>
@@ -220,13 +276,19 @@ export function usePrepareNarrator({
           aria-label={
             state === "Paused"
               ? t`继续准备 · ${model.name}`
-              : t`准备旁白 · ${model.name}`
+              : multi
+                ? t`准备音色 · ${model.name}`
+                : t`准备旁白 · ${model.name}`
           }
-          onClick={() => setIntent({ scope, model, phase: "confirm" })}
+          onClick={() =>
+            setIntent({ scope, model, modelKey, phase: "confirm" })
+          }
         >
           <span className="truncate">
             {state === "Paused" ? (
               <Trans>继续准备</Trans>
+            ) : multi ? (
+              <Trans>准备音色</Trans>
             ) : (
               <Trans>准备旁白</Trans>
             )}
@@ -235,10 +297,13 @@ export function usePrepareNarrator({
         {confirm && (
           <ModelPreparationDialog
             model={model}
-            listen
+            listen={multi ? "multi_role" : "narrator"}
             onClose={() => setIntent(null)}
             onStarted={() => {
-              setIntent({ scope, model, phase: "starting" });
+              captureAnalyticsEvent("listening_recovery_selected", {
+                action: "prepare",
+              });
+              setIntent({ scope, model, modelKey, phase: "starting" });
               void refresh();
             }}
           />

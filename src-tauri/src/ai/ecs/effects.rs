@@ -108,6 +108,7 @@ struct EffectState {
     identities: Mutex<HashMap<EffectId, EcsCall>>,
     child_models: Mutex<HashSet<EffectId>>,
     error: Mutex<Option<RunFailure>>,
+    overflow: AtomicBool,
     terminal: AtomicBool,
     requests: AtomicUsize,
     max_requests: usize,
@@ -139,6 +140,7 @@ impl HostEffects {
                 identities: Default::default(),
                 child_models: Default::default(),
                 error: Default::default(),
+                overflow: Default::default(),
                 terminal: Default::default(),
                 requests: Default::default(),
                 max_requests,
@@ -172,6 +174,14 @@ impl HostEffects {
             .error
             .lock()
             .map_or(Some(RunFailure::StorageFailed), |error| *error)
+    }
+
+    pub(super) fn terminal_model_failure(&self) -> RunFailure {
+        if self.shared.overflow.load(Ordering::Acquire) {
+            RunFailure::ContextOverflow
+        } else {
+            RunFailure::InvalidResponse
+        }
     }
 
     pub(super) fn finished(&self) -> bool {
@@ -257,6 +267,13 @@ impl Intercept for HostEffects {
             .child_models
             .lock()
             .is_ok_and(|mut models| models.remove(&_id));
+        // Rig can compact and recover. Classify overflow only if this turn ultimately fails.
+        if !child && (result.is_err() || matches!(result, Ok(Answered::Completion(_)))) {
+            self.shared.overflow.store(
+                matches!(result,Err(report) if report.is_context_overflow()),
+                Ordering::Release,
+            );
+        }
         match result {
             Ok(Answered::Completion(response)) => {
                 if let Err(failure) = self

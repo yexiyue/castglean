@@ -52,6 +52,11 @@ export function useWorkspaceAssistant({
       endpoint: c.endpoint,
     })),
   );
+  const globalModel = models.find(
+    (m) =>
+      m.selection.connectionId === configuration?.defaultModel?.connectionId &&
+      m.selection.modelId === configuration?.defaultModel?.modelId,
+  );
   const restoring =
     ai.sessionKnown && !ai.snapshot && !ai.choice && !ai.readFailure;
   const selectedModel = restoring
@@ -148,6 +153,12 @@ export function useWorkspaceAssistant({
   return {
     ai,
     modelState,
+    modelSource: ai.choice
+      ? t`本次选择`
+      : storedConfiguration
+        ? t`会话模型`
+        : t`全局默认`,
+    globalModel,
     missingModel: !!preferred && modelState === "choose",
     configuration,
     models,

@@ -563,7 +563,7 @@ fn turn_finished(
     if state.root == Some(*agent) {
         state.end = Some(match outcome {
             TurnOutcome::Answered(_) => Ok(()),
-            TurnOutcome::Failed(_) => Err(RunFailure::InvalidResponse),
+            TurnOutcome::Failed(_) => Err(state.effects.terminal_model_failure()),
             TurnOutcome::Stopped(stop)
                 if state.compact
                     && matches!(stop.cause(), StopCause::Plugin { by, why } if by == "compaction" && matches!(why.as_str(), "compacted" | "nothing to compact")) =>

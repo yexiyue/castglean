@@ -941,6 +941,10 @@ if (params.get("fixture") === "desktop") {
       if (f.dropListeningReceipt) throw "transport";
       return structuredClone(batch);
     }
+    if (command === "listening_batch_resume" && window.fixture.singleBatch?.id === args.batchId) {
+      window.fixture.checkpointListening("analyzing");
+      return structuredClone(window.fixture.singleBatch);
+    }
     if (command === "listening_batch_stop" && window.fixture.singleBatch?.id === args.batchId) {
       const f = window.fixture;
       f.singleBatch.status = "stopped";

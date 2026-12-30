@@ -159,6 +159,14 @@ pub(crate) enum LlmError {
     ModelNotFound,
     #[error("authentication_failed")]
     Authentication,
+    #[error("permission_denied")]
+    PermissionDenied,
+    #[error("request_rejected")]
+    RequestRejected,
+    #[error("rate_limited")]
+    RateLimited,
+    #[error("service_unavailable")]
+    ServiceUnavailable,
     #[error("network_failed")]
     Network,
     #[error("request_timed_out")]

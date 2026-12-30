@@ -5,8 +5,17 @@ import type { ChapterPlayerSession } from "@/hooks/use-chapter-player";
 import { useListeningBatch } from "@/hooks/use-listening-batch";
 import type { Configuration } from "@/lib/bindings";
 import { hasCompleteAudio } from "@/lib/chapter-audio";
+import { resumeListeningBatch } from "@/lib/listening-ahead";
+import {
+  reserveListeningRequest,
+  acceptListeningRequest,
+} from "@/lib/listening-batches";
 import { startListeningRange } from "@/lib/listening-batch-start";
-import { listeningFailure, listeningStage } from "@/lib/listening-status";
+import {
+  listeningFailure,
+  listeningStage,
+  listeningRecovery,
+} from "@/lib/listening-status";
 import { captureAnalyticsEvent } from "@/lib/telemetry";
 
 type Options = {
@@ -19,6 +28,13 @@ type Options = {
   enabled: boolean;
   chooseModel: () => void;
   prepareVoices: () => void;
+  openConnection: () => void;
+  openCasting: () => void;
+  useNarrator: () => void;
+  useCpu: () => void;
+  parallelAnalysis?: () => void;
+  analysisFailed: boolean;
+  restoringModel: boolean;
   onPrepared: () => void;
   afterPauseExit: (action: () => void | Promise<void>) => Promise<boolean>;
 };
@@ -34,6 +50,13 @@ export function useChapterListening({
   enabled,
   chooseModel,
   prepareVoices,
+  openConnection,
+  openCasting,
+  useNarrator,
+  useCpu,
+  parallelAnalysis,
+  analysisFailed,
+  restoringModel,
   onPrepared,
   afterPauseExit,
 }: Options) {
@@ -77,6 +100,7 @@ export function useChapterListening({
     target.chapterId === chapterId &&
     target.mode === "multi_role";
   const error = !running && !recording ? single?.error : null;
+  const recovery = listeningRecovery(error);
   const needsModel =
     !configuration &&
     !analysisReady &&
@@ -97,6 +121,49 @@ export function useChapterListening({
     if (failed) return t`无法更新收听进度`;
     if (error) return listeningFailure(error, i18n);
     return null;
+  }
+
+  function recoveryHandler(
+    action: NonNullable<ReturnType<typeof listeningRecovery>> | "narrator",
+    apply: () => void,
+  ) {
+    return () => {
+      captureAnalyticsEvent("listening_recovery_selected", { action });
+      apply();
+    };
+  }
+
+  function recoveryAction() {
+    switch (recovery) {
+      case "connection":
+        return {
+          label: t`服务连接`,
+          action: recoveryHandler(recovery, openConnection),
+        };
+      case "model":
+        return needsModel
+          ? null
+          : {
+              label: t`选择模型`,
+              action: recoveryHandler(recovery, chooseModel),
+            };
+      case "resources":
+        return {
+          label: t`查看模型中心`,
+          action: recoveryHandler(recovery, prepareVoices),
+        };
+      case "casting":
+        return {
+          label: t`检查音色`,
+          action: recoveryHandler(recovery, openCasting),
+        };
+      case "device":
+        return audio.device === "cpu"
+          ? null
+          : { label: t`切换到 CPU`, action: recoveryHandler(recovery, useCpu) };
+      default:
+        return null;
+    }
   }
 
   function actionLabel() {
@@ -126,12 +193,26 @@ export function useChapterListening({
     });
     setSubmission({ key, status: "sending" });
     try {
-      await startListeningRange({
-        projectId,
-        firstChapterId: chapterId,
-        configuration,
-        target: { kind: "multi_role_chapter" },
-      });
+      if (
+        batch &&
+        single &&
+        error?.startsWith("analysis_") &&
+        !analysisReady &&
+        configuration
+      ) {
+        captureAnalyticsEvent("listening_recovery_selected", {
+          action: "resume",
+        });
+        reserveListeningRequest(projectId, batch.id, true);
+        await resumeListeningBatch(projectId, batch.id, configuration);
+        acceptListeningRequest({ projectId, batchId: batch.id });
+      } else
+        await startListeningRange({
+          projectId,
+          firstChapterId: chapterId,
+          configuration,
+          target: { kind: "multi_role_chapter" },
+        });
       await refresh();
       setSubmission(undefined);
     } catch (cause) {
@@ -166,7 +247,27 @@ export function useChapterListening({
     preparing,
     running,
     issue: issue(),
-    prepareVoices: error === "voice_required" ? prepareVoices : undefined,
+    recovery: recoveryAction(),
+    quickNarrator:
+      !recording && !running && (needsModel || error?.startsWith("analysis_"))
+        ? recoveryHandler("narrator", useNarrator)
+        : undefined,
+    preparationKey: batch?.id,
+    modelKey: restoringModel ? undefined : JSON.stringify(configuration),
+    prepareSpeech:
+      enabled &&
+      (!needsModel || restoringModel) &&
+      !recording &&
+      !running &&
+      !listening &&
+      !failed &&
+      (!error || recovery === "resources"),
+    parallelAnalysis:
+      !analysisReady && !analyzing && configuration
+        ? parallelAnalysis
+        : undefined,
+    analysisFailed,
+    analyzing,
     analysisReady,
     settingsSaveFailed: !!single && !!batch?.settingsSaveFailed,
     start: () => {

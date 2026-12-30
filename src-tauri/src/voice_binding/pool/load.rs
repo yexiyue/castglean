@@ -205,6 +205,13 @@ pub(crate) async fn load_presets(
         library: BTreeMap::new(),
         preference: SpeechPreference::Balanced,
         tier,
+        ready_models: models
+            .iter()
+            .filter(|entry| {
+                entry.resource == ResourceState::Ready
+                    && (entry.capabilities.preset || entry.capabilities.reference_cloning)
+            })
+            .count(),
         models: ranked,
         observations,
         project_id: project.to_owned(),

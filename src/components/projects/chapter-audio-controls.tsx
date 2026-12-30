@@ -61,7 +61,7 @@ import { cn } from "@/lib/utils";
 import { ChapterPlaybackClock } from "./chapter-playback-bar";
 import { ChapterTransport } from "./chapter-transport";
 import { PlaybackQueue, PlaybackQueueStatus } from "./playback-queue";
-import { usePrepareNarrator } from "./prepare-narrator";
+import { usePrepareListening } from "./prepare-listening";
 import { SleepTimer } from "./sleep-timer";
 import { useWorkspaceMode } from "./workspace-mode";
 
@@ -999,18 +999,41 @@ export function ChapterAudioControls({
       !state.finishedChapter);
   const activeHere =
     active?.chapterId === chapterId && active.mode === audio.mode;
-  const narrator = usePrepareNarrator({
+  const preparation = usePrepareListening({
     projectId: audio.projectId,
     chapterId,
     scope:
-      audio.desktop && !multiRole && !status && !listening.preparing
-        ? JSON.stringify([audio.projectId, chapterId, audio.device])
+      audio.desktop &&
+      !status &&
+      !preview &&
+      !listening.preparing &&
+      (!multiRole || listening.prepareSpeech)
+        ? JSON.stringify([
+            audio.projectId,
+            chapterId,
+            audio.device,
+            audio.mode,
+            multiRole && listening.preparationKey,
+          ])
         : null,
     device: audio.device,
-    ready: audio.preflight === "ready",
-    blocked: audio.preflight === "blocked" || audio.preflight === "failed",
+    multi: multiRole
+      ? {
+          modelKey: listening.modelKey,
+          analyze: listening.parallelAnalysis,
+          analysisFailed: listening.analysisFailed,
+          analysisReady: listening.analysisReady,
+          analyzing: listening.analyzing,
+        }
+      : undefined,
+    ready: multiRole
+      ? !listening.disabled && listening.modelKey !== undefined
+      : audio.preflight === "ready",
+    blocked:
+      !multiRole &&
+      (audio.preflight === "blocked" || audio.preflight === "failed"),
     hasVoice: narratorSelected,
-    onListen: () => onStart(),
+    onListen: multiRole ? listening.start : () => onStart(),
   });
   const gap = usePlaybackGap({
     player,
@@ -1050,7 +1073,7 @@ export function ChapterAudioControls({
   const checkFailed = audio.preflight === "failed";
   const blocked = !!audio.blockers?.length || checkFailed;
   // A strict production check never gates personal multi-voice listening or an existing recording.
-  const needsCheck = !multiRole && !preview && !narrator && blocked;
+  const needsCheck = !multiRole && !preview && !preparation && blocked;
   const showCheck =
     audio.desktop &&
     !!onCheck &&
@@ -1102,11 +1125,11 @@ export function ChapterAudioControls({
     !player.continuousControl &&
     !buffering &&
     state.gapIndex == null &&
-    (multiRole ? listening.canStartListening : !needsNarrator && !narrator);
+    !preparation &&
+    (multiRole ? listening.canStartListening : !needsNarrator);
   // The headphones already open the voice picker. Keep just the recovery action
   // while the suggested model is being prepared.
-  const startOnRight =
-    showStart && !firstListen && !(needsNarrator && narrator?.action);
+  const startOnRight = showStart && !firstListen && !preparation?.action;
   const showVersions =
     audio.desktop &&
     !!status &&
@@ -1176,14 +1199,16 @@ export function ChapterAudioControls({
       summary = (
         <GenerationStatus
           label={
-            listening.preparing || firstListen
-              ? t`正在准备收听`
-              : t`正在检查制作条件`
+            listening.preparing
+              ? listening.label
+              : firstListen
+                ? t`正在准备收听`
+                : t`正在检查制作条件`
           }
           value={null}
         />
       );
-    else if (listeningIssue)
+    else if (listeningIssue && !preparation?.status)
       summary = <span role="alert">{listeningIssue}</span>;
     else if (needsCheck)
       summary = checkFailed ? t`生成前检查失败` : t`请检查朗读设置`;
@@ -1193,7 +1218,7 @@ export function ChapterAudioControls({
       (audio.restartRequired || current.run.id !== status?.run.id)
     )
       summary = t`旧版音频`;
-    else if (!status && !audio.failure && !narrator?.status)
+    else if (!status && !audio.failure && !preparation?.status)
       summary = (
         <span role={audio.readState === "failed" ? "alert" : "status"}>
           {firstListen && !audio.checking && chapterTitle
@@ -1211,7 +1236,7 @@ export function ChapterAudioControls({
     !!details.label ||
     !!nextAction ||
     !!active ||
-    !!narrator?.action ||
+    !!preparation?.action ||
     (recoveryShown && !!(recovery.locate || recovery.action)) ||
     (showCheck && needsCheck) ||
     startOnRight ||
@@ -1221,7 +1246,7 @@ export function ChapterAudioControls({
     <section
       aria-label={t`章节播放控制`}
       data-slot="chapter-playback-bar"
-      className="@container/playback relative grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-2"
+      className="@container/playback relative grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(min-content,1fr)] items-center px-2"
     >
       {seekable && duration > 0 && (
         <AudioSeekBar
@@ -1237,7 +1262,7 @@ export function ChapterAudioControls({
         className="mr-2 flex h-7 min-w-0 items-center gap-2 text-xs text-muted-foreground tabular-nums @max-[480px]/playback:col-span-3"
       >
         <PlaybackQueueStatus queue={queue} />
-        {!sessionClock && !queue.waiting && narrator?.status}
+        {!sessionClock && !queue.waiting && preparation?.status}
         <VersionDetailsStatus
           audio={audio}
           activeHere={activeHere}
@@ -1301,7 +1326,7 @@ export function ChapterAudioControls({
       {/* 右区集中全部操作：随状态出现的上下文操作、次要入口、主操作，分隔线之后是锚定右缘的工具图标。 */}
       <div
         data-slot="playback-actions"
-        className="@container/actions col-start-3 ml-2 flex min-w-0 items-center justify-end gap-1 py-1 [&>[data-action=chapter-audio-primary]]:min-w-0"
+        className="col-start-3 ml-2 flex min-w-0 items-center justify-end gap-1 py-1 [&>[data-action=chapter-audio-primary]]:min-w-0"
       >
         {stoppedAtGap && gap?.action}
         {buffering && (
@@ -1326,7 +1351,7 @@ export function ChapterAudioControls({
           nextAction={nextAction}
         />
         {progressControl}
-        {narrator?.action}
+        {preparation?.action}
         {recoveryShown && recovery.locate}
         {recoveryShown && recovery.action}
         {showCheck && needsCheck && (
@@ -1345,9 +1370,18 @@ export function ChapterAudioControls({
             </span>
           </Button>
         )}
-        {listeningIssue && listening.prepareVoices && (
-          <Button variant="outline" size="sm" onClick={listening.prepareVoices}>
-            <Trans>查看模型中心</Trans>
+        {listeningIssue && !preparation?.action && listening.recovery && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={listening.recovery.action}
+          >
+            {listening.recovery.label}
+          </Button>
+        )}
+        {showStart && multiRole && listening.quickNarrator && (
+          <Button variant="outline" size="sm" onClick={listening.quickNarrator}>
+            <Trans>切换单音色</Trans>
           </Button>
         )}
         {startOnRight && (

@@ -99,6 +99,29 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn v28_preserves_jobs_and_adds_failure() {
+        let (_root, db) = fixture().await;
+        execute(&db, "ALTER TABLE analysis_jobs DROP COLUMN failure")
+            .await
+            .unwrap();
+        execute(&db, "INSERT INTO analysis_inputs(id,project_id,chapter_id,content) VALUES ('j','p','c','{}')").await.unwrap();
+        execute(&db, r#"INSERT INTO analysis_jobs
+            (id,project_id,chapter_id,batch_id,status,generation,dispatch_after,checkpoint,budget,created_at)
+            VALUES ('j','p','c','b','failed',1,0,'{"window":3}','{}','1')"#).await.unwrap();
+        execute(&db, "PRAGMA user_version=28").await.unwrap();
+        schema::initialize(&db).await.unwrap();
+        schema::initialize(&db).await.unwrap();
+        let job = entity::analysis_job::Entity::find_by_id("j")
+            .one(&db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(job.status, "failed");
+        assert_eq!(job.checkpoint, Some(serde_json::json!({"window":3})));
+        assert_eq!(job.failure, None);
+    }
+
+    #[tokio::test]
     async fn v27_adds_assistant_focus_without_replacing_sessions() {
         let (_root, db) = fixture().await;
         session(&db, "preserved").await;
@@ -489,7 +512,7 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 28);
+        assert_eq!(version.try_get::<i64>("", "user_version").unwrap(), 29);
         // 新列在全新库上同样带默认值：既有插入语句不必列全。
         let defaults = db
         .query_one_raw(Statement::from_string(

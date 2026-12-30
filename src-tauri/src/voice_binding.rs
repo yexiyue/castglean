@@ -5,7 +5,7 @@ mod assign;
 mod automatic;
 #[cfg(test)]
 pub(crate) use automatic::fill_missing;
-pub(crate) use automatic::{CastingScope, casting_needed, commit_cast};
+pub(crate) use automatic::{CastChanges, CastingScope, casting_needed, commit_cast};
 mod pool;
 pub(crate) use pool::ReadyModel;
 pub(crate) use pool::{casting_pool, load_presets, single_narrator};
@@ -45,3 +45,13 @@ pub(crate) use {
     store::{BindingEdit as TestBindingEdit, apply as test_apply_binding},
     types::BindingOrigin as TestBindingOrigin,
 };
+
+pub(crate) async fn has_saved_voice(
+    db: &sea_orm::DatabaseConnection,
+    project: &str,
+) -> Result<bool, BindingError> {
+    Ok(store::bindings(db, project)
+        .await?
+        .iter()
+        .any(|row| row.voice.is_some()))
+}

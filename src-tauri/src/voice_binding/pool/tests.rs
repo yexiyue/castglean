@@ -373,7 +373,7 @@ fn structured_age_overrides_model_priority_and_preserves_human_choices() {
     pool.models.truncate(1);
     assert!(matches!(
         crate::voice_binding::assign::assign(&targets, &facts, &pool, None),
-        Err(crate::voice_binding::BindingError::InvalidVoiceRef)
+        Err(crate::voice_binding::BindingError::NoMatchingVoice)
     ));
     facts.bindings[0].origin = Some(crate::voice_binding::types::BindingOrigin::Manual);
     assert!(

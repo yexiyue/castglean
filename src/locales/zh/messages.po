@@ -847,6 +847,10 @@ msgstr "上下文窗口"
 msgid "上下文窗口（tokens，可选）"
 msgstr "上下文窗口（tokens，可选）"
 
+#: src/lib/listening-status.ts
+msgid "上下文过长，请选择容量更大的模型。"
+msgstr "上下文过长，请选择容量更大的模型。"
+
 #: src/components/voices/reference-recording-form.tsx
 msgid "上次导入正在结束，请稍后重试。"
 msgstr "上次导入正在结束，请稍后重试。"
@@ -1000,6 +1004,10 @@ msgstr "下载后请手动采用，当前绑定会保留。"
 #: src/components/voices/reference-recording-form.tsx
 msgid "下载声音特征模型即可自动识别性别与听感年龄，当前仅使用基础声学特征。"
 msgstr "下载声音特征模型即可自动识别性别与听感年龄，当前仅使用基础声学特征。"
+
+#: src/components/models/model-preparation-dialog.tsx
+msgid "下载完成后自动配音并播放。缺少角色分析时，将使用当前分析模型。"
+msgstr "下载完成后自动配音并播放。缺少角色分析时，将使用当前分析模型。"
 
 #: src/components/voices/voice-library-panel.tsx
 msgid "下载官方音色、导入已有音色包或自行创建，即可跨工程复用。"
@@ -1554,6 +1562,10 @@ msgstr "会话"
 #~ msgid "会话历史"
 #~ msgstr "会话历史"
 
+#: src/components/projects/use-workspace-assistant.ts
+msgid "会话模型"
+msgstr "会话模型"
+
 #: src/components/assistant-ui/thread/session-palette.tsx
 msgid "会话状态暂时不可用"
 msgstr "会话状态暂时不可用"
@@ -1630,6 +1642,10 @@ msgstr "使用 {0} 合成"
 #: src/components/models/cuda-runtime-control.tsx
 #~ msgid "使用 CPU"
 #~ msgstr "使用 CPU"
+
+#: src/components/projects/workspace-assistant-composer.tsx
+msgid "使用全局默认模型"
+msgstr "使用全局默认模型"
 
 #: src/components/projects/chapter-group-voice-panel.tsx
 #~ msgid "使用共用音色"
@@ -2164,6 +2180,10 @@ msgstr "全书暂无待检查项"
 msgid "全局搜索"
 msgstr "全局搜索"
 
+#: src/components/projects/use-workspace-assistant.ts
+msgid "全局默认"
+msgstr "全局默认"
+
 #. 选中当前音色库全部音色
 #. 选择导入预览中的全部音色
 #: src/components/assistant-ui/tools/casting-approval.tsx
@@ -2495,7 +2515,7 @@ msgstr "准备后，在「创建音色 → 参考录音」选择参考音频时�
 msgid "准备后，在音色库选择录音并点击「分析音色」。结果仅供筛选，置信度不足时留空。"
 msgstr "准备后，在音色库选择录音并点击「分析音色」。结果仅供筛选，置信度不足时留空。"
 
-#: src/components/projects/prepare-narrator.tsx
+#: src/components/projects/prepare-listening.tsx
 msgid "准备失败，请重试。"
 msgstr "准备失败，请重试。"
 
@@ -2513,12 +2533,12 @@ msgid "准备已中断"
 msgstr "准备已中断"
 
 #: src/components/models/model-preparation-dialog.tsx
-#: src/components/projects/prepare-narrator.tsx
+#: src/components/projects/prepare-listening.tsx
 msgid "准备旁白"
 msgstr "准备旁白"
 
 #. placeholder {0}: model.name
-#: src/components/projects/prepare-narrator.tsx
+#: src/components/projects/prepare-listening.tsx
 msgid "准备旁白 · {0}"
 msgstr "准备旁白 · {0}"
 
@@ -2556,6 +2576,16 @@ msgstr "准备资源不影响已保存的音色和工程。"
 #: src/components/casting/prepare-resources.tsx
 msgid "准备选角资源"
 msgstr "准备选角资源"
+
+#: src/components/models/model-preparation-dialog.tsx
+#: src/components/projects/prepare-listening.tsx
+msgid "准备音色"
+msgstr "准备音色"
+
+#. placeholder {0}: model.name
+#: src/components/projects/prepare-listening.tsx
+msgid "准备音色 · {0}"
+msgstr "准备音色 · {0}"
 
 #. 与参考音频完全对应的准确转写
 #: src/components/voices/reference-recording-form.tsx
@@ -2595,6 +2625,10 @@ msgstr "分析失败"
 #: src/lib/listening-status.ts
 msgid "分析已中断"
 msgstr "分析已中断"
+
+#: src/lib/listening-status.ts
+msgid "分析已中断，可继续处理未完成的部分。"
+msgstr "分析已中断，可继续处理未完成的部分。"
 
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "分析已停止。"
@@ -2703,6 +2737,14 @@ msgstr "分析角色并播放"
 #~ msgid "分析角色归属时，大语言模型可按需查询台词情绪。生成时，旁白和角色会按各自音色调整语气。"
 #~ msgstr "分析角色归属时，大语言模型可按需查询台词情绪。生成时，旁白和角色会按各自音色调整语气。"
 
+#: src/lib/listening-status.ts
+msgid "分析连接不可用，请检查服务连接。"
+msgstr "分析连接不可用，请检查服务连接。"
+
+#: src/lib/listening-status.ts
+msgid "分析配置已更新，请重新确认模型。"
+msgstr "分析配置已更新，请重新确认模型。"
+
 #: src/components/voices/voice-library-panel.tsx
 msgid "分析音色"
 msgstr "分析音色"
@@ -2769,8 +2811,13 @@ msgstr "切换侧栏"
 
 #: src/components/models/cuda-runtime-control.tsx
 #: src/components/projects/chapter-generation-check.tsx
+#: src/hooks/use-chapter-listening.ts
 msgid "切换到 CPU"
 msgstr "切换到 CPU"
+
+#: src/components/projects/chapter-audio-controls.tsx
+msgid "切换单音色"
+msgstr "切换单音色"
 
 #: src/components/projects/chapter-splitting-workbench.tsx
 #~ msgid "切换原文文件"
@@ -3613,7 +3660,7 @@ msgstr "取消导入"
 msgid "取消导出"
 msgstr "取消导出"
 
-#: src/components/projects/prepare-narrator.tsx
+#: src/components/projects/prepare-listening.tsx
 msgid "取消开听"
 msgstr "取消开听"
 
@@ -3626,7 +3673,7 @@ msgstr "取消开听"
 #~ msgid "取消编辑"
 #~ msgstr "取消编辑"
 
-#: src/components/projects/prepare-narrator.tsx
+#: src/components/projects/prepare-listening.tsx
 msgid "取消自动开听，下载会继续。"
 msgstr "取消自动开听，下载会继续。"
 
@@ -3838,6 +3885,10 @@ msgstr "同一身份只能保留一项，其余请选择跳过或作为新音色
 #: src/lib/voice-messages.ts
 msgid "同名音色"
 msgstr "同名音色"
+
+#: src/components/projects/prepare-listening.tsx
+msgid "同时分析本章"
+msgstr "同时分析本章"
 
 #: src/components/voices/audition-panel.tsx
 msgid "同稿对比"
@@ -4995,7 +5046,7 @@ msgstr "尚未运行能力测试，点击右侧「运行测试」可检查连接
 msgid "尚未验证合成效果，可先保存参考录音。"
 msgstr "尚未验证合成效果，可先保存参考录音。"
 
-#: src/components/projects/prepare-narrator.tsx
+#: src/components/projects/prepare-listening.tsx
 msgid "就绪后开听"
 msgstr "就绪后开听"
 
@@ -5124,6 +5175,10 @@ msgstr "工程导航"
 #: src/routes/project.$id.tsx
 msgid "工程尚未导入原文"
 msgstr "工程尚未导入原文"
+
+#: src/lib/listening-status.ts
+msgid "工程已变化，请刷新后重试。"
+msgstr "工程已变化，请刷新后重试。"
 
 #: src/components/projects/novel-import-page.tsx
 msgid "工程已变化，请重新读取后重试。"
@@ -5839,6 +5894,14 @@ msgstr "已选设备不可用，请重新选择。"
 msgid "已选设备不可用，请重新选择或等待其恢复。"
 msgstr "已选设备不可用，请重新选择或等待其恢复。"
 
+#: src/lib/listening-status.ts
+msgid "已选音色已丢失，请重新选择。"
+msgstr "已选音色已丢失，请重新选择。"
+
+#: src/lib/listening-status.ts
+msgid "已选音色需要的模型尚未就绪。"
+msgstr "已选音色需要的模型尚未就绪。"
+
 #: src/components/settings/telemetry-privacy-fields.tsx
 msgid "已通过环境变量 TALETWILL_TELEMETRY_DISABLED 强制关闭全部上报。"
 msgstr "已通过环境变量 TALETWILL_TELEMETRY_DISABLED 强制关闭全部上报。"
@@ -6225,6 +6288,10 @@ msgstr "当前声音或分析已变化，旧音频保留；重做后可编辑。
 #~ msgid "当前声音或分析已变化，旧音频保留；重新生成后可编辑和导出。"
 #~ msgstr "当前声音或分析已变化，旧音频保留；重新生成后可编辑和导出。"
 
+#: src/lib/llm.ts
+msgid "当前密钥无权使用该服务或模型，请检查权限。"
+msgstr "当前密钥无权使用该服务或模型，请检查权限。"
+
 #. 章节列表顶部的工程标题
 #: src/components/workspace/chapter-workspace.tsx
 #~ msgid "当前工程"
@@ -6405,7 +6472,8 @@ msgstr "当前计划"
 #~ msgid "当前设备没有可推荐的模型"
 #~ msgstr "当前设备没有可推荐的模型"
 
-#: src/components/projects/prepare-narrator.tsx
+#: src/components/projects/prepare-listening.tsx
+#: src/lib/listening-status.ts
 msgid "当前语言和设备暂无已验证的模型推荐"
 msgstr "当前语言和设备暂无已验证的模型推荐"
 
@@ -8095,6 +8163,10 @@ msgstr "无明显差别"
 msgid "无法使用麦克风，请检查权限、设备连接和占用情况，也可以改用文件。"
 msgstr "无法使用麦克风，请检查权限、设备连接和占用情况，也可以改用文件。"
 
+#: src/lib/listening-status.ts
+msgid "无法保存分析结果，请检查存储空间和权限。"
+msgstr "无法保存分析结果，请检查存储空间和权限。"
+
 #: src/components/analysis/manual-attribution-dialog.tsx
 msgid "无法保存到当前版本，请关闭后重新选择原文。"
 msgstr "无法保存到当前版本，请关闭后重新选择原文。"
@@ -8918,6 +8990,14 @@ msgid "服务地址"
 msgstr "服务地址"
 
 #: src/lib/llm.ts
+msgid "服务拒绝了请求，请检查协议和模型参数。"
+msgstr "服务拒绝了请求，请检查协议和模型参数。"
+
+#: src/lib/llm.ts
+msgid "服务暂时不可用，请稍后重试。"
+msgstr "服务暂时不可用，请稍后重试。"
+
+#: src/lib/llm.ts
 msgid "服务未完成所需能力测试，可以检查模型或更换服务。"
 msgstr "服务未完成所需能力测试，可以检查模型或更换服务。"
 
@@ -8933,9 +9013,15 @@ msgstr "服务返回了无法使用的结果，请检查模型和协议。"
 #. 设置类别，仅管理远程端点与凭据，不管理模型资源
 #: src/components/assistant-ui/elements/model-selector.tsx
 #: src/components/projects/imported-workspace.tsx
+#: src/components/projects/workspace-assistant-composer.tsx
 #: src/components/settings/settings-panel.tsx
+#: src/hooks/use-chapter-listening.ts
 msgid "服务连接"
 msgstr "服务连接"
+
+#: src/lib/llm.ts
+msgid "服务限流，请稍后重试。"
+msgstr "服务限流，请稍后重试。"
 
 #. 设置类别，默认旁白与朗读模型的自动选择顺序
 #: src/components/settings/settings-panel.tsx
@@ -9439,6 +9525,10 @@ msgstr "本次会话的任务身份数量已达上限；请停止恢复并重启
 msgid "本次保存因设置已变化而被拒绝，请重新读取并核对草稿。"
 msgstr "本次保存因设置已变化而被拒绝，请重新读取并核对草稿。"
 
+#: src/lib/listening-status.ts
+msgid "本次分析已达到用量上限。"
+msgstr "本次分析已达到用量上限。"
+
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "本次已按多角色收听，本书默认设置未保存。"
 #~ msgstr "本次已按多角色收听，本书默认设置未保存。"
@@ -9467,6 +9557,10 @@ msgstr "本次确认后将关闭情绪映射。"
 #: src/components/voices/voice-library-panel.tsx
 msgid "本次运行期间对所有工程生效。关闭后保留已有绑定。"
 msgstr "本次运行期间对所有工程生效。关闭后保留已有绑定。"
+
+#: src/components/projects/use-workspace-assistant.ts
+msgid "本次选择"
+msgstr "本次选择"
 
 #: src/components/projects/chapter-voice-auditions.tsx
 msgid "本段试听"
@@ -9724,8 +9818,8 @@ msgstr "查看本书录音占用，选择要清理的版本。"
 msgid "查看模型 {0}"
 msgstr "查看模型 {0}"
 
-#: src/components/projects/chapter-audio-controls.tsx
-#: src/components/projects/prepare-narrator.tsx
+#: src/components/projects/prepare-listening.tsx
+#: src/hooks/use-chapter-listening.ts
 msgid "查看模型中心"
 msgstr "查看模型中心"
 
@@ -9951,6 +10045,10 @@ msgstr "检查访问凭据是否有效，以及是否拥有该模型的下载权
 #: src/components/projects/chapter-audio-controls.tsx
 #~ msgid "检查配音"
 #~ msgstr "检查配音"
+
+#: src/hooks/use-chapter-listening.ts
+msgid "检查音色"
+msgstr "检查音色"
 
 #. 音色包导入前的检查任务
 #: src/components/voices/voice-transfer-feedback.tsx
@@ -10376,7 +10474,7 @@ msgstr "正在准备工作区，请稍候。"
 msgid "正在准备收听"
 msgstr "正在准备收听"
 
-#: src/components/projects/prepare-narrator.tsx
+#: src/components/projects/prepare-listening.tsx
 msgid "正在准备旁白"
 msgstr "正在准备旁白"
 
@@ -10396,6 +10494,10 @@ msgstr "正在准备试听…"
 #: src/components/settings/desktop-update-settings.tsx
 msgid "正在准备运行库"
 msgstr "正在准备运行库"
+
+#: src/components/projects/prepare-listening.tsx
+msgid "正在准备音色"
+msgstr "正在准备音色"
 
 #: src/components/assistant-ui/tools/agent-tool-ui.tsx
 msgid "正在准备章节音频…"
@@ -10418,6 +10520,7 @@ msgstr "正在分析 {0}"
 #~ msgid "正在分析或回复，离开页面仍会继续。"
 #~ msgstr "正在分析或回复，离开页面仍会继续。"
 
+#: src/components/projects/prepare-listening.tsx
 #: src/lib/listening-status.ts
 msgid "正在分析角色"
 msgstr "正在分析角色"
@@ -10666,7 +10769,7 @@ msgstr "正在整理选角建议"
 msgid "正在更新…"
 msgstr "正在更新…"
 
-#: src/components/projects/prepare-narrator.tsx
+#: src/components/projects/prepare-listening.tsx
 msgid "正在查找可用旁白…"
 msgstr "正在查找可用旁白…"
 
@@ -11314,6 +11417,10 @@ msgstr "没有更多可压缩的旧轮次。"
 #: src/components/projects/chapter-directory.tsx
 msgid "没有符合条件的章节"
 msgstr "没有符合条件的章节"
+
+#: src/lib/listening-status.ts
+msgid "没有符合角色要求的音色，请手动选角。"
+msgstr "没有符合角色要求的音色，请手动选角。"
 
 #: src/components/analysis/candidate-review.tsx
 msgid "没有类型、归属或边界变化。"
@@ -12839,12 +12946,12 @@ msgstr "继续使用 AI 检查"
 #. 重新确认后补齐模型资源
 #: src/components/models/prepare-actions.tsx
 #: src/components/onboarding/setup-model-row.tsx
-#: src/components/projects/prepare-narrator.tsx
+#: src/components/projects/prepare-listening.tsx
 msgid "继续准备"
 msgstr "继续准备"
 
 #. placeholder {0}: model.name
-#: src/components/projects/prepare-narrator.tsx
+#: src/components/projects/prepare-listening.tsx
 msgid "继续准备 · {0}"
 msgstr "继续准备 · {0}"
 
@@ -13001,6 +13108,10 @@ msgstr "缩减行宽"
 #: src/components/models/cuda-runtime-control.tsx
 msgid "缺少 CUDA 13.0 运行库。请从 NVIDIA 官网安装后重新检测。"
 msgstr "缺少 CUDA 13.0 运行库。请从 NVIDIA 官网安装后重新检测。"
+
+#: src/lib/listening-status.ts
+msgid "缺少可用旁白，请选择旁白音色。"
+msgstr "缺少可用旁白，请选择旁白音色。"
 
 #: src/lib/listening-status.ts
 msgid "缺少可用音色"
@@ -13822,10 +13933,18 @@ msgstr "语速舒缓"
 msgid "语音合成"
 msgstr "语音合成"
 
+#: src/lib/listening-status.ts
+msgid "语音合成失败，可更换设备后重试。"
+msgstr "语音合成失败，可更换设备后重试。"
+
 #. 语音合成模型列表与分页导航的名称
 #: src/components/models/model-center.tsx
 msgid "语音合成模型"
 msgstr "语音合成模型"
+
+#: src/lib/listening-status.ts
+msgid "语音模型加载失败，请检查设备和资源。"
+msgstr "语音模型加载失败，请检查设备和资源。"
 
 #: src/lib/models.ts
 msgid "语音转写"
@@ -13867,6 +13986,10 @@ msgstr "请先准备所选引擎资源。"
 #: src/components/projects/character-voice-assignment.tsx
 #~ msgid "请先准备支持声音克隆的模型"
 #~ msgstr "请先准备支持声音克隆的模型"
+
+#: src/lib/listening-status.ts
+msgid "请先准备本机语音模型。"
+msgstr "请先准备本机语音模型。"
 
 #: src/components/voices/reference-binding-options.tsx
 msgid "请先在音色中心试听并确认默认版本和所有情绪版本。"
@@ -15766,7 +15889,7 @@ msgstr "重新读取连接"
 msgid "重新读取配音性别"
 msgstr "重新读取配音性别"
 
-#: src/components/projects/prepare-narrator.tsx
+#: src/components/projects/prepare-listening.tsx
 msgid "重新读取音色"
 msgstr "重新读取音色"
 
@@ -16160,13 +16283,13 @@ msgstr "难过"
 msgid "雨停了，远处的山渐渐清晰起来。她收起伞，推开那扇熟悉的木门。"
 msgstr "雨停了，远处的山渐渐清晰起来。她收起伞，推开那扇熟悉的木门。"
 
-#: src/components/projects/prepare-narrator.tsx
+#: src/components/projects/prepare-listening.tsx
 msgid "需下载"
 msgstr "需下载"
 
 #. placeholder {0}: formatBytes(missing)
 #. placeholder {0}: formatBytes(model.missingBytes)
-#: src/components/projects/prepare-narrator.tsx
+#: src/components/projects/prepare-listening.tsx
 #: src/components/settings/speech-model-order.tsx
 msgid "需下载 {0}"
 msgstr "需下载 {0}"
@@ -16324,6 +16447,10 @@ msgstr "音色包结构或信息无效，请检查文件。"
 #: src/components/voices/voice-studio-page.tsx
 msgid "音色名称"
 msgstr "音色名称"
+
+#: src/lib/listening-status.ts
+msgid "音色对应的模型或参考音频已变化，请重新确认。"
+msgstr "音色对应的模型或参考音频已变化，请重新确认。"
 
 #: src/components/voices/clone-application.tsx
 msgid "音色已保存在音色库，绑定结果尚未确认。"

@@ -1455,10 +1455,21 @@ export function ImportedWorkspace({
       ai.active && ai.snapshot?.run?.workspaceContext?.action === "analyze",
     enabled: visible && audio.desktop && settingsReady && !inspectingOtherMode,
     chooseModel: () =>
-      selectedModel
+      assistant.models.length > 0
         ? showWorkflowAssistant(chapter.id)
         : openSettings("models"),
     prepareVoices: () => void navigate({ to: "/models" }),
+    openConnection: () => openSettings("models"),
+    openCasting: () => handleOpenBookAudioSettings(),
+    useNarrator: () => setAudioMode("narrator"),
+    useCpu: () => setAudioDevice("cpu"),
+    restoringModel: assistant.modelState === "loading",
+    parallelAnalysis: attributionUnavailable ? undefined : runChapterAnalysis,
+    analysisFailed:
+      !!ai.failure ||
+      ["failed", "cancelled", "interrupted"].includes(
+        ai.snapshot?.run?.status ?? "",
+      ),
     afterPauseExit,
     onPrepared: () => {
       void analysis.reload().catch(() => {});

@@ -9,7 +9,7 @@ use crate::{
 };
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, DatabaseTransaction,
-    EntityTrait, QueryFilter, Set, TransactionTrait,
+    EntityTrait, QueryFilter, QuerySelect, Set, TransactionTrait,
     sea_query::{Expr, ExprTrait},
 };
 
@@ -158,6 +158,7 @@ pub(crate) async fn admit(
         finished_at: Set(result.is_some().then(|| now.clone())),
         created_at: Set(now),
         result: Set(result),
+        failure: Set(None),
     }
     .insert(tx)
     .await?
@@ -204,6 +205,7 @@ impl Job {
         };
         let count = Entity::update_many()
             .col_expr(Col::Status, Expr::value("running"))
+            .col_expr(Col::Failure, Expr::value(Option::<serde_json::Value>::None))
             .col_expr(Col::Generation, Expr::col(Col::Generation).add(1))
             .col_expr(Col::FinishedAt, Expr::value(Option::<String>::None))
             .filter(Col::Id.eq(id))
@@ -324,6 +326,7 @@ impl Job {
             "failed"
         };
         Entity::update_many()
+            .col_expr(Col::Failure, Expr::value(serde_json::json!(failure)))
             .col_expr(
                 Col::Status,
                 Expr::case(Col::Status.eq("cancelling"), "cancelled")
@@ -344,17 +347,31 @@ impl Job {
     }
 }
 
+/// Read the terminal reason in the same snapshot as the status. Polling a
+/// running chapter must not deserialize its checkpoint or budget ledger.
 pub(crate) async fn batch_status(
     db: &impl ConnectionTrait,
     batch: &str,
     id: &str,
-) -> Result<RunStatus, AiError> {
-    let row = Entity::find_by_id(id)
+) -> Result<(RunStatus, Option<RunFailure>), AiError> {
+    let (status, failure) = Entity::find_by_id(id)
+        .select_only()
+        .columns([Col::Status, Col::Failure])
         .filter(Col::BatchId.eq(batch))
+        .into_tuple::<(String, Option<serde_json::Value>)>()
         .one(db)
         .await?
         .ok_or(AiError::NotFound)?;
-    RunStatus::parse(&row.status)
+    let status = RunStatus::parse(&status)?;
+    let failure = if status == RunStatus::Failed {
+        failure
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|_| AiError::StorageFailed)?
+    } else {
+        None
+    };
+    Ok((status, failure))
 }
 
 pub(crate) async fn cancel_batch(

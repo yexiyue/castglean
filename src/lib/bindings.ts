@@ -581,7 +581,7 @@ export type BatchTarget = { kind: "multi_role_chapter" } | { kind: "book_range";
 export type BindingAdoptionSource = { kind: "preview"; previewId: string } | { kind: "comparison"; comparisonId: string; side: SampleSide };
 
 /**  Domain validation and persistence errors, named for stable IPC classification. */
-export type BindingError = "invalid_target" | "invalid_voice_ref" | "invalid_data" | "not_found" | "conflict" | "read_failed" | "write_failed";
+export type BindingError = "invalid_target" | "invalid_voice_ref" | "no_matching_voice" | "narrator_required" | "invalid_data" | "not_found" | "conflict" | "read_failed" | "write_failed";
 
 /**  How a binding came to be: direct human action or adoption of a suggestion run. */
 export type BindingOrigin = BindingOrigin_Serialize | BindingOrigin_Deserialize;
@@ -2068,7 +2068,7 @@ export type LlmConnection_Serialize = {
 	probes: ProbeResult_Serialize[],
 };
 
-export type LlmError = "invalid_configuration" | "unsupported_version" | "conflict" | "busy" | "read_failed" | "write_failed" | "credential_unavailable" | "model_not_found" | "authentication" | "network" | "timeout" | "capability_unavailable" | "invalid_response" | "cancelled" | "too_large";
+export type LlmError = "invalid_configuration" | "unsupported_version" | "conflict" | "busy" | "read_failed" | "write_failed" | "credential_unavailable" | "model_not_found" | "authentication" | "permission_denied" | "request_rejected" | "rate_limited" | "service_unavailable" | "network" | "timeout" | "capability_unavailable" | "invalid_response" | "cancelled" | "too_large";
 
 export type LlmModel = LlmModel_Serialize | LlmModel_Deserialize;
 
@@ -2970,7 +2970,7 @@ export type ReviewStatus = "unreviewed" | "confirmed";
 
 export type RuleKind = "chapter" | "volume" | "exclude";
 
-export type RunFailure = "interrupted" | "cancelled" | "timeout" | "budget_exhausted" | "configuration_changed" | "configuration_unavailable" | "stale_project" | "invalid_response" | "tool_failed" | "storage_failed" | "unknown";
+export type RunFailure = "interrupted" | "cancelled" | "timeout" | "budget_exhausted" | "configuration_changed" | "configuration_unavailable" | "authentication" | "credential_unavailable" | "permission_denied" | "request_rejected" | "model_not_found" | "capability_unavailable" | "rate_limited" | "network" | "service_unavailable" | "context_overflow" | "too_large" | "stale_project" | "invalid_response" | "tool_failed" | "storage_failed" | "unknown";
 
 export type RunInfo = RunInfo_Serialize | RunInfo_Deserialize;
 

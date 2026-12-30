@@ -257,7 +257,7 @@ pub(super) fn assign<'a>(
             narrator_required = true;
             let voice = ready_narrator
                 .filter(|v| !age_known || (fit(v) != Fit::Conflict && gender_matches(v)))
-                .ok_or(BindingError::InvalidVoiceRef)?;
+                .ok_or(BindingError::NoMatchingVoice)?;
             let reason = if open.gender.is_some() || traits.target_age().is_some() {
                 NarratorFallbackReason::NoMatchingVoice
             } else {
@@ -284,7 +284,7 @@ pub(super) fn assign<'a>(
     // removes a voice from new choices, not from a book that already uses it.
     // New fallback assignments above still require a current pool entry.
     if narrator_required && saved_narrator.is_none() {
-        let voice = ready_narrator.ok_or(BindingError::InvalidVoiceRef)?;
+        let voice = ready_narrator.ok_or(BindingError::NarratorRequired)?;
         if narrator_row.and_then(|row| row.voice.as_ref()) != Some(voice) {
             changes.insert(
                 0,
@@ -491,7 +491,7 @@ mod tests {
         );
         assert!(matches!(
             assign(&targets, &saved, &empty, None),
-            Err(BindingError::InvalidVoiceRef)
+            Err(BindingError::NoMatchingVoice)
         ));
         let alternative = preset("zf_001");
         let pool = CastingPool::from_voices(std::slice::from_ref(&alternative));

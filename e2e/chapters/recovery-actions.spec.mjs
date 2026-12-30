@@ -30,7 +30,7 @@ try {
   assert.equal(await startCount(), failedStartCount);
   await page.getByRole("button", { name: "设置", exact: true }).click();
   await page.getByRole("link", { name: "服务连接", exact: true }).click();
-  await page.locator('[data-slot="settings-page"]').getByRole("region", { name: "文本模型连接", exact: true }).waitFor();
+  await page.getByRole("region", { name: "文本模型连接", exact: true }).waitFor();
   assert.equal(await startCount(), failedStartCount);
   await page.goto("http://localhost:1437/project/fixture-project?fixture=desktop&analysis=1&audio=1");
   await page.getByRole("button", { name: "本书音频设置", exact: true }).click();
@@ -45,7 +45,11 @@ try {
   assert.equal(await page.getByText("配置文本模型即可分析，阅读不受影响。", { exact: true }).count(), 0);
   await page.getByRole("heading", { name: "本书音频设置", exact: true }).waitFor();
   await page.getByRole("dialog", { name: "本书音频设置" }).getByRole("button", { name: "选择模型", exact: true }).click();
-  await page.locator('[data-slot="settings-page"]').getByRole("region", { name: "文本模型连接", exact: true }).waitFor();
+  // A saved connection without a default opens the in-project selector first.
+  await page.getByRole("combobox", { name: "下次请求使用的模型", exact: true }).click();
+  await page.getByRole("option", { name: "合成模型", exact: true }).waitFor();
+  await page.getByRole("button", { name: "服务连接", exact: true }).click();
+  await page.getByRole("region", { name: "文本模型连接", exact: true }).waitFor();
   assert.equal(await startCount(), 0);
   console.log("PASS read retry and analysis blocker navigation do not start tasks");
 } finally { await browser.close(); }

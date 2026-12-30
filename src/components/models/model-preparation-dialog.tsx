@@ -28,7 +28,7 @@ type StartedOutcome = "Started" | "AlreadyPreparing" | "AlreadyReady";
 
 type Props = {
   model: Target;
-  listen?: boolean;
+  listen?: "multi_role" | "narrator";
   onClose: () => void;
   onStarted: (outcome: StartedOutcome) => void;
 };
@@ -139,7 +139,13 @@ function Preparation({ model, listen, onClose, onStarted }: Props) {
     >
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{listen ? t`准备旁白` : t`准备模型资源`}</DialogTitle>
+          <DialogTitle>
+            {listen === "multi_role"
+              ? t`准备音色`
+              : listen
+                ? t`准备旁白`
+                : t`准备模型资源`}
+          </DialogTitle>
         </DialogHeader>
         <DialogBody className="gap-3">
           <DialogDescription
@@ -194,7 +200,13 @@ function Preparation({ model, listen, onClose, onStarted }: Props) {
           )}
           {listen && (
             <p className="text-xs leading-5 text-muted-foreground">
-              <Trans>模型就绪后，自动开始朗读本章。</Trans>
+              {listen === "multi_role" ? (
+                <Trans>
+                  下载完成后自动配音并播放。缺少角色分析时，将使用当前分析模型。
+                </Trans>
+              ) : (
+                <Trans>模型就绪后，自动开始朗读本章。</Trans>
+              )}
             </p>
           )}
         </DialogBody>

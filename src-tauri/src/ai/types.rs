@@ -72,12 +72,32 @@ pub(crate) enum RunFailure {
     BudgetExhausted,
     ConfigurationChanged,
     ConfigurationUnavailable,
+    Authentication,
+    CredentialUnavailable,
+    PermissionDenied,
+    RequestRejected,
+    ModelNotFound,
+    CapabilityUnavailable,
+    RateLimited,
+    Network,
+    ServiceUnavailable,
+    ContextOverflow,
+    TooLarge,
     StaleProject,
     InvalidResponse,
     ToolFailed,
     StorageFailed,
     Unknown,
 }
+impl RunFailure {
+    pub(crate) fn key(self) -> String {
+        serde_json::to_value(self)
+            .ok()
+            .and_then(|value| value.as_str().map(str::to_owned))
+            .unwrap_or_else(|| "unknown".into())
+    }
+}
+
 impl RunStatus {
     pub(crate) fn storage_key(self) -> Result<String, AiError> {
         match encode(&self)? {

@@ -260,9 +260,9 @@ async fn malformed_typed_call_is_failed_counted_and_repair_creates_one_pending_c
 #[tokio::test]
 async fn actual_stream_provider_errors_keep_their_safe_categories_and_unknown_usage() {
     for (status, expected) in [
-        (401, RunFailure::ConfigurationUnavailable),
+        (401, RunFailure::Authentication),
         (408, RunFailure::Timeout),
-        (429, RunFailure::Unknown),
+        (429, RunFailure::RateLimited),
     ] {
         let fixture = crate::llm::test_support::Fixture::new(move |_, _, _| {
             (

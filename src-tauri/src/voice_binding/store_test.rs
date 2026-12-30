@@ -64,7 +64,7 @@ async fn automatic_cast_commits_the_full_chapter_and_preserves_existing_choices(
     ];
     let fill =
         |voices| super::super::fill_missing(&db, &source, "listen", targets.clone(), voices, None);
-    assert_eq!(fill(&[]).await.unwrap_err(), BindingError::InvalidVoiceRef);
+    assert_eq!(fill(&[]).await.unwrap_err(), BindingError::NoMatchingVoice);
     assert!(bindings(&db, "project").await.unwrap().is_empty());
     fill(&[preset("one")]).await.unwrap();
     assert!(

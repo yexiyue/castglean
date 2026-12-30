@@ -47,7 +47,7 @@ test("pausing while waiting for the first or next unit preserves the batch curso
   expect(await calls()).toBe(1);
   await page.evaluate(() => window.batchMedia.player.resumeBatch());
   await expect.poll(calls).toBe(2);
-  expect(await page.evaluate(() => window.batchMedia.player.snapshot().src)).toMatch(/unit-1$/);
+  expect(await page.evaluate(() => new URL(window.batchMedia.player.snapshot().src).pathname)).toBe("/unit-1");
 });
 
 test("a newer audio choice releases a pending first-clip read without taking playback back", async ({ page }) => {
@@ -106,7 +106,7 @@ test("pausing the current recording wins over a late playback plan", async ({ pa
   });
   expect(snapshot.paused).toBe(true);
   expect(snapshot.playCalls).toBe(1);
-  expect(snapshot.src).toMatch(/unit-0$/);
+  expect(new URL(snapshot.src).pathname).toBe("/unit-0");
 });
 
 for (const [locale, theme, width] of [["zh", "light", 1440], ["en", "dark", 1024]]) {
@@ -218,9 +218,9 @@ test("transport follows the listening chapter and scrubs only on release", async
   await page.mouse.move(bounds.x + bounds.width / 4, y);
   await page.mouse.down();
   await page.mouse.move(bounds.x + bounds.width * 0.75, y, { steps: 8 });
-  expect(await page.evaluate(() => window.testMedia.src)).toMatch(/media-1-0$/);
+  expect(await page.evaluate(() => new URL(window.testMedia.src).pathname)).toBe("/media-1-0");
   await page.mouse.up();
-  await expect.poll(() => page.evaluate(() => window.testMedia.src)).toMatch(/media-1-1$/);
+  await expect.poll(() => page.evaluate(() => new URL(window.testMedia.src).pathname)).toBe("/media-1-1");
   expect(await page.evaluate(() => window.testMedia.paused)).toBe(true);
   await expect(seek).toHaveAttribute("aria-valuetext", /0:4[45] \/ 1:00/);
   await page.screenshot({ path: testInfo.outputPath("chapter-seek-hover.png"), animations: "disabled" });

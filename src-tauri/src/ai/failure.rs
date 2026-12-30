@@ -6,14 +6,22 @@ pub(crate) fn provider(error: crate::llm::LlmError) -> RunFailure {
     match error {
         LlmError::Timeout => RunFailure::Timeout,
         LlmError::Cancelled => RunFailure::Cancelled,
-        LlmError::Authentication
-        | LlmError::CredentialUnavailable
-        | LlmError::ModelNotFound
-        | LlmError::CapabilityUnavailable
-        | LlmError::InvalidConfiguration => RunFailure::ConfigurationUnavailable,
-        LlmError::TooLarge => RunFailure::BudgetExhausted,
-        LlmError::Network => RunFailure::Unknown,
-        _ => RunFailure::InvalidResponse,
+        LlmError::Authentication => RunFailure::Authentication,
+        LlmError::CredentialUnavailable => RunFailure::CredentialUnavailable,
+        LlmError::PermissionDenied => RunFailure::PermissionDenied,
+        LlmError::RequestRejected => RunFailure::RequestRejected,
+        LlmError::ModelNotFound => RunFailure::ModelNotFound,
+        LlmError::CapabilityUnavailable => RunFailure::CapabilityUnavailable,
+        LlmError::RateLimited => RunFailure::RateLimited,
+        LlmError::ServiceUnavailable => RunFailure::ServiceUnavailable,
+        LlmError::Network => RunFailure::Network,
+        LlmError::TooLarge => RunFailure::TooLarge,
+        LlmError::InvalidResponse => RunFailure::InvalidResponse,
+        LlmError::ReadFailed | LlmError::WriteFailed => RunFailure::StorageFailed,
+        LlmError::Conflict | LlmError::Busy => RunFailure::ConfigurationChanged,
+        LlmError::InvalidConfiguration | LlmError::UnsupportedVersion => {
+            RunFailure::ConfigurationUnavailable
+        }
     }
 }
 

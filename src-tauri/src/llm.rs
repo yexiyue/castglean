@@ -9,7 +9,7 @@ mod providers;
 pub(crate) mod test_support;
 mod transport;
 #[cfg(test)]
-pub(crate) use transport::BoundedHttp as TestHttp;
+pub(crate) use transport::{BoundedHttp as TestHttp, exercise_projection};
 mod types;
 
 pub(crate) use config::LlmState;

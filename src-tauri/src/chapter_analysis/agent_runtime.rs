@@ -477,9 +477,14 @@ mod tests {
     #[tokio::test]
     async fn real_agent_keeps_http_error_categories() {
         for (status, expected) in [
-            (401, RunFailure::ConfigurationUnavailable),
+            (401, RunFailure::Authentication),
+            (403, RunFailure::PermissionDenied),
+            (404, RunFailure::ModelNotFound),
+            (405, RunFailure::CapabilityUnavailable),
+            (422, RunFailure::RequestRejected),
+            (503, RunFailure::ServiceUnavailable),
             (408, RunFailure::Timeout),
-            (429, RunFailure::Unknown),
+            (429, RunFailure::RateLimited),
         ] {
             let server = crate::llm::test_support::Fixture::new(move |_, _, _| {
                 (status, json!({"error":{"message":"fixture failure"}}))
@@ -515,11 +520,15 @@ mod tests {
             (
                 ErrorKind::ProviderResponse,
                 Some(401),
-                RunFailure::ConfigurationUnavailable,
+                RunFailure::Authentication,
             ),
             (ErrorKind::Timeout, None, RunFailure::Timeout),
-            (ErrorKind::Http, None, RunFailure::Unknown),
-            (ErrorKind::ProviderResponse, Some(429), RunFailure::Unknown),
+            (ErrorKind::Http, None, RunFailure::Network),
+            (
+                ErrorKind::ProviderResponse,
+                Some(429),
+                RunFailure::RateLimited,
+            ),
             (
                 ErrorKind::Tool(ToolErrorKind::Other),
                 None,

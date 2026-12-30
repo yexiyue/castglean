@@ -9,6 +9,7 @@ import { IntegrationPlugIcon, RefreshCwIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { refreshLlmConnections } from "@/hooks/use-llm-connections";
 import type { SelectionAttributionTarget } from "@/lib/bindings";
+import { listeningFailure, listeningRecovery } from "@/lib/listening-status";
 import type { useWorkspaceAssistant } from "./use-workspace-assistant";
 
 export type AssistantReference = {
@@ -37,7 +38,7 @@ export function WorkspaceAssistantComposer({
   clearReference: (sessionId: string, reference: AssistantReference) => void;
   onOpenSettings: (returnFocusTo?: HTMLElement) => void;
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const {
     ai,
     configuration,
@@ -54,6 +55,13 @@ export function WorkspaceAssistantComposer({
     confirmModel,
   } = assistant;
   const run = ai.snapshot?.run;
+  const failure =
+    run?.status === "failed" &&
+    run.error &&
+    run.workspaceContext?.action === "analyze"
+      ? `analysis_${run.error}`
+      : null;
+  const defaultModel = assistant.globalModel;
   const { enabled: controlling, target } = ai.collaboration;
   let placeholder = t`提问，或按 / 选命令…`;
   if (controlling) placeholder = t`输入运行中的补充说明…`;
@@ -65,6 +73,20 @@ export function WorkspaceAssistantComposer({
       : text;
   return (
     <div className="flex flex-col gap-2 pb-3">
+      {failure && (
+        <div role="alert" className="flex flex-wrap items-center gap-1 text-xs">
+          {listeningFailure(failure, i18n)}
+          {listeningRecovery(failure) === "connection" && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={(event) => onOpenSettings(event.currentTarget)}
+            >
+              <Trans>服务连接</Trans>
+            </Button>
+          )}
+        </div>
+      )}
       {ai.choiceSaveFailed ? (
         <div role="alert" className="text-xs text-destructive">
           {ai.defaultSaveFailed ? (
@@ -88,6 +110,15 @@ export function WorkspaceAssistantComposer({
       ) : assistant.missingModel ? (
         <div role="status" className="text-xs text-muted-foreground">
           <Trans>本会话原来的模型已不可用，请重新选择。</Trans>
+          {defaultModel && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => chooseModel(defaultModel.key)}
+            >
+              <Trans>使用全局默认模型</Trans> · {defaultModel.name}
+            </Button>
+          )}
         </div>
       ) : null}
       {needsModelConfirmation ? (
@@ -207,7 +238,9 @@ export function WorkspaceAssistantComposer({
                 note={
                   reasoningFallback
                     ? t`所选模型不支持原思考档位，已跟随模型默认。`
-                    : undefined
+                    : selectedModel
+                      ? assistant.modelSource
+                      : undefined
                 }
                 models={models}
                 value={selectedModel?.key ?? ""}

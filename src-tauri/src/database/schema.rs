@@ -2,8 +2,8 @@
 use super::{UnsupportedSchema, entity::*};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 
-const VERSION: i64 = 28;
-const CURRENT_VERSION: &str = "PRAGMA user_version = 28";
+const VERSION: i64 = 29;
+const CURRENT_VERSION: &str = "PRAGMA user_version = 29";
 // Migration for existing databases. New databases use the chapter_emotion entity.
 const CHAPTER_EMOTIONS: &str = "CREATE TABLE IF NOT EXISTS chapter_emotions (
     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -49,7 +49,7 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
         VERSION => return Ok(transaction.commit().await?),
         0 => create_schema(db, &transaction).await?,
         19 | 20 => migrate_assistant(&transaction, version).await?,
-        21 | 23 | 24 | 25 | 26 | 27 => {}
+        21 | 23 | 24 | 25 | 26 | 27 | 28 => {}
         22 => {
             apply(
                 &transaction,
@@ -73,6 +73,20 @@ pub(super) async fn initialize(db: &DatabaseConnection) -> anyhow::Result<()> {
     }
     if version != 0 {
         apply(&transaction, &[CHAPTER_EMOTIONS]).await?;
+    }
+    if transaction
+        .query_one_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "SELECT 1 FROM pragma_table_info('analysis_jobs') WHERE name='failure'",
+        ))
+        .await?
+        .is_none()
+    {
+        apply(
+            &transaction,
+            &["ALTER TABLE analysis_jobs ADD COLUMN failure JSON"],
+        )
+        .await?;
     }
     let assistant_focus = "CREATE TABLE IF NOT EXISTS assistant_focus (
         project_id TEXT PRIMARY KEY NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -111,7 +125,7 @@ async fn create_job_tables(tx: &impl ConnectionTrait) -> anyhow::Result<()> {
             project_id TEXT NOT NULL, chapter_id TEXT NOT NULL,
             parent_run_id TEXT, call_id TEXT, batch_id TEXT,
             status TEXT NOT NULL, generation INTEGER NOT NULL, dispatch_after INTEGER NOT NULL,
-            checkpoint JSON, budget JSON NOT NULL, result JSON, created_at TEXT NOT NULL, finished_at TEXT,
+            checkpoint JSON, budget JSON NOT NULL, result JSON, failure JSON, created_at TEXT NOT NULL, finished_at TEXT,
             CHECK ((parent_run_id IS NOT NULL) <> (batch_id IS NOT NULL)),
             CHECK (call_id IS NULL OR parent_run_id IS NOT NULL),
             UNIQUE(parent_run_id, chapter_id)

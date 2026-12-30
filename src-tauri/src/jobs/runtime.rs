@@ -144,7 +144,7 @@ impl Runtime {
         tauri::async_runtime::spawn_blocking(move || {
             let connection = llm
                 .acquire_for_run(&config.selection)
-                .map_err(|_| RunFailure::ConfigurationUnavailable)?;
+                .map_err(ai::failure::provider)?;
             if connection.connection.revision != config.revision {
                 return Err(RunFailure::ConfigurationChanged);
             }
@@ -152,10 +152,10 @@ impl Runtime {
                 model: connection.model.clone(),
                 completion_options: connection
                     .completion_options_with(config.reasoning)
-                    .map_err(|_| RunFailure::ConfigurationUnavailable)?,
+                    .map_err(ai::failure::provider)?,
             };
             let client = crate::llm::run_model(connection, config.reasoning)
-                .map_err(|_| RunFailure::ConfigurationUnavailable)?;
+                .map_err(ai::failure::provider)?;
             Ok(ai::tasks::Model { client, generation })
         })
         .await

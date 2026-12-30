@@ -149,7 +149,7 @@ async fn casting_runtime(fail_child: bool) {
             .iter()
             .any(|message| message["role"] == "tool"
                 && message["content"].to_string().contains(if fail_child {
-                    "configuration_unavailable"
+                    "authentication"
                 } else {
                     "casting_suggestion"
                 }))

@@ -115,9 +115,15 @@ async fn unsupported_or_failed_listing_keeps_manual_models_and_default() {
         (404, LlmError::CapabilityUnavailable),
         (405, LlmError::CapabilityUnavailable),
         (501, LlmError::CapabilityUnavailable),
+        (400, LlmError::RequestRejected),
         (401, LlmError::Authentication),
+        (413, LlmError::TooLarge),
+        (422, LlmError::RequestRejected),
+        (504, LlmError::Timeout),
         (408, LlmError::Timeout),
-        (500, LlmError::Network),
+        (500, LlmError::ServiceUnavailable),
+        (403, LlmError::PermissionDenied),
+        (429, LlmError::RateLimited),
     ] {
         let fixture = Fixture::new(move |_, _, _| {
             (

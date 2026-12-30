@@ -1,5 +1,7 @@
 # 项目知识库
 
+[首听准备与分析恢复](decisions/listening-recovery.md)记录录音优先、模型准备、检查点复用、HTTP 重试边界和无内容诊断。
+
 [TaleChime GPU 引擎交付](decisions/parallel-gpu-builds.md)记录两仓库职责、版本锁定、来源校验与历史构建耗时。
 
 [系统 CUDA 与多模型章节加速](decisions/system-cuda.md)记录开发版替代 Windows 私有下载的决定、引擎边界、双目标包、IndexTTS 可选 cuDNN 进程、设备选择及真机验证范围。2026-12-30 补充 Windows cuDNN 复检、试听路由、管道交付和跨线程检测的编译回归。

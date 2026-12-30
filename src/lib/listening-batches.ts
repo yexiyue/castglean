@@ -42,9 +42,14 @@ function remember(key: string, intent: number | null) {
     requests.delete(requests.keys().next().value as string);
 }
 
-export function reserveListeningRequest(projectId: string, batchId: string) {
+export function reserveListeningRequest(
+  projectId: string,
+  batchId: string,
+  resume = false,
+) {
   const key = keyFor(projectId, batchId);
-  if (requests.get(key) !== null) remember(key, chapterPlaybackIntent());
+  if (resume || requests.get(key) !== null)
+    remember(key, chapterPlaybackIntent());
 }
 
 /** A command reply and its event may race. Neither checkpoints nor reads request playback. */

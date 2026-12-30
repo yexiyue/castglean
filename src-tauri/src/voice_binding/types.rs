@@ -540,6 +540,10 @@ pub(crate) enum BindingError {
     InvalidTarget,
     #[error("voice_binding_invalid_voice")]
     InvalidVoiceRef,
+    #[error("voice_binding_no_matching_voice")]
+    NoMatchingVoice,
+    #[error("voice_binding_narrator_required")]
+    NarratorRequired,
     #[error("voice_binding_invalid_data")]
     InvalidData,
     #[error("voice_binding_not_found")]

@@ -65,7 +65,40 @@ async fn apply_edit(
     next
 }
 
+#[derive(Debug, thiserror::Error)]
+enum ChapterFailure {
+    #[error("analysis_{}", .0.key())]
+    Analysis(ai::RunFailure),
+    #[error("analysis_model_required")]
+    ModelRequired,
+    #[error("source_changed")]
+    SourceChanged,
+    #[error("engine_load_failed")]
+    Load,
+    #[error("unit_synthesis_failed")]
+    Synthesis,
+    #[error("generation_failed")]
+    Generation,
+}
+
+// Never forward the message of an arbitrary provider or filesystem error.
+fn failure_code(error: &anyhow::Error) -> String {
+    if let Some(cause) = error.downcast_ref::<ChapterFailure>() {
+        return cause.to_string();
+    }
+    if let Some(cause) = error.downcast_ref::<prepare::PrepareError>() {
+        return cause.to_string();
+    }
+    match error.downcast_ref::<audio::ChapterAudioError>() {
+        Some(audio::ChapterAudioError::NarratorChanged) => return "narrator_changed".into(),
+        Some(audio::ChapterAudioError::Conflict | audio::ChapterAudioError::Blocked { .. }) => {}
+        _ => tracing::error!(name:"host.batch_chapter_failed","batch chapter preparation failed"),
+    }
+    ChapterFailure::Generation.to_string()
+}
+
 struct Current<'a> {
+    operation: uuid::Uuid,
     index: usize,
     token: &'a CancellationToken,
     edits: &'a mut Receiver<Pending>,
@@ -80,7 +113,8 @@ impl Current<'_> {
     ) -> anyhow::Result<bool> {
         let mut id = start_analysis(app, db, batch, self.index).await?;
         loop {
-            match analysis::batch_status(db, &batch.id, &id).await? {
+            let (status, failure) = analysis::batch_status(db, &batch.id, &id).await?;
+            match status {
                 RunStatus::Succeeded => return Ok(true),
                 RunStatus::Running | RunStatus::Queued | RunStatus::Cancelling => {
                     if !self.wait(app, db, batch).await {
@@ -93,7 +127,12 @@ impl Current<'_> {
                     batch.items[self.index].requeue();
                     id = start_analysis(app, db, batch, self.index).await?;
                 }
-                _ => anyhow::bail!("analysis_failed"),
+                _ => {
+                    return Err(ChapterFailure::Analysis(
+                        failure.unwrap_or(ai::RunFailure::Interrupted),
+                    )
+                    .into());
+                }
             }
         }
     }
@@ -164,7 +203,18 @@ pub(super) async fn produce(
     token: &CancellationToken,
     edits: &mut Receiver<Pending>,
 ) -> anyhow::Result<()> {
-    let result = produce_ordered(app, db, batch, token, edits).await;
+    let operation = uuid::Uuid::new_v4();
+    let retry = batch.items.iter().any(|item| item.analysis_id.is_some());
+    let result = produce_ordered(app, db, batch, token, edits, operation).await;
+    crate::telemetry::capture_analytics(
+        app,
+        "listening_preparation_finished",
+        serde_json::json!({
+            "operation_id":operation.to_string(),"mode":batch.mode,"resuming_analysis":retry,"cancelled":token.is_cancelled(),
+            "ready_count":batch.items.iter().filter(|item|item.chapter.stage.ready()).count(),
+            "failed_count":batch.items.iter().filter(|item|item.chapter.stage==ChapterStage::Failed).count(),
+        }),
+    );
     if token.is_cancelled() || result.is_err() {
         for item in &batch.items {
             if item.chapter.stage == ChapterStage::Analyzing
@@ -183,6 +233,7 @@ async fn produce_ordered(
     batch: &mut Record,
     token: &CancellationToken,
     edits: &mut Receiver<Pending>,
+    operation: uuid::Uuid,
 ) -> anyhow::Result<()> {
     while !token.is_cancelled() {
         let pending = batch.pending();
@@ -195,6 +246,7 @@ async fn produce_ordered(
             checkpoint(app, db, batch, index, ChapterStage::Checking).await?;
         }
         let mut current = Current {
+            operation,
             index,
             token,
             edits,
@@ -205,30 +257,14 @@ async fn produce_ordered(
                 break;
             }
             tracing::info!(chapter=%batch.items[index].source.chapter_id,%error,"batch chapter failed");
-            let code = match error.to_string().as_str() {
-                "source_changed" => "source_changed",
-                "voice_required" => "voice_required",
-                "narrator_changed" => "narrator_changed",
-                "analysis_model_required" | "configuration_changed" => "analysis_model_required",
-                "casting_blocked" => "casting_blocked",
-                "analysis_failed" => "analysis_failed",
-                // The analysis and synthesis workers own their terminal errors.
-                "generation_failed"
-                | "stopped"
-                | "chapter_audio_blocked"
-                | "chapter_audio_conflict" => "generation_failed",
-                _ => {
-                    tracing::error!(name: "host.batch_chapter_failed", "batch chapter preparation failed");
-                    "generation_failed"
-                }
-            };
-            batch.items[index].chapter.error = Some(code.to_owned());
+            let code = failure_code(&error);
+            batch.items[index].chapter.error = Some(code.clone());
             checkpoint(app, db, batch, index, ChapterStage::Failed).await?;
             crate::telemetry::capture_analytics(
                 app,
                 "listening_chapter_failed",
                 serde_json::json!({
-                    "mode": batch.mode, "reason": code,
+                    "mode": batch.mode, "reason": code,"operation_id":operation.to_string(),
                 }),
             );
         }
@@ -242,7 +278,7 @@ async fn start_analysis(
     index: usize,
 ) -> anyhow::Result<String> {
     if let Some(id) = batch.items[index].analysis_id.clone() {
-        let status = analysis::batch_status(db, &batch.id, &id).await?;
+        let (status, _) = analysis::batch_status(db, &batch.id, &id).await?;
         if matches!(
             status,
             RunStatus::Running | RunStatus::Queued | RunStatus::Cancelling
@@ -256,14 +292,14 @@ async fn start_analysis(
     let config = batch
         .configuration
         .clone()
-        .ok_or_else(|| anyhow::anyhow!("analysis_model_required"))?;
+        .ok_or(ChapterFailure::ModelRequired)?;
     let llm = app.state::<Arc<crate::llm::LlmState>>();
     let lease = llm
         .acquire(&config.selection)
-        .map_err(|_| anyhow::anyhow!("analysis_model_required"))?;
+        .map_err(|error| ChapterFailure::Analysis(ai::failure::provider(error)))?;
     anyhow::ensure!(
         lease.connection.revision == config.revision,
-        "configuration_changed"
+        ChapterFailure::Analysis(ai::RunFailure::ConfigurationChanged)
     );
     drop(lease);
     let id = admit_analysis(db, batch, index, config).await?;
@@ -293,7 +329,7 @@ async fn admit_analysis(
     // The queue can only see the new run once its actual analysis input matches the batch.
     anyhow::ensure!(
         analysis::frozen_source(&tx, &run.id).await? == *source,
-        "source_changed"
+        ChapterFailure::SourceChanged
     );
     let item = &mut batch.items[index];
     let previous_run = item.analysis_id.replace(run.id.clone());
@@ -322,7 +358,7 @@ async fn chapter(
     let source = batch.items[current.index].source.clone();
     anyhow::ensure!(
         chapter_analysis::analysis_binding(db, &batch.project, &source.chapter_id).await? == source,
-        "source_changed"
+        ChapterFailure::SourceChanged
     );
     if let Some(row) = store::reusable_recording(
         db,
@@ -344,7 +380,10 @@ async fn chapter(
             batch.purpose(),
         )
         .await?;
-        anyhow::ensure!(batch.narrator.is_some(), "voice_required");
+        anyhow::ensure!(
+            batch.narrator.is_some(),
+            prepare::PrepareError::NarratorRequired
+        );
         batch.save(db).await?;
     }
     let input = ChapterAudioInput::Listening {
@@ -367,20 +406,48 @@ async fn chapter(
         if !current.process_pending(app, db, batch).await {
             return Ok(());
         }
-        if prepare::needs_analysis(&preflight) {
+        let needs_analysis = prepare::needs_analysis(&preflight);
+        let resources = if needs_analysis {
+            prepare::check_resources(app, &source, batch).await
+        } else {
+            Ok(())
+        };
+        crate::telemetry::capture_analytics(
+            app,
+            "listening_preflight_completed",
+            serde_json::json!({
+                "operation_id":current.operation.to_string(),"mode":batch.mode,"needs_analysis":needs_analysis,
+                "reason":resources.as_ref().err().map(ToString::to_string),"has_configuration":batch.configuration.is_some(),
+            }),
+        );
+        resources?;
+        if needs_analysis {
             if !current.analyze(app, db, batch).await? {
                 return Ok(());
             }
             preflight = check().await?
         }
         checkpoint(app, db, batch, current.index, ChapterStage::Casting).await?;
-        prepare::complete_cast(app, &source, batch, preflight, token)
-            .await
-            .map_err(|error| match error {
-                prepare::PrepareError::VoiceRequired => anyhow::anyhow!("voice_required"),
-                prepare::PrepareError::Cancelled => anyhow::anyhow!("stopped"),
-                prepare::PrepareError::Blocked => anyhow::anyhow!("casting_blocked"),
-            })?;
+        let mut stats = prepare::CastStats::default();
+        let result =
+            prepare::complete_cast(app, &source, batch, preflight, &mut stats, token).await;
+        if !token.is_cancelled() {
+            crate::telemetry::capture_analytics(
+                app,
+                if result.is_ok() {
+                    "automatic_cast_completed"
+                } else {
+                    "automatic_cast_failed"
+                },
+                serde_json::json!({
+                    "operation_id":current.operation.to_string(),"preset_count":stats.presets,"library_count":stats.library,
+                    "target_count":stats.targets,"assigned_count":stats.changes.assigned,
+                    "ready_model_count":stats.ready_models,"fallback_count":stats.changes.narrator_fallbacks,
+                    "reason":result.as_ref().err().map(ToString::to_string)
+                }),
+            );
+        }
+        result?;
         // Committed bindings are now readable, even if the synthesizer is busy.
         checkpoint(app, db, batch, current.index, ChapterStage::WaitingForAudio).await?;
     }
@@ -436,7 +503,7 @@ async fn chapter(
             if owned {
                 prepare::cancel_and_wait(app, &id).await?;
             }
-            anyhow::bail!("stopped")
+            anyhow::bail!(prepare::PrepareError::Cancelled)
         }
         let row = store::find(db, &id).await?;
         match row.status.as_str() {
@@ -466,7 +533,11 @@ async fn chapter(
                     return Ok(());
                 }
             }
-            _ => anyhow::bail!("generation_failed"),
+            _ => match row.error.as_deref() {
+                Some(audio::execution::code::ENGINE) => anyhow::bail!(ChapterFailure::Load),
+                Some(audio::execution::code::SYNTHESIS) => anyhow::bail!(ChapterFailure::Synthesis),
+                _ => anyhow::bail!(ChapterFailure::Generation),
+            },
         }
     }
 }
@@ -505,6 +576,7 @@ async fn prepare_next_analysis(
     )
     .await?;
     if prepare::needs_analysis(&preflight) {
+        prepare::check_resources(app, &item.source, batch).await?;
         start_analysis(app, db, batch, index).await?;
     }
     Ok(())
@@ -516,6 +588,20 @@ mod analysis_admission_tests {
     use crate::database::entity::analysis_job;
     use sea_orm::ConnectionTrait;
     use sea_orm::EntityTrait;
+
+    #[test]
+    fn only_domain_codes_leave_the_worker() {
+        assert_eq!(
+            failure_code(&anyhow::anyhow!("analysis_authentication")),
+            "generation_failed"
+        );
+        assert_eq!(
+            failure_code(
+                &anyhow::Error::new(prepare::PrepareError::VoiceMissing).context("private")
+            ),
+            "voice_missing"
+        );
+    }
 
     #[tokio::test]
     async fn analysis_admission_checks_frozen_source_after_directory_edit() {
@@ -589,7 +675,9 @@ mod analysis_admission_tests {
         db.execute_unprepared("DROP TRIGGER reject_batch")
             .await
             .unwrap();
-        let id = admit_analysis(&db, &mut batch, 0, config).await.unwrap();
+        let id = admit_analysis(&db, &mut batch, 0, config.clone())
+            .await
+            .unwrap();
         let persisted = super::super::store::read(&db, "project", Some(&batch.id))
             .await
             .unwrap()
@@ -602,7 +690,7 @@ mod analysis_admission_tests {
         assert!(analysis::batch_status(&db, "unrelated", &id).await.is_err());
         assert_eq!(
             analysis::batch_status(&db, &batch.id, &id).await.unwrap(),
-            RunStatus::Queued
+            (RunStatus::Queued, None)
         );
         assert!(analysis::cancel_batch(&db, &batch.id, &id).await.unwrap());
         let view = persisted.view(&db).await.unwrap();
@@ -611,5 +699,23 @@ mod analysis_admission_tests {
             ai::RunStatus::Cancelled
         );
         assert_eq!(analysis::frozen_source(&db, &id).await.unwrap(), current);
+        let retry = admit_analysis(&db, &mut batch, 0, config).await.unwrap();
+        let lease = analysis::Job::claim(&db, &retry, None).await.unwrap();
+        lease.fail(&db, ai::RunFailure::RateLimited).await.unwrap();
+        assert_eq!(
+            analysis::batch_status(&db, &batch.id, &retry)
+                .await
+                .unwrap(),
+            (RunStatus::Failed, Some(ai::RunFailure::RateLimited))
+        );
+        assert!(
+            analysis::batch_status(&db, "unrelated", &retry)
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            ChapterFailure::Analysis(ai::RunFailure::RateLimited).to_string(),
+            "analysis_rate_limited"
+        );
     }
 }

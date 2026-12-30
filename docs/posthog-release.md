@@ -98,3 +98,38 @@
 ### v0.3.7 检测与试听
 
 使用分析开启时，Windows 和 Linux 的 `cuda_status_checked` 记录状态查询结果，包括设置页自动查询和重新检测，不能作为人工点击数。查看 `kind`、`enabled`、`cudnn`。开关操作的 `cuda_preference_result` 另带成功时的 `status` 对象。只有 `cudnn=ready` 表示可选进程自检通过，开关成功不能证明推理成功。音色中心的 `voice_audition_failed` 由错误报告开关控制，按 `backend`、`device`、`stage`、`reason` 区分。早期版本的同名 tracing 异常缺少这些信息。
+
+## 收听恢复（v0.3.8）
+
+按应用版本、平台和同一时间窗口分组。匿名安装数用 distinct_id 去重，不能与网页会话合并。下列查询供发布后在项目 844644 复核，尚未写入线上看板。
+
+```sql
+SELECT event, properties.backend, properties.device, properties.voice_source,
+       count() AS calls, uniqExact(properties.operation_id) AS operations,
+       median(toFloat64OrNull(toString(properties.rtf))) AS median_rtf
+FROM events
+WHERE timestamp >= now() - INTERVAL 7 DAY
+  AND event IN ('voice_audition_started','voice_audition_completed')
+GROUP BY 1,2,3,4
+```
+
+试听开始和成功使用一次随机操作标识。成功须完成音频保存。RTF 为合成耗时除以音频时长，等待和加载单列。启动减成功包含取消和可能未到达的事件，不能据此断言推理失败。按错误授权单独核对 voice_audition_failed 的 stage、backend、device、reason。
+
+```sql
+SELECT event, properties.reason, properties.action, properties.outcome,
+       count() AS events_total, uniqExact(distinct_id) AS installations,
+       uniqExact(properties.operation_id) AS operations
+FROM events
+WHERE timestamp >= now() - INTERVAL 7 DAY
+  AND event IN ('listening_preflight_completed','automatic_cast_completed',
+                'automatic_cast_failed','listening_chapter_failed',
+                'listening_preparation_finished','listening_recovery_selected',
+                'project_import_result','project_imported','listening_started')
+GROUP BY 1,2,3,4
+```
+
+预检、选角、章节失败与准备结束共用一次队列执行的随机标识，重试另起一次。准备结束按 ready_count、failed_count、cancelled、resuming_analysis 区分结果。恢复按钮只记录枚举，不用项目或章节标识串联会话。播放成功看 listening_started。错误日志中 llm_transport_failed 的 HTTP 状态、重试次数、是否即将重试和请求体 KiB 桶仅用于故障定位。
+
+选角事件中，ready_model_count 统计就绪模型，preset_count 和 library_count 分别统计预置和音色库候选。target_count 是本次目标数，assigned_count 仅含实际更改的绑定，fallback_count 是其中使用旁白代读的数量。成功且零更改可以表示沿用原绑定。失败时若尚未读到候选池，计数默认为零，需结合 reason 判断。
+
+导入提交、宿主确认及首次项目导入分开统计。project_import_result 的 committed、replayed、failed、cancelled 覆盖每次到达宿主的确认结果，只有首次提交产生 project_imported。同一指令回放、采集授权变化或事件丢失都可能造成计数差异。历史 5 次提交和 4 次首次成功不足以证明一次导入失败。

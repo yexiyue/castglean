@@ -488,9 +488,19 @@ mod tests {
                 enabled: true,
                 cudnn: CudnnStatus::Missing,
             },
-            catalogs: vec![catalog(Worker::Cuda, "qwen", "1.7b-base")],
+            catalogs: vec![
+                catalog(Worker::Cuda, "qwen", "1.7b-base"),
+                catalog(Worker::Cuda, "moss", "realtime-1.7b"),
+                catalog(Worker::Cuda, "omnivoice", "0.6b"),
+            ],
         };
         assert!(snapshot.route("qwen", "different").is_none());
+        for (backend, model) in [("moss", "realtime-1.7b"), ("omnivoice", "0.6b")] {
+            assert_eq!(
+                snapshot.route(backend, model).unwrap().binary,
+                PathBuf::from(Worker::Cuda.name("86"))
+            );
+        }
         assert!(snapshot.route("indextts", "2.5").is_none());
         snapshot
             .catalogs
@@ -510,6 +520,8 @@ mod tests {
         ));
         for (backend, model, worker) in [
             ("qwen", "1.7b-base", Worker::Cuda),
+            ("moss", "realtime-1.7b", Worker::Cuda),
+            ("omnivoice", "0.6b", Worker::Cuda),
             ("indextts", "2.5", Worker::Cudnn),
         ] {
             assert_eq!(

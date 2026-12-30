@@ -36,17 +36,78 @@ pub(super) fn needs_analysis(check: &ChapterAudioCheck) -> bool {
     })
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub(super) enum PrepareError {
+    #[error("casting_blocked")]
     Blocked,
-    VoiceRequired,
+    #[error("model_required")]
+    ModelRequired,
+    #[error("model_incompatible")]
+    ModelIncompatible,
+    #[error("voice_resource_required")]
+    ResourceRequired,
+    #[error("voice_missing")]
+    VoiceMissing,
+    #[error("voice_route_changed")]
+    RouteChanged,
+    #[error("narrator_required")]
+    NarratorRequired,
+    #[error("no_matching_voice")]
+    NoMatchingVoice,
+    #[error("stopped")]
     Cancelled,
+}
+
+#[derive(Default)]
+pub(super) struct CastStats {
+    pub presets: usize,
+    pub library: usize,
+    pub targets: usize,
+    pub ready_models: usize,
+    pub changes: crate::voice_binding::CastChanges,
+}
+
+fn missing_candidates(ready_models: usize) -> PrepareError {
+    if ready_models == 0 {
+        PrepareError::ModelRequired
+    } else {
+        PrepareError::ModelIncompatible
+    }
+}
+
+pub(super) async fn check_resources(
+    app: &tauri::AppHandle,
+    source: &SourceBinding,
+    batch: &Record,
+) -> Result<(), PrepareError> {
+    let pool = crate::voice_binding::casting_pool(
+        app,
+        batch.device,
+        &source.project_id,
+        &source.chapter_id,
+        batch.purpose(),
+    )
+    .await?;
+    // Existing bindings can use a route excluded from new automatic choices.
+    if pool.candidate_counts() == (0, 0)
+        && batch.narrator.is_none()
+        && !crate::voice_binding::has_saved_voice(
+            app.state::<DatabaseConnection>().inner(),
+            &source.project_id,
+        )
+        .await?
+    {
+        return Err(missing_candidates(pool.ready_models));
+    }
+    Ok(())
 }
 
 impl From<crate::voice_binding::BindingError> for PrepareError {
     fn from(error: crate::voice_binding::BindingError) -> Self {
         match error {
-            crate::voice_binding::BindingError::InvalidVoiceRef => Self::VoiceRequired,
+            crate::voice_binding::BindingError::InvalidVoiceRef => Self::RouteChanged,
+            crate::voice_binding::BindingError::NoMatchingVoice => Self::NoMatchingVoice,
+            crate::voice_binding::BindingError::NarratorRequired => Self::NarratorRequired,
             _ => Self::Blocked,
         }
     }
@@ -57,6 +118,7 @@ pub(super) async fn complete_cast(
     source: &SourceBinding,
     batch: &Record,
     check: ChapterAudioCheck,
+    stats: &mut CastStats,
     token: &CancellationToken,
 ) -> Result<(), PrepareError> {
     use crate::voice_binding;
@@ -66,9 +128,8 @@ pub(super) async fn complete_cast(
         .find(|blocker| blocker.kind != ChapterAudioBlockerKind::MissingBinding)
     {
         return Err(match blocker.kind {
-            ChapterAudioBlockerKind::ResourceNotReady | ChapterAudioBlockerKind::VoiceMissing => {
-                PrepareError::VoiceRequired
-            }
+            ChapterAudioBlockerKind::ResourceNotReady => PrepareError::ResourceRequired,
+            ChapterAudioBlockerKind::VoiceMissing => PrepareError::VoiceMissing,
             _ => PrepareError::Blocked,
         });
     }
@@ -86,9 +147,25 @@ pub(super) async fn complete_cast(
     .await
     .map_err(|_| PrepareError::Blocked)?;
     let scope = load_casting_scope(app, db.inner(), source).await?;
+    stats.ready_models = pool.ready_models;
+    stats.targets = scope.targets.len();
+    (stats.presets, stats.library) = pool.candidate_counts();
     let narrator = batch.narrator.as_ref();
     if !voice_binding::casting_needed(db.inner(), &source.project_id, &scope, &pool, narrator)
-        .await?
+        .await
+        .map_err(|error| {
+            let cause = PrepareError::from(error);
+            if stats.presets + stats.library == 0
+                && matches!(
+                    cause,
+                    PrepareError::NarratorRequired | PrepareError::NoMatchingVoice
+                )
+            {
+                missing_candidates(pool.ready_models)
+            } else {
+                cause
+            }
+        })?
     {
         return Ok(());
     }
@@ -115,7 +192,11 @@ pub(super) async fn complete_cast(
     } else {
         pool
     };
-    voice_binding::commit_cast(db.inner(), source, &batch.id, &scope, &pool, narrator).await?;
+    stats.ready_models = pool.ready_models;
+    stats.targets = scope.targets.len();
+    (stats.presets, stats.library) = pool.candidate_counts();
+    stats.changes =
+        voice_binding::commit_cast(db.inner(), source, &batch.id, &scope, &pool, narrator).await?;
     Ok(())
 }
 

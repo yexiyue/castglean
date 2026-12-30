@@ -172,11 +172,23 @@ pub(crate) async fn local_project_import(
     let db = app.state::<DatabaseConnection>().inner().clone();
     let root = crate::storage::data(&app).join("project-sources");
     let selections = selections.inner().clone();
-    let (result, imported_chapters) = tauri::async_runtime::spawn_blocking(move || {
+    let receipt = tauri::async_runtime::spawn_blocking(move || {
         tauri::async_runtime::block_on(confirm_inner(&db, &root, &selections, request))
     })
     .await
-    .map_err(|_| ProjectError::WriteFailed)??;
+    .unwrap_or(Err(ProjectError::WriteFailed));
+    let (outcome, reason) = match &receipt {
+        Ok((_, Some(_))) => ("committed", None),
+        Ok((_, None)) => ("replayed", None),
+        Err(ProjectError::Cancelled) => ("cancelled", None),
+        Err(error) => ("failed", Some(error.to_string())),
+    };
+    crate::telemetry::capture_analytics(
+        &app,
+        "project_import_result",
+        serde_json::json!({"outcome":outcome,"reason":reason}),
+    );
+    let (result, imported_chapters) = receipt?;
     if let Some(chapter_count) = imported_chapters {
         crate::telemetry::capture_analytics(
             &app,

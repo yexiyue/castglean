@@ -42,7 +42,7 @@ impl Failure<'_> {
                 } else {
                     "assistant_run_failed"
                 };
-                Report::failure(kind, "host", &format!("{code:?}").to_ascii_lowercase())
+                Report::failure(kind, "host", &code.key())
             }
             Self::Llm(protocol, error) => {
                 let mut report = Report::failure("llm_request_failed", "host", &error.to_string());
@@ -110,17 +110,7 @@ impl Failure<'_> {
 
 impl Report {
     fn backend(&mut self, backend: &str) {
-        if matches!(
-            backend,
-            "kokoro"
-                | "moss"
-                | "indextts"
-                | "qwen"
-                | "cosyvoice3"
-                | "voxcpm"
-                | "omnivoice"
-                | "emotion"
-        ) {
+        if crate::telemetry::known_backend(backend) {
             self.fields.insert("backend".into(), json!(backend));
         }
     }

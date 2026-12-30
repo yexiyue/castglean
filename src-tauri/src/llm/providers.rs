@@ -14,11 +14,15 @@ use std::time::Duration;
 pub(crate) fn failure(error: rig_core::error::ProviderError) -> LlmError {
     let report = error.report();
     match report.http_status {
-        Some(401 | 403) => LlmError::Authentication,
+        Some(401) => LlmError::Authentication,
+        Some(403) => LlmError::PermissionDenied,
         Some(404) => LlmError::ModelNotFound,
-        Some(400 | 405 | 422) => LlmError::CapabilityUnavailable,
+        Some(405) => LlmError::CapabilityUnavailable,
+        Some(400 | 422) => LlmError::RequestRejected,
+        Some(413) => LlmError::TooLarge,
         Some(408 | 504) => LlmError::Timeout,
-        Some(429 | 500..=599) => LlmError::Network,
+        Some(429) => LlmError::RateLimited,
+        Some(500..=599) => LlmError::ServiceUnavailable,
         _ => match report.kind {
             rig_core::error::ErrorKind::Timeout => LlmError::Timeout,
             rig_core::error::ErrorKind::Http => LlmError::Network,

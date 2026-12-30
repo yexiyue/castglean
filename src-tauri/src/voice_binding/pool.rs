@@ -28,6 +28,7 @@ pub(crate) struct CastingPool {
     recordings: BTreeMap<String, VoiceRef>,
     library: BTreeMap<String, LibraryRole>,
     models: Vec<ModelGroup>,
+    pub(crate) ready_models: usize,
     pub(crate) preference: SpeechPreference,
     tier: ComputeTier,
     observations: Observations,
@@ -112,6 +113,17 @@ impl CastingPool {
             return None;
         };
         Some(&self.library.get(id)?.route)
+    }
+
+    pub(crate) fn candidate_counts(&self) -> (usize, usize) {
+        self.models
+            .iter()
+            .filter(|group| group.eligible)
+            .flat_map(|group| group.voices.iter().filter(|v| group.can_assign(v)))
+            .fold((0, 0), |(presets, library), voice| match voice {
+                VoiceRef::Preset { .. } => (presets + 1, library),
+                VoiceRef::Library { .. } => (presets, library + 1),
+            })
     }
 
     pub(crate) fn has_library(&self) -> bool {
@@ -525,6 +537,7 @@ impl CastingPool {
         Self {
             recordings: BTreeMap::new(),
             library: BTreeMap::new(),
+            ready_models: models.len(),
             models,
             preference: SpeechPreference::Balanced,
             tier: ComputeTier::Ultra,

@@ -517,10 +517,12 @@ pub(crate) async fn listening_batch_resume(
         };
     }
     if configuration.is_some()
-        && record
-            .items
-            .iter()
-            .any(|item| item.chapter.error.as_deref() == Some("analysis_model_required"))
+        && record.items.iter().any(|item| {
+            item.chapter
+                .error
+                .as_deref()
+                .is_some_and(|code| code.starts_with("analysis_"))
+        })
     {
         record.configuration = configuration;
     }

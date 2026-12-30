@@ -58,6 +58,12 @@ async fn facts(db: &impl ConnectionTrait, project_id: &str) -> Result<CastingFac
     Ok(facts)
 }
 
+#[derive(Default)]
+pub(crate) struct CastChanges {
+    pub assigned: usize,
+    pub narrator_fallbacks: usize,
+}
+
 pub(crate) async fn commit_cast(
     db: &DatabaseConnection,
     source: &SourceBinding,
@@ -65,7 +71,7 @@ pub(crate) async fn commit_cast(
     scope: &CastingScope,
     pool: &CastingPool,
     narrator: Option<&VoiceRef>,
-) -> Result<(), BindingError> {
+) -> Result<CastChanges, BindingError> {
     let project_id = &source.project_id;
     let tx = db.begin().await.map_err(|_| BindingError::WriteFailed)?;
     let revision = crate::project::store::lock(&tx, project_id)
@@ -99,6 +105,13 @@ pub(crate) async fn commit_cast(
             VoiceRef::Library { .. } => None,
         }),
     );
+    let counts = CastChanges {
+        assigned: changes.len(),
+        narrator_fallbacks: changes
+            .iter()
+            .filter(|change| change.basis == AutomaticBasis::NarratorFallback)
+            .count(),
+    };
     for change in changes {
         let saved = facts
             .bindings
@@ -128,7 +141,8 @@ pub(crate) async fn commit_cast(
         )?;
         write.apply_locked(&tx, &catalog, edit).await?;
     }
-    tx.commit().await.map_err(|_| BindingError::WriteFailed)
+    tx.commit().await.map_err(|_| BindingError::WriteFailed)?;
+    Ok(counts)
 }
 
 #[cfg(test)]
@@ -156,4 +170,5 @@ pub(crate) async fn fill_missing(
         narrator,
     )
     .await
+    .map(|_| ())
 }

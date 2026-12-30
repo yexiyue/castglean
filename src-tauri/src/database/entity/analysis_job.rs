@@ -18,6 +18,7 @@ pub struct Model {
     pub checkpoint: Option<Json>,
     pub budget: Json,
     pub result: Option<Json>,
+    pub failure: Option<Json>,
     pub created_at: String,
     pub finished_at: Option<String>,
 }

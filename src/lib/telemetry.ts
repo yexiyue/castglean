@@ -31,6 +31,19 @@ export type QueueAction =
   | "pause"
   | "continue";
 export type FrontendAnalyticsEvents = DirectEvents & {
+  listening_recovery_selected: {
+    action:
+      | "connection"
+      | "model"
+      | "resources"
+      | "casting"
+      | "device"
+      | "narrator"
+      | "resume"
+      | "prepare"
+      | "parallel"
+      | "cancel";
+  };
   listening_chapter_selected: {
     entry: "directory" | "queue" | "transport" | "chapter" | "assistant";
     action: "play" | "restart" | "resume";

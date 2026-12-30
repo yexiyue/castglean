@@ -479,6 +479,13 @@ pub(crate) fn sync_from_app(app: &tauri::AppHandle, prefs: &TelemetryPreferences
     }
 }
 
+pub(crate) fn known_backend(backend: &str) -> bool {
+    matches!(
+        backend,
+        "kokoro" | "moss" | "indextts" | "qwen" | "cosyvoice3" | "voxcpm" | "omnivoice" | "emotion"
+    )
+}
+
 pub(crate) fn capture_analytics(app: &tauri::AppHandle, event: &'static str, properties: Value) {
     if let Some(state) = app.try_state::<Arc<TelemetryState>>() {
         state.capture_analytics(event, properties);

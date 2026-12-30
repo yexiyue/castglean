@@ -1,3 +1,4 @@
+import { llmErrors } from "./llm";
 import type { I18n, MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import type {
@@ -21,14 +22,78 @@ const stages: Record<ChapterStage, MessageDescriptor> = {
   failed: msg`失败`,
 };
 
+export function listeningRecovery(error?: string | null) {
+  switch (error) {
+    case "analysis_authentication":
+    case "analysis_credential_unavailable":
+    case "analysis_permission_denied":
+    case "analysis_request_rejected":
+    case "analysis_configuration_unavailable":
+      return "connection";
+    case "analysis_configuration_changed":
+    case "analysis_model_required":
+    case "analysis_capability_unavailable":
+    case "analysis_model_not_found":
+    case "analysis_context_overflow":
+      return "model";
+    case "model_incompatible":
+    case "model_required":
+    case "voice_required":
+    case "voice_resource_required":
+      return "resources";
+    case "voice_missing":
+    case "voice_route_changed":
+    case "no_matching_voice":
+    case "narrator_required":
+      return "casting";
+    case "engine_load_failed":
+    case "unit_synthesis_failed":
+      return "device";
+    default:
+      return null;
+  }
+}
+
 export function listeningFailure(error: string, i18n: I18n) {
   switch (error) {
+    case "analysis_configuration_unavailable":
+      return i18n._(msg`分析连接不可用，请检查服务连接。`);
+    case "analysis_configuration_changed":
+      return i18n._(msg`分析配置已更新，请重新确认模型。`);
+    case "analysis_budget_exhausted":
+      return i18n._(msg`本次分析已达到用量上限。`);
+    case "analysis_context_overflow":
+      return i18n._(msg`上下文过长，请选择容量更大的模型。`);
+    case "analysis_storage_failed":
+      return i18n._(msg`无法保存分析结果，请检查存储空间和权限。`);
+    case "analysis_stale_project":
+      return i18n._(msg`工程已变化，请刷新后重试。`);
+    case "analysis_interrupted":
+      return i18n._(msg`分析已中断，可继续处理未完成的部分。`);
+    case "model_incompatible":
+      return i18n._(msg`当前语言和设备暂无已验证的模型推荐`);
+    case "model_required":
+      return i18n._(msg`请先准备本机语音模型。`);
+    case "voice_resource_required":
+      return i18n._(msg`已选音色需要的模型尚未就绪。`);
+    case "voice_missing":
+      return i18n._(msg`已选音色已丢失，请重新选择。`);
+    case "voice_route_changed":
+      return i18n._(msg`音色对应的模型或参考音频已变化，请重新确认。`);
+    case "no_matching_voice":
+      return i18n._(msg`没有符合角色要求的音色，请手动选角。`);
+    case "narrator_required":
+      return i18n._(msg`缺少可用旁白，请选择旁白音色。`);
     case "analysis_model_required":
       return i18n._(msg`请选择分析模型`);
     case "narrator_changed":
       return i18n._(msg`旁白已更改，批次结束后可用新配音重试`);
     case "voice_required":
       return i18n._(msg`缺少可用音色`);
+    case "engine_load_failed":
+      return i18n._(msg`语音模型加载失败，请检查设备和资源。`);
+    case "unit_synthesis_failed":
+      return i18n._(msg`语音合成失败，可更换设备后重试。`);
     case "analysis_failed":
       return i18n._(msg`角色分析失败`);
     case "casting_blocked":
@@ -36,6 +101,12 @@ export function listeningFailure(error: string, i18n: I18n) {
     case "source_changed":
       return i18n._(msg`章节已变化，请重新开始`);
     default:
+      if (error.startsWith("analysis_")) {
+        const key = error.slice("analysis_".length);
+        if (Object.hasOwn(llmErrors, key))
+          return i18n._(llmErrors[key as keyof typeof llmErrors]);
+        return i18n._(msg`角色分析失败`);
+      }
       return i18n._(msg`音频生成失败`);
   }
 }

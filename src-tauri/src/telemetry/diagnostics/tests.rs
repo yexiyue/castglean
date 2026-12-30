@@ -95,6 +95,32 @@ fn tracing_never_reads_private_fields_and_skips_duplicates() {
 }
 
 #[test]
+fn transport_projection_only_accepts_the_named_bounded_schema() {
+    let state = Arc::new(TelemetryState::new(false, Some(config()), &prefs()));
+    let layer = HostLayer::default();
+    layer.bind(&state);
+    tracing::subscriber::with_default(
+        tracing_subscriber::registry().with(layer),
+        crate::llm::exercise_projection,
+    );
+    let (report, _, _) = state.next_report().unwrap();
+    assert_eq!(report.kind, "llm_transport_failed");
+    assert_eq!(report.reason, "http_status");
+    assert_eq!(report.fields["http_status"], 429);
+    assert_eq!(report.fields["retry_count"], 1);
+    assert_eq!(report.fields["input_kib_bucket"], 16);
+    assert_eq!(report.fields["retrying"], false);
+    for key in ["bytes", "host", "http_request_id"] {
+        assert!(!report.fields.contains_key(key));
+    }
+    assert!(
+        !serde_json::Value::Object(report.attributes())
+            .to_string()
+            .contains("SECRET")
+    );
+}
+
+#[test]
 fn warnings_do_not_crowd_out_errors_and_unknown_values_are_discarded() {
     let state = TelemetryState::new(false, Some(config()), &prefs());
     state.capture(Failure::Model {
@@ -392,7 +418,7 @@ fn named_terminal_failures_have_distinct_codes_and_exclude_raw_messages() {
         (
             Failure::Analysis(RunFailure::StorageFailed),
             "chapter_analysis_failed",
-            "storagefailed",
+            "storage_failed",
         ),
         (
             Failure::Synthesis("kokoro", InferenceDevice::Cuda, &fault),

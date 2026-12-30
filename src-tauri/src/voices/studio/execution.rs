@@ -10,6 +10,53 @@ use tauri::Manager;
 use tauri_specta::Event;
 use tokio::sync::{Semaphore, watch};
 
+struct AuditionEvent<'a> {
+    operation: uuid::Uuid,
+    backend: &'a str,
+    device: InferenceDevice,
+    source: &'static str,
+}
+
+impl<'a> AuditionEvent<'a> {
+    fn new(request: &'a StudioRequest) -> Option<Self> {
+        let StudioRequest::Audition {
+            backend,
+            device,
+            voice,
+            ..
+        } = request
+        else {
+            return None;
+        };
+        let source = match voice {
+            VoiceSelection::Preset { .. } => "preset",
+            VoiceSelection::Library {
+                version: Some(_), ..
+            } => "version",
+            VoiceSelection::Library { version: None, .. } => "library",
+            VoiceSelection::Candidate { .. } => "candidate",
+        };
+        Some(Self {
+            operation: uuid::Uuid::new_v4(),
+            backend: if crate::telemetry::known_backend(backend) {
+                backend
+            } else {
+                "other"
+            },
+            device: *device,
+            source,
+        })
+    }
+
+    fn capture(&self, app: &tauri::AppHandle, event: &'static str, mut fields: serde_json::Value) {
+        fields["operation_id"] = self.operation.to_string().into();
+        fields["backend"] = self.backend.into();
+        fields["device"] = self.device.as_str().into();
+        fields["voice_source"] = self.source.into();
+        crate::telemetry::capture_analytics(app, event, fields);
+    }
+}
+
 fn publish(
     app: &tauri::AppHandle,
     id: u32,
@@ -69,14 +116,19 @@ pub(crate) async fn run(app: tauri::AppHandle, job: StudioJob, gate: Rc<Semaphor
     else {
         return;
     };
+    let audition = AuditionEvent::new(&job.request);
+    if let Some(event) = &audition {
+        event.capture(&app, "voice_audition_started", serde_json::json!({}));
+    }
     let mut phase = "admission";
     let result = exclusive(&gate, cancel.clone(), |mut cancel| {
         let app = &app;
         let job = &job;
         let phase = &mut phase;
+        let audition = audition.as_ref();
         async move {
             publish(app, job.id, JobState::Running, "loading", None);
-            execute(app, job, &mut cancel, queued_at.elapsed(), phase).await
+            execute(app, job, &mut cancel, queued_at.elapsed(), audition, phase).await
         }
     })
     .await;
@@ -110,6 +162,7 @@ async fn execute(
     job: &StudioJob,
     cancel: &mut watch::Receiver<bool>,
     wait: std::time::Duration,
+    event: Option<&AuditionEvent<'_>>,
     phase: &mut &'static str,
 ) -> JobResult {
     if app
@@ -213,6 +266,19 @@ async fn execute(
                 phase,
             )
             .await;
+            if result.is_ok()
+                && let Some(event) = event
+            {
+                event.capture(
+                    app,
+                    "voice_audition_completed",
+                    serde_json::json!({
+                        "wait_ms":wait.as_millis() as u64,"load_ms":load_ms.round() as u64,
+                        "synth_ms":timing.0.round() as u64,"audio_ms":timing.1.round() as u64,
+                        "rtf":(timing.1>0.0).then(||timing.0/timing.1),
+                    }),
+                );
+            }
             if result.is_ok()
                 && let Some(revision) = revision
                 && let Some(db) = app.try_state::<sea_orm::DatabaseConnection>()
@@ -393,4 +459,37 @@ fn progress(app: &tauri::AppHandle, id: u32, event: talechime::Event) {
         _ => return,
     };
     publish(app, id, JobState::Running, &stage, None);
+}
+
+#[cfg(test)]
+mod analytics_tests {
+    use super::*;
+    #[test]
+    fn audition_dimensions_are_finite_and_operation_ids_are_unique() {
+        let request = |backend: &str| StudioRequest::Audition {
+            backend: backend.to_owned(),
+            model: "SECRET".into(),
+            device: InferenceDevice::Cuda,
+            voice: VoiceSelection::Candidate {
+                id: "SECRET".into(),
+            },
+            text: "SECRET".into(),
+            style: None,
+        };
+        for backend in ["moss", "omnivoice", "indextts", "SECRET"] {
+            let req = request(backend);
+            let event = AuditionEvent::new(&req).unwrap();
+            assert_eq!(
+                event.backend,
+                if backend == "SECRET" {
+                    "other"
+                } else {
+                    backend
+                }
+            );
+            assert_eq!(event.device, InferenceDevice::Cuda);
+            assert_eq!(event.source, "candidate");
+            assert_ne!(event.operation, AuditionEvent::new(&req).unwrap().operation);
+        }
+    }
 }
