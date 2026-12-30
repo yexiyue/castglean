@@ -551,7 +551,7 @@ test("wide desktop keeps page headers aligned with full-width content across lib
       assert.ok(Math.abs(m.footer.right - m.innerRight) <= 1, `${label}: footer aligns with header right edge`);
     }
 
-    // 书架与创建音色页同样铺满画布并与页头共享左右内距。
+    // 书架与页头共享左右内距。
     await page.goto(`${base}/?fixture=desktop&onboardingCompleted=1`);
     await page.locator('[data-slot="page-heading"] h1').waitFor();
     const shelf = await page.evaluate(() => {
@@ -571,26 +571,51 @@ test("wide desktop keeps page headers aligned with full-width content across lib
     assert.ok(Math.abs(shelf.bodyInnerLeft - shelf.headerInnerLeft) <= 1, "bookshelf left aligns with header");
     assert.ok(Math.abs(shelf.bodyInnerRight - shelf.headerInnerRight) <= 1, "bookshelf right aligns with header");
 
-    await page.goto(`${base}/voices/new?fixture=desktop`);
-    await page.locator('[data-slot="page-heading"] a').waitFor();
-    const studio = await page.evaluate(() => {
-      const header = document.querySelector('[data-slot="page-heading"]');
-      const body = header?.nextElementSibling?.firstElementChild;
-      const hs = getComputedStyle(header);
-      const bs = getComputedStyle(body);
-      const hb = header.getBoundingClientRect();
-      const bb = body.getBoundingClientRect();
-      return {
-        headerInnerLeft: hb.left + parseFloat(hs.paddingLeft),
-        headerInnerRight: hb.right - parseFloat(hs.paddingRight),
-        bodyInnerLeft: bb.left + parseFloat(bs.paddingLeft),
-        bodyInnerRight: bb.right - parseFloat(bs.paddingRight),
-      };
-    });
-    assert.ok(Math.abs(studio.bodyInnerLeft - studio.headerInnerLeft) <= 1, "voice studio left aligns with header");
-    assert.ok(Math.abs(studio.bodyInnerRight - studio.headerInnerRight) <= 1, "voice studio right aligns with header");
-
-    console.log("PASS wide desktop aligns headers and full-width bodies across models, voices, bookshelf and voice studio");
+    // 分栏达到最大宽度后居中，仍保留页头内距。分隔线必须贯穿页头以下的工作区。
+    await page.goto(`${base}/voices/design?fixture=desktop`);
+    const columns = page.locator('[data-slot="voice-creation-columns"]');
+    const back = page.locator('[data-slot="page-heading"]').getByRole("link", { name: "音色中心", exact: true });
+    for (const title of ["文字设计", "音色克隆"]) {
+      if (title === "音色克隆") {
+        await back.click();
+        await page.getByRole("link", { name: title, exact: true }).click();
+        await page.getByRole("button", { name: "导入音频", exact: true }).click();
+      }
+      await page.getByRole("heading", { name: title, level: 1, exact: true }).waitFor();
+      await back.waitFor();
+      await columns.waitFor();
+      for (const width of [1360, 1120]) {
+        await page.setViewportSize({ width, height: 800 });
+        const layout = await columns.evaluate(grid => {
+          const main = grid.closest("main");
+          const header = main.querySelector('[data-slot="page-heading"]');
+          const hs = getComputedStyle(header);
+          const gs = getComputedStyle(grid);
+          const hb = header.getBoundingClientRect();
+          const gb = grid.getBoundingClientRect();
+          const [left, right] = grid.children;
+          const divider = right.getBoundingClientRect();
+          const inset = Math.max(0, (hb.width - parseFloat(gs.maxWidth)) / 2);
+          return {
+            leftGap: gb.left + parseFloat(gs.paddingLeft) - hb.left - parseFloat(hs.paddingLeft),
+            rightGap: hb.right - parseFloat(hs.paddingRight) - gb.right + parseFloat(gs.paddingRight),
+            inset,
+            topGap: divider.top - hb.bottom,
+            bottomGap: main.getBoundingClientRect().bottom - divider.bottom,
+            border: parseFloat(getComputedStyle(right).borderLeftWidth),
+            scroll: [left, right].map(column => getComputedStyle(column).overflowY),
+          };
+        });
+        const label = `${title} at ${width}px`;
+        assert.ok(Math.abs(layout.leftGap - layout.inset) <= 1, `${label}: left alignment`);
+        assert.ok(Math.abs(layout.rightGap - layout.inset) <= 1, `${label}: right alignment`);
+        assert.ok(layout.border > 0, `${label}: visible divider`);
+        assert.ok(Math.abs(layout.topGap) <= 1, `${label}: divider starts at header`);
+        assert.ok(Math.abs(layout.bottomGap) <= 1, `${label}: divider reaches bottom`);
+        assert.deepEqual(layout.scroll, ["auto", "auto"], `${label}: separate scrolling`);
+      }
+    }
+    console.log("PASS desktop header alignment and full-height design and clone columns");
   } finally {
     await browser.close();
   }

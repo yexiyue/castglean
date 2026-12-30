@@ -132,10 +132,7 @@ pub(crate) async fn window_close_context(
         ("voice", voices),
         (
             "recording",
-            u32::from(
-                app.state::<crate::voices::studio::recording::Recorder>()
-                    .busy(),
-            ),
+            u32::from(app.state::<crate::voices::studio::listen::State>().busy()),
         ),
         ("model", models),
         ("runtime", u32::from(crate::engine::cuda::active(&app))),
@@ -201,6 +198,10 @@ pub(crate) struct WindowCloseRequested;
 
 fn request_close(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
+        if crate::voices::studio::listen::blocked(app) {
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
         let _ = WindowCloseRequested.emit_to(&window, "main");
     }
 }
@@ -251,6 +252,7 @@ pub(crate) fn init(app: &tauri::AppHandle) -> tauri::Result<()> {
 }
 
 pub(crate) fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
+    crate::voices::studio::listen::on_event(window, event);
     if window.label() == "main"
         && let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event
         && let Some(drop) = window.try_state::<crate::voices::studio::batch::Dropped>()
@@ -272,6 +274,7 @@ pub(crate) fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent
 pub(crate) fn on_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
     // ExitRequested can still be vetoed by the user or the active task gate.
     if matches!(event, tauri::RunEvent::Exit) {
+        crate::voices::studio::listen::shutdown(app);
         crate::telemetry::finish_run(app);
     }
     if let tauri::RunEvent::ExitRequested { api, .. } = event

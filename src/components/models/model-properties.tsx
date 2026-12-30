@@ -9,7 +9,9 @@ import {
   formatBytes,
   missingBytes,
   modelCategory,
+  modelId,
   resourceProgress,
+  SENSEVOICE_MODEL_ID,
   synthesisDeviceLabel,
   variantOf,
 } from "@/lib/models";
@@ -36,6 +38,24 @@ export function ModelProperties({ entry }: { entry: ModelEntry }) {
           <Property label={<Trans>能力</Trans>}>
             {i18n._(analysisCapability(entry))}
           </Property>
+        )}
+        {entry.purpose === "reference_audio" && entry.technical_spec && (
+          <Property label={<Trans>权重来源、大小与许可</Trans>}>
+            {entry.technical_spec}
+          </Property>
+        )}
+        {modelId(entry) === SENSEVOICE_MODEL_ID && (
+          <>
+            <Property label={<Trans>权重来源</Trans>}>
+              FunAudioLLM / FunASR, Alibaba Group
+              <div className="text-xs text-muted-foreground">
+                INT8 · csukuangfj / sherpa-onnx
+              </div>
+            </Property>
+            <Property label={<Trans>权重许可</Trans>}>
+              FunASR Model License v1.1
+            </Property>
+          </>
         )}
         {!resourceProgress(entry.resource) && (
           <Property label={<Trans>资源状态</Trans>}>
@@ -103,7 +123,7 @@ export function ModelTechnicalDetails({ entry }: { entry: ModelEntry }) {
   return (
     <Disclosure title={<Trans>技术详情</Trans>} className="border-t pt-2">
       <dl className="mt-2 flex flex-col gap-2">
-        {entry.technical_spec && (
+        {entry.purpose !== "reference_audio" && entry.technical_spec && (
           <Property secondary label={<Trans>模型规格</Trans>}>
             {entry.technical_spec}
           </Property>

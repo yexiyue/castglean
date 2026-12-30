@@ -31,12 +31,13 @@ import type {
   StyleAnalysisMode,
 } from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
-import { modelId } from "@/lib/models";
+import { modelId, transcriptionModels } from "@/lib/models";
 import {
   STYLE_ANALYSIS_MODES,
   styleAnalysisModeLabels,
 } from "@/lib/narration-style";
 import { SpeechModelOrder } from "./speech-model-order";
+import { TranscriptionSettings } from "./transcription-settings";
 
 /** 设置里的「朗读」分区：默认旁白与自动选择朗读模型的顺序。 */
 export function SpeechSettings() {
@@ -63,6 +64,7 @@ export function SpeechSettings() {
   const styleDescriptionId = `${styleModeId}-desc`;
   const styleErrorId = `${styleModeId}-error`;
   const analysisModels = useModelResources("analysis");
+  const { qwen, senseVoice } = transcriptionModels(analysisModels.entries);
   const emotionModel = analysisModels.entries.find(
     (entry) => entry.purpose === "emotion",
   );
@@ -397,6 +399,9 @@ export function SpeechSettings() {
           )}
         </Field>
       </section>
+      {qwen?.resource === "Ready" && senseVoice?.resource === "Ready" && (
+        <TranscriptionSettings qwen={qwen.name} senseVoice={senseVoice.name} />
+      )}
       {isTauri() && <CudaRuntimeControl />}
     </div>
   );

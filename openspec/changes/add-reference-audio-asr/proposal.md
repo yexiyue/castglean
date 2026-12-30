@@ -2,13 +2,13 @@
 
 ## Why
 
-在「创建音色 → 参考录音」流程中，用户导入自己的参考音频（WAV/MP3/M4A/FLAC/OGG）时，目前必须先手动输入完整且准确的参考文本，才能选择音频建立候选。对于从游戏、视频或外部渠道下载的语音片段，手动听写文本门槛高、易出错；而兄弟仓库 TaleChime 已具备 `qwen3-asr` 本地语音识别能力，接入后可在导入参考音频时自动识别字幕并填入转写框，用户只需核对修正即可。
+音色克隆的参考逐字稿需要忠实保留录音内容。先自动转写再核对可以减少手填负担。首次准备 Qwen3-ASR 需要约 1.58 GB，提供更小的本地模型可以缩短开始使用前的等待。
 
 ## What Changes
 
-- **接入本地 ASR 引擎与模型管理**：在模型中心「分析模型」分类下增加本地 ASR 模型（`qwen3-asr`）的盘点、按需下载、加载与状态查询；在 `src-tauri` 宿主中接入 ASR 推理能力（需先在 TaleChime 导出或在宿主中直接依赖 `qwen3-asr` crate）。
+- 通过 TaleChime 公开接口接入 SenseVoiceSmall INT8 和 Qwen3-ASR 0.6B，在模型中心分别管理。首次设置只推荐一项。
 - **新增参考音频转写命令**：在 `voices::studio` 中提供根据已解码参考音频（或临时候选音频）执行本地 ASR 转写的 Tauri 命令，返回识别文本与语言信息。
-- **优化「参考录音」创建交互**：允许用户先选择参考音频（不再强依赖先填转写）；当本地 ASR 模型已就绪时，自动触发识别并填入「准确转写」框（若框内已有用户手写内容，则提供显式「自动识别」按钮由用户决定是否覆盖）；当 ASR 模型未下载时，不阻塞流程，保留原有手动输入方式并给出轻量引导。
+- 音色克隆允许先选文件或采集声音，空白逐字稿可自动转写，已有手写内容仅在用户明确要求时替换。没有模型时保留手动输入。
 
 ## Capabilities
 
@@ -20,6 +20,6 @@
 
 ## Impact
 
-- **跨仓库依赖**：`/Volumes/yexiyue/talechime/crates/qwen3-asr`（目前尚未在 `talechime` 主 crate 中导出，需确认导出方式或直接路径依赖）。
+- TaleChime 导出独立的 QwenTranscriber 和 SenseVoiceTranscriber。宿主复用固定资源清单。
 - **Rust 宿主 (`src-tauri`)**：模型清单与缓存盘点、专用引擎线程的 ASR 会话管理、`voices::studio` 转写命令及 `bindings.ts` 导出。
-- **前端 (`src/`)**：`src/components/voices/voice-studio-page.tsx` 的参考录音表单校验顺序、识别中状态与「自动识别」操作；模型中心展示 ASR 模型条目；中英文文案（`src/locales/zh/messages.po`、`src/locales/en/messages.po`）。
+- 前端涉及音色克隆、首次设置、模型中心、朗读设置和中英文翻译。

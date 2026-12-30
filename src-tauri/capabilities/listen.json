@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "listen",
+  "description": "Drag the local listen window. Session commands are checked by the host.",
+  "windows": ["listen"],
+  "permissions": ["core:window:allow-start-dragging"]
+}

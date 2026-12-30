@@ -20,6 +20,10 @@ import {
 } from "@/lib/chapter-playback";
 import { CloneListening, type ClonePlaybackEvent } from "@/lib/clone-listening";
 import {
+  listenPlaybackBlocked,
+  onListenPlaybackBlock,
+} from "@/lib/listen-playback";
+import {
   interruptedByPause,
   playbackSource,
   reportPlaybackError,
@@ -280,6 +284,7 @@ export function useChapterPlayer(
     setState(IDLE);
   }, [releaseMedia]);
 
+  useEffect(() => onListenPlaybackBlock(stop), [stop]);
   const failPlayback = useCallback(
     (error: unknown) => {
       const session = sessionRef.current;
@@ -317,6 +322,7 @@ export function useChapterPlayer(
     const audio = audioRef.current;
     const session = sessionRef.current;
     if (!audio || !session) return;
+    if (listenPlaybackBlocked()) return;
     const request = ++playRequestRef.current;
     patch({ failed: false });
     audio.play().then(
@@ -527,6 +533,7 @@ export function useChapterPlayer(
         pausedAt?: number;
       } = {},
     ): Promise<boolean> {
+      if (listenPlaybackBlocked()) return false;
       const original = statusRef.current;
       const status = alternate ?? original;
       if (!status?.units.some((u) => u.index === unitIndex && u.mediaId))
@@ -538,6 +545,7 @@ export function useChapterPlayer(
         ? chapterPlaybackIntent()
         : requestChapterPlayback();
       const isCurrentRequest = () => {
+        if (listenPlaybackBlocked()) return false;
         if (choice) cancelPausedChoice();
         if (choice ? choice.aborted : request !== playRequestRef.current)
           return false;

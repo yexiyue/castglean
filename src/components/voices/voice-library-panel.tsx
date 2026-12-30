@@ -46,6 +46,7 @@ import { useVoiceLibrary } from "@/hooks/use-voice-library";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
 import type { VoiceTransfers } from "@/hooks/use-voice-transfers";
 import { commands, type PersonalCasting } from "@/lib/bindings";
+import type { SavedClone } from "@/lib/clone-application";
 import { useDesktopSession } from "@/lib/desktop-session";
 import { auditionIdentity, clearAuditionDraft } from "@/lib/studio-operations";
 import { VoiceEditOperations } from "@/lib/voice-edit-operations";
@@ -56,6 +57,7 @@ import {
   voiceOriginLabel,
   voiceOriginSearchText,
 } from "@/lib/voice-origin";
+import { SavedCloneActions } from "./clone-application";
 import { LibraryVoiceActions } from "./library-voice-actions";
 import { InlineVoiceNameEditor } from "./library-voice-editor";
 import { ReferenceVersions } from "./reference-versions";
@@ -119,7 +121,16 @@ export function VoiceLibraryPanel({
   const [selecting, setSelecting] = useState(false);
   const selection = useForm<{ ids: string[] }>({ defaultValues: { ids: [] } });
   const selected = new Set(selection.watch("ids"));
-  const [detail, setDetail] = useState<string | null>(null);
+  const [saved, setSaved] = useState(
+    () => workspace("voices").savedClone as SavedClone | undefined,
+  );
+  const [detail, setDetail] = useState<string | null>(saved?.voiceId ?? null);
+  useEffect(() => {
+    if (!saved) return;
+    if (workspace("voices").savedClone === saved)
+      delete workspace("voices").savedClone;
+    if (detail !== saved.voiceId) setSaved(undefined);
+  }, [detail, saved, workspace]);
   const [cloneExportId, setCloneExportId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
@@ -665,6 +676,13 @@ export function VoiceLibraryPanel({
               setDetail(null);
             }}
           >
+            {saved?.voiceId === voice.id && (
+              <SavedCloneActions
+                voiceId={saved.voiceId}
+                origin={saved.origin}
+                unheard={saved.unheard}
+              />
+            )}
             {permission && (
               <div className="space-y-1.5 border-b border-border px-5 py-3 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">

@@ -1,6 +1,8 @@
 //! IPC accepts semantic identities, never caller-provided filesystem paths.
 use super::*;
+use crate::app_state::AppState;
 use serde::Serialize;
+use std::sync::Arc;
 use tauri::{Manager, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use tauri_specta::Event;
@@ -157,11 +159,21 @@ pub(crate) async fn discard_voice_reference_audio(
         .release_media(&audio)
 }
 
+pub(super) const ASR_UNAVAILABLE: &str = "asr_unavailable";
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn transcribe_voice_reference_audio(
     app: tauri::AppHandle,
     audio: String,
+) -> Result<ReferenceTranscript, String> {
+    transcribe_reference(&app, audio, crate::telemetry::analytics_epoch(&app)).await
+}
+
+pub(super) async fn transcribe_reference(
+    app: &tauri::AppHandle,
+    audio: String,
+    epoch: Option<tokio_util::sync::CancellationToken>,
 ) -> Result<ReferenceTranscript, String> {
     let _usage = app
         .state::<crate::engine::EngineState>()
@@ -172,18 +184,29 @@ pub(crate) async fn transcribe_voice_reference_audio(
         .download_config()
         .map_err(|e| e.to_string())?
         .cache_dir;
-    if !crate::engine::asr_available(&cache) {
-        return Err("本地语音识别模型尚未准备".into());
-    }
+    let preference = app
+        .state::<Arc<AppState>>()
+        .transcription_preference(None)
+        .map_err(|e| e.to_string())?;
+    let model = crate::engine::asr::reference_model(&cache, preference).ok_or(ASR_UNAVAILABLE)?;
     let wav = {
         let state = app.state::<StudioState>();
         let store = state.store.lock().map_err(|_| "studio unavailable")?;
         store.read_media_bytes(&audio)?
     };
-    let transcript = app
+    let result = app
         .state::<crate::engine::resources::EngineThread>()
-        .transcribe_audio(wav)
-        .await?;
+        .transcribe_audio(model, wav)
+        .await;
+    if let Some(epoch) = epoch {
+        crate::telemetry::capture_owned(
+            app,
+            &epoch,
+            "voice_reference_transcription_result",
+            crate::engine::asr::result_fields(model, result.as_ref().ok()),
+        );
+    }
+    let (_, transcript) = result?;
     Ok(ReferenceTranscript {
         text: transcript.text,
         language: transcript.language,
@@ -223,7 +246,7 @@ pub(crate) async fn describe_voice_reference_audio(
     transcript: Option<String>,
     traits: Vec<String>,
     locale: String,
-    allow_online: bool,
+    online_target: Option<description::DescriptionTarget>,
 ) -> Result<GeneratedVoiceDescription, String> {
     let resolved_analysis = match analysis {
         Some(existing) => existing,
@@ -232,7 +255,7 @@ pub(crate) async fn describe_voice_reference_audio(
     let llm_state = app.try_state::<std::sync::Arc<crate::llm::LlmState>>();
     Ok(description::generate(
         llm_state.as_deref(),
-        allow_online,
+        online_target,
         resolved_analysis,
         &traits,
         transcript.as_deref(),
@@ -268,6 +291,7 @@ pub(crate) async fn create_voice_reference_candidate(
         receipts.execute(key, &audio, &name, &description, &transcript, || {
             let mut store = state.store.lock().map_err(|_| "studio unavailable")?;
             let provenance = store.input(&audio)?;
+            store.require_speech(&audio)?;
             let wav = store.read_media_bytes(&audio)?;
             editing::validate_reference(&wav)?;
             let candidate = talechime::VoiceCandidate::new(
@@ -280,6 +304,7 @@ pub(crate) async fn create_voice_reference_candidate(
             )
             .map_err(|e| e.to_string())?;
             let view = store.add_reference(candidate, provenance)?;
+            store.transfer_listen_preview(&audio, &view.id);
             let _ = store.release_media(&audio);
             Ok(view.id)
         })
@@ -316,7 +341,11 @@ pub(crate) async fn save_voice_candidate(
                         recording.asset().fingerprint(),
                         crate::telemetry::cloning::Creation {
                             entry: entry.unwrap_or_default(),
-                            mic: matches!(p.input, super::store::Input::Mic),
+                            source: match p.input {
+                                super::store::Input::Mic => "mic",
+                                super::store::Input::System => "system",
+                                super::store::Input::File => "file",
+                            },
                             processed: p.processed,
                             previewed: save_path == "previewed",
                             facts,
@@ -355,11 +384,15 @@ pub(crate) async fn discard_voice_candidate(
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn voice_audio_lease(
+    app: tauri::AppHandle,
     state: State<'_, StudioState>,
     id: String,
     playing: bool,
     lease: String,
 ) -> Result<(), String> {
+    if playing && listen::blocked(&app) {
+        return Err("listen_busy".into());
+    }
     let mut store = state.store.lock().map_err(|_| "studio unavailable")?;
     store.playback_lease(&id, playing, lease)
 }

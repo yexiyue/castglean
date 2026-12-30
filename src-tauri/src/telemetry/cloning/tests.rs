@@ -30,7 +30,7 @@ fn create(state: &mut State, id: &str, at: u64) -> Vec<Outcome> {
             voice: Voice::new(id, FP),
             creation: Creation {
                 entry: CloneEntry::Library,
-                mic: true,
+                source: "mic",
                 processed: false,
                 previewed: false,
                 facts: Some(consented_facts()),
@@ -348,7 +348,7 @@ async fn real_consent_gate_excludes_disabled_periods_and_never_replays_pending_e
         voice: Voice::new(id, FP),
         creation: Creation {
             entry: CloneEntry::Setup,
-            mic: false,
+            source: "file",
             processed: true,
             previewed: true,
             facts: Some(consented_facts()),
@@ -476,7 +476,7 @@ pub(crate) async fn assert_played_version(
         voice: version("a"),
         creation: Creation {
             entry: CloneEntry::Project,
-            mic: false,
+            source: "file",
             processed: false,
             previewed: false,
             facts: None,

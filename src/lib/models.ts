@@ -11,8 +11,21 @@ import type {
 
 export type { ModelEntry, PrepareOutcome, ResourceState };
 
-/** 本地参考录音 ASR 模型标识。 */
-export const ASR_MODEL_ID = "asr/qwen3-asr-0.6b";
+export const SENSEVOICE_MODEL_ID = "asr/sensevoice-small-int8";
+
+/** Only choose a row for display. The host resolves the saved preference per request. */
+export function transcriptionModels(entries: readonly ModelEntry[]) {
+  const available = entries.filter(
+    (entry) => entry.purpose === "asr" && entry.available_devices.length > 0,
+  );
+  const qwen = findModel(available, "asr/qwen3-asr-0.6b");
+  const senseVoice = findModel(available, SENSEVOICE_MODEL_ID);
+  return {
+    qwen,
+    senseVoice,
+    recommended: qwen?.resource === "Ready" ? qwen : (senseVoice ?? qwen),
+  };
+}
 
 export function modelCategory({ purpose }: ModelEntry) {
   return purpose === "speech" || purpose === "design" ? purpose : "analysis";
@@ -40,6 +53,7 @@ export function designEngines(entries: ModelEntry[]) {
 }
 
 export function analysisCapability(entry: ModelEntry) {
+  if (entry.purpose === "reference_audio") return msg`提取人声`;
   if (entry.purpose === "prosody") return msg`中文韵律预测`;
   if (entry.purpose === "asr") return msg`语音转写`;
   if (entry.purpose === "voice_analysis") {

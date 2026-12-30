@@ -11,6 +11,10 @@ import {
 } from "react";
 import { commands } from "@/lib/bindings";
 import { pauseChapterPlayback } from "@/lib/chapter-playback";
+import {
+  listenPlaybackBlocked,
+  onListenPlaybackBlock,
+} from "@/lib/listen-playback";
 import { playbackSource } from "@/lib/media-playback";
 import {
   type VoiceAudioSource,
@@ -147,6 +151,7 @@ export function VoicePlayerProvider({ children }: { children: ReactNode }) {
     ownerRef.current = null;
     return playback.stop();
   }, [playback]);
+  useEffect(() => onListenPlaybackBlock(stop), [stop]);
   const stopInline = useCallback(
     (owner: string) => {
       if (ownerRef.current !== owner) return;
@@ -170,7 +175,7 @@ export function VoicePlayerProvider({ children }: { children: ReactNode }) {
         transcript?: string,
         onStarted?: () => void,
       ) => {
-        if (captureLock.current) return;
+        if (captureLock.current || listenPlaybackBlocked()) return;
         playbackRequest.current++;
         ownerRef.current = null;
         // 同一时间至多一个音源：开始试听前暂停整章播放。
@@ -178,7 +183,7 @@ export function VoicePlayerProvider({ children }: { children: ReactNode }) {
         await playback.play(id, label, transcript, true, onStarted);
       },
       toggle: async (id: string, label: string, transcript?: string) => {
-        if (captureLock.current) return;
+        if (captureLock.current || listenPlaybackBlocked()) return;
         playbackRequest.current++;
         ownerRef.current = null;
         pauseChapterPlayback();
@@ -186,7 +191,8 @@ export function VoicePlayerProvider({ children }: { children: ReactNode }) {
       },
       reservePlayback: () => {
         const request = ++playbackRequest.current;
-        return () => request === playbackRequest.current;
+        return () =>
+          request === playbackRequest.current && !listenPlaybackBlocked();
       },
       toggleInline: async (
         owner: string,
@@ -194,7 +200,7 @@ export function VoicePlayerProvider({ children }: { children: ReactNode }) {
         label: string,
         onStarted?: () => void,
       ) => {
-        if (captureLock.current) return;
+        if (captureLock.current || listenPlaybackBlocked()) return;
         const sameOwner = ownerRef.current === owner;
         ownerRef.current = owner;
         pauseChapterPlayback();

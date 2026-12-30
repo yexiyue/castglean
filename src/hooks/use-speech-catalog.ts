@@ -46,6 +46,7 @@ export function useSpeechCatalog(enabled: boolean) {
   }, [enabled]);
   return {
     entries,
+    refresh,
     loading,
     error,
     catalogKey,

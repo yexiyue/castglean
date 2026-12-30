@@ -72,7 +72,7 @@ try {
   assert.deepEqual(await page.evaluate(() => window.fixture.unexpected), []);
   await page.close();
  }
- page = await open("/voices/new?fixture=desktop", 1024);
+ page = await open("/voices/design?fixture=desktop", 1024);
  const advanced = page.getByRole("button", { name: "高级选项", exact: true });
  await advanced.waitFor();
  const generate = page.getByRole("button", { name: "生成音色候选", exact: true, includeHidden: true });
@@ -144,12 +144,11 @@ try {
  }
  console.log("PASS actual splitting route: grouped 2335 chapters, fixed issues, keyboard End, wide/light and narrow/dark without overflow");
 
- page = await open("/voices/new?fixture=desktop&inspectors=1", 1024);
+ page = await open("/voices/clone?fixture=desktop&entry=setup&inspectors=1", 1024);
  const candidate = page.getByRole("article", { includeHidden: true }).filter({ hasText: "山风候选" });
  const openAudition = candidate.getByRole("button", { name: "打开试听配置", exact: true });
  const closeAudition = candidate.getByRole("button", { name: "收起试听配置", exact: true });
- await openAudition.waitFor();
- await openAudition.click();
+ await closeAudition.waitFor();
  const auditionPanel = candidate.getByRole("region", { name: "试听配置", exact: true });
  await auditionPanel.waitFor();
  await auditionPanel.getByRole("textbox", { name: "试听文本", exact: true }).fill("保留候选试听草稿");

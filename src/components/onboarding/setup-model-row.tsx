@@ -16,58 +16,80 @@ import type { InferenceDevice } from "@/lib/bindings";
 import {
   failureKind,
   type ModelEntry,
+  modelId,
   synthesisDeviceLabel,
   variantOf,
 } from "@/lib/models";
 
 export function SetupModelRow({
   entry,
+  title,
   recommendationKind,
   device,
   summary,
-  busy,
-  onPrepare,
-  onStop,
-  onOpenEndpointSettings,
+  actions: {
+    busyModelId,
+    actionIssue,
+    onPrepare,
+    onStop,
+    onOpenEndpointSettings,
+  },
 }: {
   entry: ModelEntry;
+  title?: string;
   recommendationKind?: RecommendationKind;
   device?: InferenceDevice;
   summary?: string;
-  busy: boolean;
-  onPrepare: (entry: ModelEntry) => void;
-  onStop: (entry: ModelEntry, action: "pause" | "cancel") => void;
-  onOpenEndpointSettings: () => void;
+  actions: {
+    busyModelId: string | null;
+    actionIssue: { modelId: string; message: string } | null;
+    onPrepare: (entry: ModelEntry) => void;
+    onStop: (entry: ModelEntry, action: "pause" | "cancel") => void;
+    onOpenEndpointSettings: () => void;
+  };
 }) {
+  const id = modelId(entry);
+  const busy = busyModelId === id;
   const state = variantOf(entry.resource);
   const isReady = state === "Ready";
   const isActive = state === "Downloading" || state === "Preparing";
   const isPaused = state === "Paused";
   const failure = failureKind(entry.resource);
-  const activeDevice = device ?? entry.available_devices[0];
-  const primaryAction =
-    recommendationKind !== "lighter" && state !== "Failed";
+
+  const primaryAction = recommendationKind === "primary" && state !== "Failed";
 
   return (
-    <li className="space-y-3 py-4 first:pt-3 last:pb-3">
+    <li className="space-y-3 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-1 items-start gap-3">
-          <ModelLogo backend={entry.backend} />
+        <div className="flex min-w-0 flex-1 basis-56 items-start gap-3">
+          <ModelLogo
+            backend={entry.backend}
+            model={entry.model}
+            size={title ? "sm" : "default"}
+          />
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="truncate text-sm font-medium">{entry.name}</span>
+              <span className="text-sm font-medium">{title ?? entry.name}</span>
+              {title && (
+                <span className="text-xs text-muted-foreground">
+                  {entry.name}
+                  {entry.purpose === "asr" && entry.technical_spec
+                    ? ` ${entry.technical_spec}`
+                    : null}
+                </span>
+              )}
               {recommendationKind && (
                 <RecommendationBadge kind={recommendationKind} />
               )}
-              {activeDevice && (
+              {device && (
                 <Badge
                   variant={
-                    activeDevice === "Metal" || activeDevice === "Cuda"
+                    device === "Metal" || device === "Cuda"
                       ? "secondary"
                       : "outline"
                   }
                 >
-                  {synthesisDeviceLabel(activeDevice)}
+                  {synthesisDeviceLabel(device)}
                 </Badge>
               )}
             </div>
@@ -76,89 +98,91 @@ export function SetupModelRow({
                 {summary}
               </p>
             )}
-            <ResourceStatus
-              resource={entry.resource}
-              name={entry.name}
-              layout="compact"
-            />
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
-          {isActive ? (
-            <>
-              {state === "Downloading" && (
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <ResourceStatus
+            resource={entry.resource}
+            name={entry.name}
+            layout="compact"
+          />
+          <div className="flex items-center gap-1.5 empty:hidden">
+            {isActive ? (
+              <>
+                {state === "Downloading" && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => onStop(entry, "pause")}
+                  >
+                    <PauseIcon data-icon="inline-start" />
+                    <Trans>暂停</Trans>
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={
+                    busy ||
+                    (typeof entry.resource !== "string" &&
+                      entry.resource.Preparing?.phase === "Cancelling")
+                  }
+                  onClick={() => onStop(entry, "cancel")}
+                >
+                  <SquareIcon data-icon="inline-start" />
+                  <Trans>取消</Trans>
+                </Button>
+              </>
+            ) : isPaused ? (
+              <>
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
                   disabled={busy}
-                  onClick={() => onStop(entry, "pause")}
+                  onClick={() => onPrepare(entry)}
                 >
-                  <PauseIcon data-icon="inline-start" />
-                  <Trans>暂停</Trans>
+                  <DownloadIcon data-icon="inline-start" />
+                  {typeof entry.resource !== "string" &&
+                  entry.resource.Interrupted ? (
+                    <Trans>继续准备</Trans>
+                  ) : (
+                    <Trans>继续下载</Trans>
+                  )}
                 </Button>
-              )}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => onStop(entry, "cancel")}
+                >
+                  <Trans>取消</Trans>
+                </Button>
+              </>
+            ) : !isReady ? (
               <Button
                 type="button"
                 size="sm"
-                variant="ghost"
-                disabled={
-                  busy ||
-                  (typeof entry.resource !== "string" &&
-                    entry.resource.Preparing?.phase === "Cancelling")
-                }
-                onClick={() => onStop(entry, "cancel")}
-              >
-                <SquareIcon data-icon="inline-start" />
-                <Trans>取消</Trans>
-              </Button>
-            </>
-          ) : isPaused ? (
-            <>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
                 disabled={busy}
+                variant={primaryAction ? "default" : "outline"}
                 onClick={() => onPrepare(entry)}
               >
                 <DownloadIcon data-icon="inline-start" />
-                {typeof entry.resource !== "string" &&
-                entry.resource.Interrupted ? (
-                  <Trans>继续准备</Trans>
+                {state === "Failed" ? (
+                  <Trans>重试</Trans>
+                ) : state === "Partial" ? (
+                  <Trans>补齐下载</Trans>
                 ) : (
-                  <Trans>继续下载</Trans>
+                  <Trans>下载</Trans>
                 )}
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => onStop(entry, "cancel")}
-              >
-                <Trans>取消</Trans>
-              </Button>
-            </>
-          ) : !isReady ? (
-            <Button
-              type="button"
-              size="sm"
-              disabled={busy}
-              variant={primaryAction ? "default" : "outline"}
-              onClick={() => onPrepare(entry)}
-            >
-              <DownloadIcon data-icon="inline-start" />
-              {state === "Failed" ? (
-                <Trans>重试</Trans>
-              ) : state === "Partial" ? (
-                <Trans>补齐下载</Trans>
-              ) : (
-                <Trans>下载</Trans>
-              )}
-            </Button>
-          ) : null}
+            ) : null}
+          </div>
         </div>
       </div>
 
@@ -166,6 +190,11 @@ export function SetupModelRow({
         <ResourceProgressPanel resource={entry.resource} />
       )}
 
+      {actionIssue?.modelId === id && (
+        <p role="alert" className="text-sm text-destructive">
+          {actionIssue.message}
+        </p>
+      )}
       {failure && (
         <ModelFailureNotice
           failure={failure}

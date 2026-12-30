@@ -58,7 +58,7 @@ pub(crate) struct CloneSaveFacts {
 
 pub(crate) struct Creation {
     pub entry: CloneEntry,
-    pub mic: bool,
+    pub source: &'static str,
     pub processed: bool,
     pub previewed: bool,
     pub facts: Option<CloneSaveFacts>,
@@ -75,7 +75,9 @@ impl Creation {
         // The local playback receipt also protects voice version confirmation.
         // Only attach draft history when the front end still owns the same consent epoch.
         if let Some(facts) = self.facts {
-            fields["source_kind"] = json!(if self.mic { "mic" } else { "file" });
+            if matches!(self.source, "file" | "mic" | "system") {
+                fields["source_kind"] = json!(self.source);
+            }
             fields["entry"] = json!(self.entry);
             fields["processed"] = json!(self.processed);
             fields["save_path"] = json!(if self.previewed {
@@ -87,7 +89,7 @@ impl Creation {
             fields["retry_bucket"] = json!(facts.retry_bucket);
             fields["first_attempt_accepted"] =
                 json!(self.previewed && facts.first_attempt_accepted);
-            if self.mic
+            if self.source == "mic"
                 && let Some(value) = facts.rerecord_bucket
             {
                 fields["rerecord_bucket"] = json!(value);
@@ -135,7 +137,7 @@ mod tests {
         }
         let mut creation = Creation {
             entry: CloneEntry::Setup,
-            mic: false,
+            source: "file",
             processed: true,
             previewed: false,
             facts: Some(serde_json::from_value(input).unwrap()),
@@ -144,7 +146,13 @@ mod tests {
         assert_eq!(file["save_path"], "direct");
         assert_eq!(file["first_attempt_accepted"], false);
         assert!(file.get("rerecord_bucket").is_none() && file.get("selected_model").is_none());
-        creation.mic = true;
+        creation.source = "system";
+        let system = creation.fields(false, false);
+        assert_eq!(system["source_kind"], "system");
+        assert!(system.get("rerecord_bucket").is_none());
+        creation.source = "private device";
+        assert!(creation.fields(false, false).get("source_kind").is_none());
+        creation.source = "mic";
         creation.previewed = true;
         let mic = creation.fields(false, false);
         assert_eq!(mic["rerecord_bucket"], "3_plus");

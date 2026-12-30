@@ -1,5 +1,9 @@
 # 项目知识库
 
+[参考录音的本地转写模型](decisions/reference-transcription.md)记录两款模型在角色台词、项目样本与公开真人语音上的离线对照和首启选择依据。
+
+[听声克隆的采集与交接](decisions/listen-and-clone.md)记录双来源采集、混合草稿、跨窗交接、独立创建页、入库定位和试听模型的边界。
+
 [首听准备与分析恢复](decisions/listening-recovery.md)记录录音优先、模型准备、检查点复用、HTTP 重试边界和无内容诊断。
 
 [TaleChime GPU 引擎交付](decisions/parallel-gpu-builds.md)记录两仓库职责、版本锁定、来源校验与历史构建耗时。
@@ -23,6 +27,8 @@
 [更新缓存、安装与统计](decisions/desktop-update-receipts.md)说明为何要分离已下载、交接安装、实际启动和匿名分析的记录。
 
 2026-12-27，[Windows 单元测试程序](lessons/local-storage-windows-validation.md#2026-12-27-windows-单元测试程序)记录测试清单与短临时路径验证。[工程旁白与历史录音](decisions/voice-and-desktop-release.md#2026-12-27-统一工程旁白)记录旧覆盖的移除、官方音色手动选模与克隆任务入队复核。[批次换声和并发读库](decisions/voice-and-desktop-release.md#2026-12-27-批次换声和并发读库)说明重试时机与本地读锁。
+
+[辅助模型与听声克隆分析](../posthog-release.md)记录 0.3.9 正式桌面渠道、授权撤销和 6 张新增图表的口径。
 
 [桌面发版和运营](../../openspec/changes/operate-desktop-posthog/validation.md)记录 5 条告警配额下的独立分组、客服私有草稿联调，以及[无源码映射的运行时文件](../posthog-release.md)如何影响双平台发布。
 
@@ -56,7 +62,7 @@
 
 | 记录 | 状态与用途 |
 | --- | --- |
-| [克隆录音与参考修订](lessons/voice-clone-capture.md) | 2026-12-27，macOS 输入流线程约束、批量导入取消、录音容量预留、剪辑提交保护、播放租约、异步核对、保存回执、跨书确认、参考版本冻结、按型号预检时长、采集撤回与桌面验收目录。 |
+| [克隆录音与参考修订](lessons/voice-clone-capture.md) | 2026-12-30，macOS 输入流线程约束和小窗迁移、批量导入取消、录音容量预留、剪辑提交保护、播放租约、异步核对、在线描述授权、保存回执、跨书确认、参考版本冻结、按型号预检时长、采集撤回与桌面验收目录。 |
 | [音色目录与应用发行的信任边界](decisions/voice-and-desktop-release.md) | 2026-12-20，音色非商业许可、目录原始字节、离线包对账、逐设备验证、默认旁白与重录身份、保存时的版本复核、应用更新与系统签名。 |
 | [桌面窗口的操作、焦点与开播时序](lessons/desktop-webview-state.md) | 2026-12-20，macOS WKWebView 和浏览器。涵盖后台窗口的弹层、折叠与进度，试听切换、末尾书签和首段随任务回执到达时的自动播放。 |
 | [32 角色候选制作与听评](../../openspec/changes/add-official-voice-packs/candidate-round.md) | 194 条原创参考、776 对同稿克隆，覆盖统一离线听评和回读复核。[首期定稿](../../openspec/changes/add-official-voice-packs/first-edition.md)按发行人选择交付 22 声，保留设备差异与疑点。 |
@@ -92,7 +98,7 @@
 | [图标导航栏与唯一设置入口](decisions/icon-navigation-rails.md) | 2026-12-11：仅两级左侧导航用线框与实心区分当前页。视图、评价、助手／检查器与追问目标使用固定线框图标 |
 | [IconMCP 图标与注册表接入](../engineering.md#iconmcp-图标) | 2026-12-02 起，应用图标作为本地 SVG 组件随前端发布，shadcn CLI 生成的图标占位符按项目图标模块接入 |
 | [表格行整行可点的 WebKit 限制](lessons/webkit-table-row-positioning.md) | 已修复（macOS 真实 WebView 实证）：WebKit 忽略 `<tr>` 上的 `position: relative`，首格按钮的拉伸覆盖层会铺满窗口、点击任意位置都弹详情；改为行级 `onClick` 并跳过行内控件，配单测与 e2e 回归 |
-| [首次使用引导](decisions/first-run-onboarding.md) | 桌面首启用一次性引导层带到「看到章节列表」，完成标记由宿主持久化。2026-12-02 移除设置内「使用指南」。真实导入后自动收尾未在原生窗口走完 |
+| [首次使用引导](decisions/first-run-onboarding.md) | 桌面首启用一次性引导层带到「看到章节列表」，完成标记由宿主持久化。2026-12-30 初始设置保留按设备推荐的朗读模型，增加五项可选辅助功能。真实导入后自动收尾未在原生窗口走完 |
 | [Tauri 2 拖放导入链路与事件模拟](lessons/tauri-drag-drop-import.md) | 已实现（macOS 实证）：onDragDropEvent 四事件 + 全窗口接收；宿主校验收敛 `select_many`；e2e 用 fixture `fireDragEvent`，真实验收在 webview；2026-12-08 补充：原生拖放下没有现成的拖放组件，拖放区只做外观层 内 emit 对象 payload（tauri-mcp `ipc-emit-event` 会把 payload 字符串化导致监听器静默失效） |
 | [组件内变体覆盖需提升特异性](lessons/tailwind-variant-specificity.md) | 已验证；2026-12-08 更正：`cn` 0.5.1 会合并同名的标准工具类，但认不出 `rounded-surface` 这类自定义命名，两者并存时仍靠 CSS 源顺序；变体类挂 `data-[variant=…]` 属性选择器；当时的 Card `variant="section"` 已随官方基线删除，做法仍适用于现行共享组件 |
 | [桌面调试桥隔离与截图核验](lessons/tauri-mcp-bridge-verification.md) | 2026-12-20，macOS 实测专用开发窗口与常规窗口。Windows 开发调试需同时启用全局 API 和桥权限，输入框像素用原生截图复核 |

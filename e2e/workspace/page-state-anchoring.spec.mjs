@@ -20,7 +20,7 @@ test("page-state-anchoring", async ({ flowBrowser: browser }) => {
       assert.equal(await state.locator('[data-slot="empty-icon"] svg').count(), 1);
     }
 
-    await page.goto("http://localhost:1437/voices?fixture=desktop");
+    await page.goto("/voices?fixture=desktop");
     const search = page.getByRole("searchbox", { name: "搜索预置音色" });
     await search.fill("不存在");
     const voiceState = page.locator('[data-app-state="search"]').filter({ hasText: "没有匹配的音色" });
@@ -29,24 +29,24 @@ test("page-state-anchoring", async ({ flowBrowser: browser }) => {
     await voiceState.getByRole("button", { name: "清除搜索" }).click();
     await voiceState.waitFor({ state: "hidden" });
 
-    await page.goto("http://localhost:1437/models?fixture=desktop");
+    await page.goto("/models?fixture=desktop");
     await page.getByRole("searchbox", { name: "搜索模型" }).fill("不存在");
     const modelState = page.locator('[data-app-state="search"]').filter({ hasText: "没有匹配的模型" });
     await assertCentered(modelState, 350);
     assert.equal(await page.locator('[data-slot="list-table"]:visible, [data-slot="list-cards"]:visible').count(), 0);
 
-    await page.goto("http://localhost:1437/?fixture=desktop&empty=1&onboardingCompleted=1");
+    await page.goto("/?fixture=desktop&empty=1&onboardingCompleted=1");
     await assertCentered(page.locator('[data-app-state="empty"]').filter({ hasText: "还没有工程" }), 350);
     await page.getByRole("button", { name: "全局搜索", exact: true }).click();
     const projectSearch = page.getByRole("dialog", { name: "全局搜索" });
     await projectSearch.getByRole("combobox").fill("不存在的工程");
     await assertCentered(projectSearch.locator('[data-app-state="search"]'));
 
-    await page.goto("http://localhost:1437/voices?fixture=desktop&library=library&empty=1");
+    await page.goto("/voices?fixture=desktop&library=library&empty=1");
     await assertCentered(page.locator('[data-app-state="empty"]').filter({ hasText: "音色库还是空的" }), 350);
     assert.equal(await page.getByRole("button", { name: "导入音色包", exact: true }).count(), 1);
 
-    await page.goto("http://localhost:1437/voices?fixture=desktop&library=library");
+    await page.goto("/voices?fixture=desktop&library=library");
     const openVoice = page.getByRole("button", { name: "查看音色「山风」" });
     await openVoice.click();
     const voice = page.getByRole("region", { name: "山风" });
@@ -66,12 +66,12 @@ test("page-state-anchoring", async ({ flowBrowser: browser }) => {
     assert.equal(await voice.getByText("暂无工程绑定此音色。").count(), 0);
 
     await page.setViewportSize({ width: 900, height: 680 });
-    await page.goto("http://localhost:1437/project/fixture-project?fixture=desktop&analysis=1&locale=en&theme=dark");
+    await page.goto("/project/fixture-project?fixture=desktop&analysis=1&locale=en&theme=dark");
     await openRightView(page, "inspector");
     const inspectorState = page.locator('[data-app-state="empty"]').filter({ hasText: "Select a passage" });
     await assertCentered(inspectorState, 350);
     assert.equal(await inspectorState.innerText(), "Select a passage");
-    const projectRoute = "http://localhost:1437/project/fixture-project?fixture=desktop&analysis=1&audio=1&locale=zh";
+    const projectRoute = "/project/fixture-project?fixture=desktop&analysis=1&audio=1&locale=zh";
     await page.goto(projectRoute);
     await (await chapterTask(page, "分析本章角色")).click();
     await page.locator("[data-segment-id]").first().waitFor();
@@ -91,7 +91,7 @@ test("page-state-anchoring", async ({ flowBrowser: browser }) => {
     await page.setViewportSize({ width: 1200, height: 800 });
 
     // 路由级状态保留应用级导航栏，状态仍整页居中。
-    await page.goto("http://localhost:1437/missing?fixture=desktop");
+    await page.goto("/missing?fixture=desktop");
     await page.getByText("这个页面不存在", { exact: true }).waitFor();
     assert.equal(
       await page.locator('[data-slot="library-sidebar"]').count(),
@@ -111,13 +111,23 @@ test("page-state-anchoring", async ({ flowBrowser: browser }) => {
       });
     assert.equal(centered, true, "404 状态应整页居中");
 
-    // 候选为空时按当前入口引导，录音方式不显示设计引擎提示。
-    await page.goto("http://localhost:1437/voices/new?fixture=desktop&empty=1");
+    // 候选为空时按当前入口引导，克隆空态只提供两种素材入口。
+    await page.goto("/voices/design?fixture=desktop&empty=1");
     const candidates = page.locator('[data-app-state="empty"]').filter({ hasText: "还没有候选音色" });
     await assertCentered(candidates, 260);
-    await page.getByText("音色克隆", { exact: true }).click();
-    await page.getByRole("button", { name: "选择参考音频", exact: true }).waitFor();
-    assert.equal(await candidates.getByText(/用左侧的设计引擎/).count(), 0);
+    await page.locator('[data-slot="page-heading"]').getByRole("link", { name: "音色中心", exact: true }).click();
+    await page.getByRole("link", { name: "音色克隆", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "音色克隆", exact: true })).toBeVisible();
+    const emptyClone = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "添加参考音频", exact: true }),
+    });
+    for (const name of ["导入音频", "听声克隆"]) {
+      await expect(emptyClone.getByRole("button", { name, exact: true })).toBeVisible();
+    }
+    await expect(candidates).toBeHidden();
+    await expect(page.getByText(/用左侧的设计引擎/)).toBeHidden();
+    await expect(page.getByRole("textbox", { name: "逐字稿", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /麦克风录音|先填写文字/ })).toHaveCount(0);
     console.log("PASS empty and search states are centered within the available content, with route chrome intact");
   } finally {
     await browser.close();

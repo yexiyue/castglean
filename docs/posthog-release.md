@@ -133,3 +133,18 @@ GROUP BY 1,2,3,4
 选角事件中，ready_model_count 统计就绪模型，preset_count 和 library_count 分别统计预置和音色库候选。target_count 是本次目标数，assigned_count 仅含实际更改的绑定，fallback_count 是其中使用旁白代读的数量。成功且零更改可以表示沿用原绑定。失败时若尚未读到候选池，计数默认为零，需结合 reason 判断。
 
 导入提交、宿主确认及首次项目导入分开统计。project_import_result 的 committed、replayed、failed、cancelled 覆盖每次到达宿主的确认结果，只有首次提交产生 project_imported。同一指令回放、采集授权变化或事件丢失都可能造成计数差异。历史 5 次提交和 4 次首次成功不足以证明一次导入失败。
+
+## 听声克隆与辅助模型（v0.3.9）
+
+[音色克隆与声音创作](https://us.posthog.com/project/844644/dashboard/2564640)沿用原有 4 张图，新增以下 6 张。新图限定近 30 天、正式渠道、桌面端、分析协议 2 和非空匿名安装标识。窗口漏斗按事件发生时间计算，精度到秒。安装数不能代表人数。同一安装可能跨草稿、跨音色，含尚未满观察期的安装。没有新版本样本时不推断失败率。
+
+| 问题 | 事件与读法 |
+| --- | --- |
+| [引导推荐有没有用](https://us.posthog.com/project/844644/insights/MrWRSueB) | 首次设置中每个展示的辅助模型记录一次 `setup_auxiliary_model_viewed`，区分已有资源。用户确认且宿主返回 Started 才记 `setup_auxiliary_model_requested`。全入口 `model_prepare_completed` 单列。准备失败属于独立错误报告授权。 |
+| [在哪一步停止](https://us.posthog.com/project/844644/insights/lv9jJ0mL) | 24 小时内依次打开小窗、启动录制、成功暂存、带片段交回、录音作为默认参考入库。对应 `voice_listen_window_result`、`voice_listen_started`、`voice_listen_result`、`voice_listen_handoff` 和 `voice_created`。用文件作为默认参考的混合批次不计入最后一步。 |
+| [哪些设备或模式容易中断](https://us.posthog.com/project/844644/insights/pfQ9kdiQ) | 区分电脑输出和麦克风，智能或手动按起始选择统计。录制成功指已加入临时草稿。主动放弃、采集失败、打开失败和 `voice_clone_save_blocked` 分列。partial 表示主音色已有回执。 |
+| [人声提取和转写是否可用](https://us.posthog.com/project/844644/insights/KNmQiwnk) | `voice_isolation_result` 以人声暂存为准。已进入推理的 `voice_reference_transcription_result` 区分首选可用模型和实际返回模型，分开统计空文本和失败。无模型不计推理失败。转写成功无法证明准确率。 |
+| [试听结果有没有播放](https://us.posthog.com/project/844644/insights/RtH6clct) | `voice_clone_preview_requested/completed/failed/played` 按操作计数。取消计入 failed 事件的 cancelled 档。实际播放且宿主确认后才记一次开播。生成耗时仅统计成功项。 |
+| [保存后是否用于书籍](https://us.posthog.com/project/844644/insights/vinHv7dL) | 7 天内依次保存、绑定、提交正文合成结果、实际开播。沿用宿主的本地归因。完整观察期的持续收听率仍看原有成熟队列。 |
+
+采集、分离、转写沿用[宿主授权](../src-tauri/src/telemetry.rs)。异步操作持有开始时的撤销令牌，入队时与当前授权一起检查。小窗没有分析发送权限。引导与主窗通过[严格字段校验](../src/lib/clone-analytics.ts)和单次传输上报。关闭后不补传。禁止用生产事件模拟转化。

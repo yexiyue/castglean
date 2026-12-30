@@ -13,7 +13,10 @@ describe("telemetry privacy sanitization", () => {
     expect(sanitizeRoutePath("/settings?section=general#top")).toBe(
       "/settings",
     );
-    expect(sanitizeRoutePath("/voices/new")).toBe("/voices/new");
+    expect(sanitizeRoutePath("/voices/design")).toBe("/voices/design");
+    expect(sanitizeRoutePath("/voices/clone?model=private")).toBe(
+      "/voices/clone",
+    );
     expect(sanitizeRoutePath("/project/my-secret-novel-123")).toBe(
       "/project/:id",
     );

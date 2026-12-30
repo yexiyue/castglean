@@ -91,6 +91,21 @@ describe("clone preview analytics", () => {
     for (const [name, props] of telemetry.track.mock.calls)
       expect(cloneProperties(name, props)).not.toBeNull();
   });
+  it("ignores terminal and playback receipts for another candidate", () => {
+    const session = new ClonePreviews();
+    const job = result(1, "1.7b-base");
+    session.register("private-id", "file");
+    session.accept(1, job.request, { kind: "custom" }, 10, 2);
+    const other = result(1, "1.7b-base");
+    if (other.request.kind !== "audition") throw new Error("fixture");
+    other.request.voice = { kind: "candidate", id: "other" };
+    session.observe(other);
+    session.played(other, [other]);
+    expect(events()).toEqual(["voice_clone_preview_requested"]);
+    session.played(job, [job]);
+    expect(events()).toContain("voice_clone_preview_completed");
+    expect(events()).toContain("voice_clone_preview_played");
+  });
   it("drops outstanding results across revocation and candidate removal", () => {
     const session = new ClonePreviews();
     const job = result(1, "1.7b-base");

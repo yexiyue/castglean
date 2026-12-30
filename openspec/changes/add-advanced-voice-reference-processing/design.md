@@ -1,6 +1,6 @@
 ## Context
 
-本变更依赖[工作台基础编辑](../build-voice-cloning-studio/specs/voice-reference-preparation/spec.md)，延后实施。只有在授权样本证明基础选段无法解决问题后再评估新资源。
+本变更依赖[工作台基础编辑](../build-voice-cloning-studio/specs/voice-reference-preparation/spec.md)。2026-12-30 起，[听声克隆第一期](../add-listen-and-clone/design.md)独立规划 Bandit v2 对白提取。本变更复用其资源、会话和候选处理，其他新增模型仍需授权样本评估。仅选检测不触发分离，听声克隆的提取开关不等同于检测。
 
 ## Goals / Non-Goals
 

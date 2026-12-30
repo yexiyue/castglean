@@ -135,6 +135,7 @@ fn evidence_for(
     }
     let source = match store.provenance(candidate).map(|p| p.input) {
         Some(super::super::store::Input::Mic) => "mic",
+        Some(super::super::store::Input::System) => "system",
         Some(super::super::store::Input::File) => "file",
         None => "saved",
     };

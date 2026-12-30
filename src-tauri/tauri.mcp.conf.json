@@ -8,6 +8,7 @@
       "capabilities": [
         "default",
         "windows-frame",
+        "listen",
         {
           "identifier": "mcp-development",
           "windows": [

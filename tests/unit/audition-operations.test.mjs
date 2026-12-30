@@ -2,6 +2,20 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { StudioOperationRegistry } from "../../src/lib/studio-operations.ts";
 const request = { kind: "audition", backend: "kokoro", model: "kokoro", device: "Cpu", voice: { kind: "candidate", id: "candidate-1" }, text: "公开试听", style: null };
+test("a listen draft and pending audition independently guard closing the studio", async () => {
+  const registry = new StudioOperationRegistry({
+    async startVoiceJob() { throw new Error("lost reply"); },
+    async voiceStudioSnapshot() { return { jobs: [], candidates: [], sequence: 1 }; },
+  }, () => "audition-key");
+  assert.equal(registry.hasPending(), false);
+  registry.setDraftDirty("studio:listen", true);
+  assert.equal(registry.hasPending(), true);
+  await registry.start("voice", request);
+  registry.setDraftDirty("studio:listen", false);
+  assert.equal(registry.hasPending(), true);
+  await registry.abandon("voice");
+  assert.equal(registry.hasPending(), false);
+});
 test("candidate save recovers an unknown receipt and only reads after confirmation", async () => {
   let candidate = { id: "candidate-1", saved_id: null }; let lost = true; let failRead = false; let writes = 0;
   const host = {
@@ -10,6 +24,7 @@ test("candidate save recovers an unknown receipt and only reads after confirmati
   };
   const registry = new StudioOperationRegistry(host);
   await registry.startCandidate("candidate-1", "公开候选", "save");
+  assert.equal(registry.hasPending(), true);
   assert.equal(await registry.start("audition", request), false);
   await registry.resumeCandidate("candidate-1");
   assert.equal(writes, 1);
@@ -22,6 +37,7 @@ test("candidate save recovers an unknown receipt and only reads after confirmati
   await registry.resumeCandidate("candidate-1");
   assert.equal(writes, 2);
   assert.equal(registry.candidates.size, 0);
+  assert.equal(registry.hasPending(), false);
 });
 test("missing candidate after a lost removal requires explicit stop", async () => {
   let candidate = { id: "candidate-1", saved_id: null }; let writes = 0; let cleaned = 0;

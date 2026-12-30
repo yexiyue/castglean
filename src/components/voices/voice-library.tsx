@@ -1,11 +1,15 @@
-import { setupDestinationVisible } from "@/lib/clone-destination";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { AppState } from "@/components/app-state";
 import { BrowserPreviewGuide } from "@/components/browser-preview-guide";
-import { DownloadIcon, PlusIcon, UploadIcon } from "@/components/icons";
+import {
+  AiVoiceIcon,
+  AudioWaveformIcon,
+  DownloadIcon,
+  UploadIcon,
+} from "@/components/icons";
 import { ModelInventoryRefresh } from "@/components/models/model-inventory-progress";
 import { ResourceStatus } from "@/components/models/model-resource-feedback";
 import { ModelSelect } from "@/components/models/model-select";
@@ -27,6 +31,7 @@ import { useOrderedVoiceModels } from "@/hooks/use-speech-model-order";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
 import { useVoiceTransfers } from "@/hooks/use-voice-transfers";
 import type { OfficialVoice } from "@/lib/bindings";
+import { setupDestinationVisible } from "@/lib/clone-destination";
 import { useWorkspaceState } from "@/lib/desktop-session";
 import { modelId } from "@/lib/models";
 import { AUDITION_TEXT, presetPlayable } from "@/lib/voice-audition";
@@ -56,6 +61,10 @@ export function VoiceLibrary() {
   );
   const transfers = useVoiceTransfers();
   const studio = useVoiceStudio();
+  const creationSearch = {
+    entry: "library",
+    library: library === "library" ? "library" : undefined,
+  } as const;
   const [query, setQuery] = useState("");
   const [importOpen, setImportOpen] = useState(false);
   const [officialCatalogOpen, setOfficialCatalogOpen] = useState(
@@ -225,12 +234,20 @@ export function VoiceLibrary() {
               <Trans comment="打开真实批量导入音色包对话框">导入音色包</Trans>
             </Button>
             <Link
-              to="/voices/new"
-              search={{ entry: "library" }}
+              to="/voices/design"
+              search={creationSearch}
+              className={buttonVariants({ variant: "outline" })}
+            >
+              <AiVoiceIcon data-icon="inline-start" />
+              <Trans>文字设计</Trans>
+            </Link>
+            <Link
+              to="/voices/clone"
+              search={creationSearch}
               className={buttonVariants()}
             >
-              <PlusIcon data-icon="inline-start" />
-              <Trans comment="打开音色创建工作台">创建音色</Trans>
+              <AudioWaveformIcon data-icon="inline-start" />
+              <Trans>音色克隆</Trans>
             </Link>
           </>
         )
@@ -322,7 +339,19 @@ export function VoiceLibrary() {
                   />
                   <div className="w-44 max-w-full">
                     <ModelSelect
-                      allowAll
+                      options={[
+                        {
+                          value: "all",
+                          label: t({
+                            comment: "不限制音色所属模型的筛选项",
+                            message: "全部模型",
+                          }),
+                        },
+                        ...resources.entries.map((entry) => ({
+                          value: modelId(entry),
+                          label: entry.name,
+                        })),
+                      ]}
                       disabled={!resources.hasSnapshot}
                       value={model}
                       onChange={(value) => {

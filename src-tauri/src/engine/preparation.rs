@@ -1,5 +1,5 @@
 //! Application-owned preparation contract; SDK types never cross IPC.
-use super::{EngineState, asr, designs, emotion, voice_models};
+use super::{EngineState, asr, designs, dialogue, emotion, voice_models};
 use crate::prosody;
 use serde::Serialize;
 use talechime::{Registry, ResourceInventory, ResourcePlan, ResourceStatus};
@@ -19,34 +19,44 @@ pub(super) enum Target {
 #[derive(Clone, Copy)]
 pub(super) enum Analysis {
     Emotion,
-    Asr,
+    Asr(asr::Model),
     Prosody,
+    Dialogue,
     Voice(voice_models::Model),
 }
 
 impl Analysis {
-    pub(super) const FIXED: [Self; 3] = [Self::Emotion, Self::Asr, Self::Prosody];
+    pub(super) const FIXED: [Self; 5] = [
+        Self::Emotion,
+        Self::Asr(asr::Model::Qwen),
+        Self::Asr(asr::Model::SenseVoice),
+        Self::Prosody,
+        Self::Dialogue,
+    ];
 
     pub(super) fn resolve(backend: &str, id: &str) -> Option<Self> {
-        if prosody::matches(backend, id) {
+        if dialogue::matches(backend, id) {
+            Some(Self::Dialogue)
+        } else if prosody::matches(backend, id) {
             Some(Self::Prosody)
         } else if emotion::matches(backend, id) {
             Some(Self::Emotion)
-        } else if asr::matches(backend, id) {
-            Some(Self::Asr)
+        } else if let Some(model) = asr::Model::resolve(backend, id) {
+            Some(Self::Asr(model))
         } else {
             voice_models::resolve(backend, id).map(Self::Voice)
         }
     }
     pub(super) fn descriptor(self) -> (&'static str, &'static str, talechime::PinnedManifest) {
         match self {
+            Self::Dialogue => (
+                dialogue::BACKEND,
+                dialogue::MODEL,
+                talechime::dialogue::DialogueIsolator::manifest(),
+            ),
             Self::Prosody => (prosody::BACKEND, prosody::MODEL, prosody::MANIFEST),
             Self::Emotion => (emotion::BACKEND, emotion::MODEL, emotion::MANIFEST),
-            Self::Asr => (
-                asr::BACKEND,
-                asr::MODEL,
-                talechime::QwenTranscriber::manifest(),
-            ),
+            Self::Asr(model) => (asr::BACKEND, model.id(), model.manifest()),
             Self::Voice(model) => (voice_models::BACKEND, model.id, model.manifest()),
         }
     }
@@ -56,13 +66,15 @@ impl Analysis {
                 .verify(cache)
                 .await
                 .map_err(|_| "音色分析模型文件缺失、损坏或无法运行".into()),
+            Self::Dialogue => dialogue::verify(cache).await,
             Self::Prosody => prosody::verify(cache)
                 .await
                 .map_err(|_| "韵律预测模型文件缺失、损坏或无法加载".into()),
             Self::Emotion => emotion::verify(cache)
                 .await
                 .map_err(|_| "情绪模型文件缺失、损坏或无法加载".into()),
-            Self::Asr => asr::verify(cache)
+            Self::Asr(model) => model
+                .verify(cache)
                 .await
                 .map_err(|_| "语音识别模型文件缺失、损坏或无法加载".into()),
         }
@@ -203,6 +215,8 @@ pub(crate) struct ModelPreparationPlan {
     pub peak_additional_bytes: f64,
     pub cache_dir: String,
     pub available_bytes: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub weights: Option<dialogue::ModelWeights>,
 }
 pub(crate) async fn plan(
     state: &EngineState,
@@ -216,6 +230,7 @@ pub(crate) async fn plan(
     let (inventory, _) = resolved.plan_download(&registry, &config).await?;
     let missing = inventory.missing_bytes;
     Ok(ModelPreparationPlan {
+        weights: dialogue::matches(backend, resolved.id()).then(dialogue::weights),
         fingerprint: inventory.fingerprint,
         download_bytes: missing as f64,
         peak_additional_bytes: peak_additional_bytes(missing),

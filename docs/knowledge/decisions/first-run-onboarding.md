@@ -1,5 +1,13 @@
 # 首次使用引导与常驻说明书分离
 
+## 2026-12-30 · 可选的首启模型准备
+
+开发版已替代下文“不做引导到模型下载”的早期范围。只推荐朗读时，首次处理音频和章节经常需要离开当前步骤补装资源。全部模型平铺又会干扰设备推荐。因此[初始设置](../../../src/components/onboarding/setup-wizard.tsx)保留主推荐和轻量备选，[辅助列表](../../../src/components/onboarding/setup-auxiliary-models.ts)只提供人声提取、转写、声线比对、情绪分析与中文断句。声线比对依赖两份独立资源，必须显式说明。分类器和设计引擎仍在模型中心管理。
+
+两种视图共享同一份宿主订阅，按用途筛选。声线、分析和转写就绪不能增加朗读计数或改变首启分析事件。准备操作复用单资源计划与确认，不默认下载。切换步骤不取消任务。[自动回归](../../../e2e/settings/setup-models.spec.mjs)使用模拟宿主，真实设备下载与断网恢复另验。
+
+## 早期引导记录
+
 2026-12-02 更新：设置内「使用指南」已移除。工程首页的一次性首次使用引导继续沿用下述宿主规则。[OpenSpec](../../../openspec/changes/archive/2026-12-07-unify-settings-navigation/specs/first-run-onboarding/spec.md)
 
 日期：2026-11-14。状态：已实现（桌面引导层、设置内使用指南），浏览器预览不弹引导；真实桌面窗口验收已做（2026-11-15，macOS 隔离实例）。
@@ -37,6 +45,6 @@
 
 ## 关联
 
-- 规格与任务：[first-run-onboarding](../openspec/changes/archive/2026-11-19-first-run-onboarding/proposal.md)。
+- 规格与任务：[first-run-onboarding](../../../openspec/changes/archive/2026-11-19-first-run-onboarding/proposal.md)。
 - 侧栏导航决定：[桌面上下文栏与任务流程减负](desktop-workflow-layout.md)。
 - 界面问题清单：[桌面 UI 与交互问题清单](../../ui-ux-audit/README.md)中的 P2-12 已随页面移除消解。

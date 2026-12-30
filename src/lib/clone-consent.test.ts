@@ -43,7 +43,7 @@ describe("clone event consent", () => {
     vi.clearAllMocks();
     transport.mockReset().mockResolvedValue(new Response());
     vi.stubGlobal("fetch", transport);
-    vi.stubGlobal("window", { location: { pathname: "/voices/new" } });
+    vi.stubGlobal("window", { location: { pathname: "/voices/clone" } });
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -82,6 +82,24 @@ describe("clone event consent", () => {
     prefs(false);
     for (const [, options] of transport.mock.calls)
       expect(options?.signal?.aborted).toBe(true);
+  });
+  it("drops offline system captures and aborts transmission on revocation", () => {
+    const select = () =>
+      captureAnalyticsEvent("voice_clone_source_selected", {
+        entry: "library",
+        source_kind: "system",
+      });
+    prefs(false);
+    select();
+    prefs(true);
+    vi.stubGlobal("navigator", { onLine: false });
+    select();
+    vi.stubGlobal("navigator", { onLine: true });
+    select();
+    prefs(false);
+    select();
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(transport.mock.calls[0][1]?.signal?.aborted).toBe(true);
   });
   it("never buffers a disabled, offline or error-only interaction", () => {
     observeDesktopPlatform("macos");
@@ -127,7 +145,7 @@ describe("clone event consent", () => {
         app_version: expect.any(String),
         channel: expect.stringMatching(/^(stable|candidate)$/),
         os: "macos",
-        route_template: "/voices/new",
+        route_template: "/voices/clone",
         $process_person_profile: false,
       },
     });

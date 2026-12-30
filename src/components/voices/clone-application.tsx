@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,7 +14,6 @@ import { FieldLabel } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useBindingOperations } from "@/hooks/use-binding-operations";
 import { useModelResources } from "@/hooks/use-model-resources";
-import type { VoiceStudio } from "@/hooks/use-voice-studio";
 import {
   type BindingStateView_Serialize,
   type Character,
@@ -24,9 +23,8 @@ import {
   type ReferenceSet,
 } from "@/lib/bindings";
 import {
-  type CloneChoice,
-  type CloneOrigin,
   type CloneReview,
+  type SavedClone,
   stageCloneReview,
 } from "@/lib/clone-application";
 import { useDesktopSession } from "@/lib/desktop-session";
@@ -42,93 +40,77 @@ import {
   referenceBindingEdit,
 } from "./reference-binding-options";
 
-export function SavedCloneActions({
-  id,
-  voiceId,
-  studio,
-}: {
-  id: string;
-  voiceId: string;
-  studio: VoiceStudio;
-}) {
+export function SavedCloneActions({ origin, voiceId, unheard }: SavedClone) {
   const { t } = useLingui();
   const { projects, setImportRequest } = useLocalProjects();
   const { workspace } = useDesktopSession();
   const navigate = useNavigate();
-  const { entry } = useSearch({ from: "/voices/new" });
-  const origin =
-    entry === "project"
-      ? (workspace("voices")["clone-origin"] as CloneOrigin | undefined)
-      : undefined;
   const books = projects.filter(
     (book) => book.sourceCount > 0 && book.id !== "sample",
   );
   const [book, setBook] = useState(origin?.projectId ?? "");
-  function choice(): CloneChoice {
-    const preferred = workspace("voices")[`clone-preference:${id}`];
-    const result = studio.jobs.find(
-      (job) => job.id === preferred && job.audio && job.state === "Succeeded",
-    )?.request;
-    const model =
-      result?.kind === "audition" &&
-      result.voice.kind === "candidate" &&
-      result.voice.id === id
-        ? modelId(result)
-        : undefined;
-    return { voiceId, model };
-  }
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-2">
-      {books.length > 0 && (
-        <>
-          <NativeSelect
-            className="max-w-full"
-            value={book}
-            aria-label={t`选择应用到的书籍`}
-            onChange={(e) => setBook(e.target.value)}
-          >
-            <option value="">{t`选择书籍`}</option>
-            {books.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.title}
-              </option>
-            ))}
-          </NativeSelect>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!books.some((item) => item.id === book)}
-            onClick={() => {
-              const ticket = stageCloneReview(
-                workspace(book),
-                book,
-                choice(),
-                origin,
-              );
-              void navigate({
-                to: "/project/$id",
-                params: { id: book },
-                search: { section: "characters" },
-                state: { cloneReview: ticket },
-              });
-            }}
-          >
-            <Trans>去书中确认</Trans>
-          </Button>
-        </>
+    <div className="grid gap-2 border-b border-border px-5 py-3 text-sm">
+      <p role="status" className="font-medium">
+        <Trans>已保存到音色库</Trans>
+      </p>
+      {unheard && (
+        <p role="alert">
+          <Trans>未能确认听感。请生成并播放这个版本的合成试听后重试。</Trans>
+        </p>
       )}
-      <Button
-        size="sm"
-        variant="ghost"
-        onClick={(e) =>
-          setImportRequest(
-            { kind: "open", mode: "book", clone: choice() },
-            e.currentTarget,
-          )
-        }
-      >
-        {books.length === 0 ? t`导入第一本书` : t`导入新书`}
-      </Button>
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        {books.length > 0 && (
+          <>
+            <NativeSelect
+              className="max-w-full"
+              value={book}
+              aria-label={t`选择应用到的书籍`}
+              onChange={(e) => setBook(e.target.value)}
+            >
+              <option value="">{t`选择书籍`}</option>
+              {books.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.title}
+                </option>
+              ))}
+            </NativeSelect>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!books.some((item) => item.id === book)}
+              onClick={() => {
+                const ticket = stageCloneReview(
+                  workspace(book),
+                  book,
+                  { voiceId },
+                  origin ?? undefined,
+                );
+                void navigate({
+                  to: "/project/$id",
+                  params: { id: book },
+                  search: { section: "characters" },
+                  state: { cloneReview: ticket },
+                });
+              }}
+            >
+              <Trans>去书中确认</Trans>
+            </Button>
+          </>
+        )}
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={(e) =>
+            setImportRequest(
+              { kind: "open", mode: "book", clone: { voiceId } },
+              e.currentTarget,
+            )
+          }
+        >
+          {books.length === 0 ? t`导入第一本书` : t`导入新书`}
+        </Button>
+      </div>
     </div>
   );
 }

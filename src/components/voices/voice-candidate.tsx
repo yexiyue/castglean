@@ -7,7 +7,6 @@ import type { CandidateView, CloneEntry } from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
 import { auditionIdentity } from "@/lib/studio-operations";
 import { AuditionPanel } from "./audition-panel";
-import { SavedCloneActions } from "./clone-application";
 import { AddReferenceVersion } from "./reference-versions-add";
 import { StudioJobs } from "./studio-jobs";
 import { VoiceCandidateCard } from "./voice-candidate-card";
@@ -65,15 +64,6 @@ export function VoiceCandidate({
             candidate={candidate}
             studio={studio}
             disabled={busy || mutation.auditionPending}
-          />
-        ) : undefined
-      }
-      footerActions={
-        candidate.saved_id && candidate.voice.origin.kind === "imported" ? (
-          <SavedCloneActions
-            studio={studio}
-            id={candidate.id}
-            voiceId={candidate.saved_id}
           />
         ) : undefined
       }

@@ -21,6 +21,10 @@ import {
   RotateCcwIcon,
   TriangleAlertIcon,
 } from "@/components/icons";
+import {
+  CudaActions,
+  CudaDetail,
+} from "@/components/models/cuda-runtime-control";
 import { ModelPreparationDialog } from "@/components/models/model-preparation-dialog";
 import { usePreparationControls } from "@/components/models/prepare-actions";
 import {
@@ -48,10 +52,6 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
-  CudaActions,
-  CudaDetail,
-} from "@/components/models/cuda-runtime-control";
-import {
   SegmentedControl,
   type SegmentedControlOption,
 } from "@/components/ui/segmented-control";
@@ -78,10 +78,13 @@ import {
   type ModelEntry,
   modelId,
   synthesisDeviceLabel,
-  variantOf,
 } from "@/lib/models";
 import { captureAnalyticsEvent, type SetupAction } from "@/lib/telemetry";
 import { cn } from "@/lib/utils";
+import {
+  auxiliaryPreparationReporter,
+  useSetupAuxiliaryModels,
+} from "./setup-auxiliary-models";
 import { SetupModelRow } from "./setup-model-row";
 
 const OFFICIAL_ENDPOINT = "https://huggingface.co";
@@ -248,6 +251,8 @@ export function SetupWizard({
     ? "english"
     : "chinese";
   const modelResources = useModelResources("speech");
+  const showAuxiliary = step === 1 && !modelResources.error;
+  const auxiliary = useSetupAuxiliaryModels(showAuxiliary, firstRun);
   const recommendation = useTtsRecommendation(
     step === 1,
     null,
@@ -255,7 +260,10 @@ export function SetupWizard({
     null,
     uiLanguage,
   );
-  const [preparingModel, setPreparingModel] = useState<ModelEntry | null>(null);
+  const [preparation, setPreparation] = useState<{
+    model: ModelEntry;
+    report: ReturnType<typeof auxiliaryPreparationReporter>;
+  } | null>(null);
   const {
     busy: busyModelId,
     actionIssue,
@@ -467,13 +475,24 @@ export function SetupWizard({
     return t`体积轻巧、启动快，日常听书流畅稳定`;
   };
 
-  const readySpeech = modelResources.entries.filter(
-    (entry) => variantOf(entry.resource) === "Ready",
-  );
-  const allSpeechReadyCount = readySpeech.length;
+  const speechReady = modelResources.entries.filter(
+    (entry) => entry.resource === "Ready",
+  ).length;
   const catalogError = modelResources.error;
   const catalogPending = !modelResources.hasSnapshot;
-  const readyCount = allSpeechReadyCount;
+  const rowActions = {
+    busyModelId,
+    actionIssue,
+    onPrepare: (model: ModelEntry) => {
+      setActionIssue(null);
+      setPreparation({
+        model,
+        report: auxiliaryPreparationReporter(model, firstRun),
+      });
+    },
+    onStop: stopPrepare,
+    onOpenEndpointSettings: () => goToStep(0),
+  };
 
   const llmCount = llm.snapshot?.connections.length ?? 0;
   const finishing = useRef(false);
@@ -488,7 +507,7 @@ export function SetupWizard({
       captureAnalyticsEvent("setup_completed", {
         action,
         first_run: firstRun,
-        speech_models_ready: allSpeechReadyCount,
+        speech_models_ready: speechReady,
         llm_configured: llmCount > 0,
       });
       onDestination(action);
@@ -519,8 +538,8 @@ export function SetupWizard({
     {
       label: t`本地模型`,
       hint:
-        !catalogError && !catalogPending && readyCount
-          ? t`已就绪 ${readyCount} 个`
+        !catalogError && !catalogPending && (speechReady || auxiliary.ready)
+          ? t`朗读 ${speechReady} · 辅助 ${auxiliary.ready}`
           : t`可选`,
     },
     {
@@ -873,7 +892,7 @@ export function SetupWizard({
             )}
 
             {step === 1 && (
-              <div className="space-y-6">
+              <div className="space-y-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
                     <h2 className="text-lg font-semibold">
@@ -881,7 +900,7 @@ export function SetupWizard({
                     </h2>
                     <p className="text-sm text-muted-foreground">
                       <Trans>
-                        已根据本机性能挑选流畅度与音质平衡的朗读模型，下载会在后台进行。
+                        按需下载朗读模型和辅助资源，进入下一步后仍会继续下载。
                       </Trans>
                     </p>
                   </div>
@@ -916,12 +935,6 @@ export function SetupWizard({
                       .filter(Boolean)
                       .join(" · ")}
                   </p>
-                )}
-
-                {actionIssue && (
-                  <Alert variant="destructive">
-                    <AlertDescription>{actionIssue.message}</AlertDescription>
-                  </Alert>
                 )}
 
                 {modelResources.error || recommendation.failed ? (
@@ -985,25 +998,36 @@ export function SetupWizard({
                         recommendationKind={kind}
                         device={device}
                         summary={modelSummary(entry, kind)}
-                        busy={busyModelId === modelId(entry)}
-                        onPrepare={(model) => {
-                          setActionIssue(null);
-                          setPreparingModel(model);
-                        }}
-                        onStop={(target, action) =>
-                          void stopPrepare(target, action)
-                        }
-                        onOpenEndpointSettings={() => goToStep(0)}
+                        actions={rowActions}
                       />
                     ))}
                   </ul>
                 )}
 
-                <p className="text-xs leading-5 text-muted-foreground">
-                  <Trans>
-                    情绪分析、语音转写、声线分析与音色设计等进阶模型会在使用对应功能时提示下载，也可随时在模型中心按需管理。
-                  </Trans>
-                </p>
+                {showAuxiliary &&
+                  auxiliary.groups.map(({ title, hint, items }) => (
+                    <section
+                      key={title}
+                      aria-label={title}
+                      className="space-y-2"
+                    >
+                      <h3 className="text-sm font-semibold">{title}</h3>
+                      {hint && (
+                        <p className="text-xs text-muted-foreground">{hint}</p>
+                      )}
+                      <ul className="divide-y divide-border/60 border-t border-border/60">
+                        {items.map(({ entry, title: label, summary }) => (
+                          <SetupModelRow
+                            key={modelId(entry)}
+                            entry={entry}
+                            title={label}
+                            summary={summary}
+                            actions={rowActions}
+                          />
+                        ))}
+                      </ul>
+                    </section>
+                  ))}
               </div>
             )}
 
@@ -1147,19 +1171,33 @@ export function SetupWizard({
                         ? "fail"
                         : catalogPending
                           ? "loading"
-                          : allSpeechReadyCount
+                          : speechReady
                             ? "pass"
                             : "warn"
                     }
                     label={<Trans>本地模型</Trans>}
                     detail={
-                      catalogError
-                        ? t`无法读取模型目录`
-                        : catalogPending
-                          ? t`正在读取模型目录…`
-                          : allSpeechReadyCount > 0
-                            ? t`已就绪 ${allSpeechReadyCount} 个朗读模型`
-                            : t`尚未下载朗读模型，稍后可在模型中心准备`
+                      catalogError ? (
+                        t`无法读取模型目录`
+                      ) : catalogPending ? (
+                        t`正在读取模型目录…`
+                      ) : (
+                        <>
+                          <div>
+                            {speechReady > 0
+                              ? t`已就绪 ${speechReady} 个朗读模型`
+                              : t`尚未下载朗读模型，稍后可在模型中心准备`}
+                          </div>
+                          {auxiliary.total > 0 && (
+                            <div>
+                              <Trans>
+                                辅助资源已就绪 {auxiliary.ready} /{" "}
+                                {auxiliary.total} 项
+                              </Trans>
+                            </div>
+                          )}
+                        </>
+                      )
                     }
                     action={
                       <Button
@@ -1289,13 +1327,14 @@ export function SetupWizard({
         </footer>
       </div>
 
-      {preparingModel && (
+      {preparation && (
         <ModelPreparationDialog
-          model={preparingModel}
-          onClose={() => setPreparingModel(null)}
+          model={preparation.model}
+          onClose={() => setPreparation(null)}
           onStarted={(outcome) => {
-            setPreparingModel(null);
+            setPreparation(null);
             if (outcome === "AlreadyReady") void modelResources.refresh();
+            preparation.report?.(outcome);
           }}
         />
       )}

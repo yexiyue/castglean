@@ -88,10 +88,12 @@ async fn prosody_entry(state: &EngineState) -> anyhow::Result<ModelEntry> {
 
 /// Join non-narration capabilities for the resource stream only.
 async fn auxiliary_entries(state: &EngineState) -> anyhow::Result<Vec<ModelEntry>> {
-    let (emotion, asr, prosody, voice, designers) = tokio::try_join!(
+    let (emotion, qwen, sense_voice, prosody, dialogue, voice, designers) = tokio::try_join!(
         super::emotion::entry(state),
-        super::asr::entry(state),
+        super::asr::Model::Qwen.entry(state),
+        super::asr::Model::SenseVoice.entry(state),
         prosody_entry(state),
+        super::dialogue::entry(state),
         super::voice_models::entries(state),
         super::designs::list(state),
     )?;
@@ -99,8 +101,10 @@ async fn auxiliary_entries(state: &EngineState) -> anyhow::Result<Vec<ModelEntry
         super::preparation::Analysis::FIXED.len() + voice.len() + designers.len(),
     );
     entries.push(emotion);
-    entries.push(asr);
+    entries.push(qwen);
+    entries.push(sense_voice);
     entries.push(prosody);
+    entries.push(dialogue);
     entries.extend(voice);
     entries.extend(designers.into_iter().map(ModelEntry::from));
     Ok(entries)
@@ -261,7 +265,7 @@ async fn scan_models(
     Ok(entries)
 }
 
-fn overlay_task(state: &EngineState, entry: &mut ModelEntry) {
+pub(super) fn overlay_task(state: &EngineState, entry: &mut ModelEntry) {
     if let Some(task) = state.task_state(&entry.backend, &entry.model)
         && (task.active()
             || matches!(

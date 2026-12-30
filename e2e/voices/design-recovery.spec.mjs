@@ -5,7 +5,7 @@ test("design-recovery", async ({ flowBrowser: browser }) => {
 const page = await browser.newPage();
 page.setDefaultTimeout(20000);
 try {
-  await page.goto("http://localhost:1437/voices/new?fixture=desktop&voiceAudition=1&windowFixture=1");
+  await page.goto("http://localhost:1437/voices/design?fixture=desktop&voiceAudition=1&windowFixture=1");
   await page.getByLabel("音色名称").fill("公开音色");
   await page.getByLabel("声音描述").fill("柔和的声音");
   await page.evaluate(() => { window.fixture.loseAuditionReply = true; });
@@ -23,7 +23,7 @@ try {
   assert.equal(calls.length, 2);
   assert.deepEqual(calls[1].args, calls[0].args);
   assert.equal(await page.evaluate(() => window.fixture.auditionStarts), 1);
-  await page.getByRole("link", { name: "创建音色", exact: true }).click();
+  await page.getByRole("link", { name: "文字设计", exact: true }).click();
   assert.equal(await page.getByLabel("声音描述").inputValue(), "柔和的声音");
   await page.evaluate(() => { window.fixture.failStudioReadAfterStart = true; });
   await page.getByRole("button", { name: "生成音色候选" }).click();

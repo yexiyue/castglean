@@ -6,7 +6,7 @@ test("audition-form", async ({ flowBrowser: browser }) => {
 const page = await browser.newPage({ viewport: { width: 1024, height: 680 } });
 page.setDefaultTimeout(12000);
 try {
-  await page.goto("http://localhost:1437/voices/new?fixture=desktop&inspectors=1&auditionForm=1&voiceAudition=1&voiceCandidateDeletion=1&voiceLibraryDeletion=1");
+  await page.goto("/voices/clone?fixture=desktop&entry=setup&inspectors=1&auditionForm=1&voiceAudition=1&voiceCandidateDeletion=1&voiceLibraryDeletion=1");
   const candidate = page.getByRole("article").filter({ hasText: "山风候选" });
   const open = candidate.getByRole("button", { name: "打开试听配置" });
   const collapse = candidate.getByRole("button", { name: "收起试听配置" });
@@ -34,14 +34,16 @@ try {
   await expect(style).toBeFocused();
   await style.fill("平静叙述");
   const model = dialog.getByRole("combobox", { name: "模型", exact: true });
-  await model.selectOption("kokoro/other");
+  await model.click();
+  await page.getByRole("listbox").getByRole("option", { name: /Other model/ }).click();
   await page.evaluate(() => window.fixture.setAuditionModelAvailable(false));
-  await model.getByRole("option", { name: "已选模型不可用" }).waitFor({ state: "attached" });
+  await expect(model).toContainText("已选模型不可用");
   assert.equal(await submit.isDisabled(), true);
   assert.equal(await text.inputValue(), "  公开试听文本\n第二行  ");
   await page.evaluate(() => window.fixture.setAuditionModelAvailable(true));
-  await page.waitForFunction((element) => element.value === "kokoro/other", await model.elementHandle());
-  await model.selectOption("kokoro/kokoro");
+  await expect(model).toContainText("Other model");
+  await model.click();
+  await page.getByRole("listbox").getByRole("option", { name: /Kokoro/ }).click();
   const device = dialog.getByRole("radiogroup", { name: "计算设备" });
   await device.getByRole("radio", { name: "Metal", exact: true }).click();
   await page.evaluate(() => window.fixture.setAuditionDeviceAvailable(false));
@@ -61,7 +63,7 @@ try {
   await collapse.click();
   await page.locator('a[href="/models"]').first().click();
   await page.locator('a[href="/voices"]').first().click();
-  await page.getByRole("link", { name: "创建音色", exact: true }).click();
+  await page.getByRole("link", { name: "音色克隆", exact: true }).click();
   assert.equal(await text.inputValue(), "  公开试听文本\n第二行  ");
   await options.click();
   assert.equal(await style.inputValue(), "平静叙述");
@@ -108,10 +110,13 @@ try {
   await page.evaluate(() => window.fixture.finishCandidateRemoval());
   await currentCandidate.waitFor({ state: "hidden" });
   await page.getByRole("region", { name: "通知" }).getByText("已移除候选「山风候选」").waitFor();
-  // 卡片连同触发按钮一起消失，焦点交给列表之后的第一个控件而不是丢回页面根部。
-  await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "生成音色候选");
+  // Removing the last imported candidate returns focus to the audio source controls.
+  await expect(page.getByRole("button", { name: "听声克隆", exact:true })).toBeFocused();
   assert.equal(await page.evaluate(() => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; }), false);
-  await page.locator('a[href="/voices"]').first().click();
+  await page
+    .locator('[data-slot="page-heading"]')
+    .getByRole("link", { name: "音色中心", exact: true })
+    .click();
   await page.getByRole("tab", { name: "音色库" }).click();
   await page.getByRole("button", { name: "查看音色「山风」" }).click();
   const voiceDialog = page.getByRole("region", { name: "山风", exact: true });
@@ -121,7 +126,10 @@ try {
   await voiceDialog.waitFor({ state: "hidden" });
   await page.getByRole("region", { name: "通知" }).getByText("已删除音色「山风」").waitFor();
   assert.equal(await page.evaluate(() => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; }), false);
-  await page.goto("http://localhost:1437/voices/new?fixture=desktop&inspectors=1&auditionForm=1&voiceAudition=1&locale=en&theme=dark");
+  await page.goto("/voices/clone?fixture=desktop&entry=setup&inspectors=1&auditionForm=1&voiceAudition=1&locale=en&theme=dark");
+  await expect(
+    page.getByRole("heading", { name: "Voice cloning", level: 1, exact: true }),
+  ).toBeVisible();
   const englishDialog = page.getByRole("region", { name: "Audition settings" });
   const englishText = englishDialog.getByRole("textbox", { name: "Audition text" });
   await englishText.fill("");

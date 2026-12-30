@@ -125,7 +125,20 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<Message>) {
         let mut transcriber =
             std::sync::Arc::new(std::sync::Mutex::new(super::asr::Session::default()));
         let studio_gate = Rc::new(tokio::sync::Semaphore::new(1));
-        while let Some(message) = rx.recv().await {
+        let mut dialogue = super::dialogue::Session::default();
+        let mut pressure = tokio::time::interval(std::time::Duration::from_secs(5));
+        pressure.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            let message = tokio::select! {
+                message = rx.recv() => match message {
+                    Some(message) => message,
+                    None => break,
+                },
+                _ = pressure.tick(), if dialogue.needs_pressure_check() => {
+                    dialogue.trim();
+                    continue;
+                }
+            };
             let (usage, request) = match message {
                 Message::Work(usage, request) => (usage, *request),
                 Message::Remove(operation) => {
@@ -150,6 +163,7 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<Message>) {
                         Err(gate::BUSY.to_owned())
                     } else {
                         transcriber = Default::default();
+                        dialogue = Default::default();
                         Ok(app.clone())
                     };
                     // Keep a failed operation from taking down the engine inbox.
@@ -167,6 +181,9 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<Message>) {
                     | EngineRequest::UpdateSettings { .. }
             ) {
                 transcriber = Default::default();
+                // A queued worker keeps its old slot until completion. It can
+                // never repopulate this generation after an eviction.
+                dialogue = Default::default();
             }
             match request {
                 EngineRequest::Plan {
@@ -224,7 +241,8 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<Message>) {
                         .execute(&operation_id, &settings, || {
                             if !settings_revision.matches(&settings.expected_revision) {
                                 Err("settings_conflict".into())
-                            } else if app.state::<crate::voices::studio::StudioState>().active()
+                            } else if studio_gate.available_permits() == 0
+                                || app.state::<crate::voices::studio::StudioState>().active()
                                 || app
                                     .state::<crate::chapter_audio::ChapterAudioState>()
                                     .active()
@@ -301,7 +319,16 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<Message>) {
                         reply,
                     );
                 }
-                EngineRequest::TranscribeAudio { wav, reply } => {
+                EngineRequest::Dialogue { job, reply } => {
+                    let app = app.clone();
+                    let gate = studio_gate.clone();
+                    let session = dialogue.clone();
+                    tokio::task::spawn_local(async move {
+                        let _usage = usage;
+                        respond(reply, session.execute(&app, &gate, job).await);
+                    });
+                }
+                EngineRequest::TranscribeAudio { model, wav, reply } => {
                     let app = app.clone();
                     let gate = studio_gate.clone();
                     let session = transcriber.clone();
@@ -323,7 +350,7 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<Message>) {
                             session
                                 .lock()
                                 .map_err(|_| anyhow::anyhow!("transcription session unavailable"))?
-                                .transcribe(&cache, &wav)
+                                .transcribe(model, &cache, &wav)
                         })
                         .await
                         .map_err(|error| error.to_string())
@@ -495,6 +522,7 @@ async fn begin_prepare(
         return Err("模型正在加载验证，请稍后准备资源".into());
     }
     let state = app.state::<EngineState>();
+    let analytics = crate::telemetry::analytics_epoch(app);
     let key = (backend, resolved.id().to_owned());
     if tasks.borrow().contains_key(&key) {
         return Ok(PrepareOutcome::AlreadyPreparing);
@@ -625,16 +653,19 @@ async fn begin_prepare(
             .remove(&(task_backend.clone(), task_model.clone()));
         match &next {
             ResourceState::Ready => {
-                crate::telemetry::capture_analytics(
-                    &app,
-                    "model_prepare_completed",
-                    serde_json::json!({
-                        "backend": task_backend,
-                        "model": task_model,
-                        "endpoint_type": endpoint_kind,
-                        "duration_ms": prepare_started.elapsed().as_millis() as u64,
-                    }),
-                );
+                if let Some(epoch) = analytics {
+                    crate::telemetry::capture_owned(
+                        &app,
+                        &epoch,
+                        "model_prepare_completed",
+                        serde_json::json!({
+                            "backend": task_backend,
+                            "model": task_model,
+                            "endpoint_type": endpoint_kind,
+                            "duration_ms": prepare_started.elapsed().as_millis() as u64,
+                        }),
+                    );
+                }
             }
             ResourceState::Failed { error, .. } => {
                 crate::telemetry::Failure::Model {

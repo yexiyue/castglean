@@ -5,7 +5,8 @@ const KNOWN_STATIC_ROUTES = new Set([
   "/models",
   "/settings",
   "/voices",
-  "/voices/new",
+  "/voices/design",
+  "/voices/clone",
 ]);
 
 export function sanitizeRoutePath(rawPath: string): string {

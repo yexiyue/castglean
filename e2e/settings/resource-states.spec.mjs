@@ -194,7 +194,7 @@ test("embedded lists show their own loading shapes", async ({ flowBrowser: brows
   await expect(order.locator("ul > li")).toHaveCount(3);
   await expect(order).toHaveAttribute("aria-busy", "true");
 
-  await page.goto("/voices/new?fixture=desktop&holdCatalog=1");
+  await page.goto("/voices/design?fixture=desktop&holdCatalog=1");
   const candidates = page.locator("section").filter({ has: page.getByRole("heading", { name: "音色候选" }) }).locator('[data-slot="list-results"]');
   await expect(candidates.locator('[data-app-state="empty"]')).toContainText("还没有候选音色");
   const engine = page.getByRole("combobox", { name: "设计引擎" });
@@ -206,6 +206,29 @@ test("embedded lists show their own loading shapes", async ({ flowBrowser: brows
     return true;
   });
   await expect(engine).toBeEnabled();
+});
+
+test("a model's clone link preselects that model on the narrow clone page", async ({ flowBrowser: browser }) => {
+  const page = await browser.newPage({ viewport: { width: 760, height: 680 } });
+  await page.goto("/models?fixture=desktop&auditionForm&asrMissing");
+  await page.getByRole("button", { name: "Other model", exact: true }).click();
+  await page.getByRole("dialog", { name: "Other model" }).getByRole("link", { name: "音色克隆", exact: true }).click();
+  await expect(page).toHaveURL(url => url.pathname === "/voices/clone" && url.searchParams.get("model") === "kokoro/other");
+  await expect(page.getByRole("heading", { level: 1, name: "音色克隆", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "导入音频", exact: true }).click();
+  await page.getByRole("textbox", { name: "逐字稿", exact: true }).fill("核对模型选择。");
+  await page.getByRole("checkbox", { name: "我已核对逐字稿与录音一致" }).check();
+  await page.getByRole("checkbox", { name: "我有权使用这段录音克隆声音" }).check();
+  await expect(page.getByRole("combobox", { name: "试听模型", exact: true })).toContainText("Other model");
+  const stacked = await page.locator('[data-slot="voice-creation-columns"]').evaluate(grid => {
+    const [editor, save] = grid.children;
+    return save.getBoundingClientRect().top >= editor.getBoundingClientRect().bottom - 1;
+  });
+  expect(stacked).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(await page.evaluate(() => window.fixture.calls.some(({ command }) =>
+    ["open_listen", "prepare_model", "start_voice_job", "save_voice_candidate"].includes(command)
+  ))).toBe(false);
 });
 
 test("model preparation explains a space failure inside the active dialog", async ({ flowBrowser: browser }) => {

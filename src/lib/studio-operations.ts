@@ -2,7 +2,6 @@ import type {
   BindingTarget,
   CloneEntry,
   commands,
-  StagedReferenceAudio,
   StudioJob,
   StudioRequest_Deserialize,
   StudioSnapshot_Serialize,
@@ -32,14 +31,6 @@ type Host = {
     request: StudioRequest_Deserialize,
   ) => Promise<number>;
   voiceStudioSnapshot: () => Promise<StudioSnapshot_Serialize>;
-  createVoiceReferenceCandidate: (
-    confirmed: boolean,
-    key: string,
-    audio: string,
-    name: string,
-    description: string,
-    transcript: string,
-  ) => Promise<string>;
   saveVoiceCandidate: typeof commands.saveVoiceCandidate;
   discardVoiceCandidate: (id: string) => Promise<unknown>;
 };
@@ -66,21 +57,6 @@ export type CandidateMutation = {
   checked: boolean;
   current: "missing" | "saved" | "unsaved" | null;
   onRemoved?: () => void;
-};
-type ReferenceOperation = {
-  source: "file" | "mic";
-  confirmed: boolean;
-  key: string;
-  audio: string;
-  name: string;
-  description: string;
-  transcript: string;
-  phase: "create" | "read";
-  busy: boolean;
-  recovering: boolean;
-  failed: boolean;
-  missing: boolean;
-  candidateId: string | null;
 };
 export type StudioOperation = {
   preview?: { options: PreviewOptions; time: number; epoch: number | null };
@@ -119,9 +95,6 @@ export class StudioOperationRegistry {
   private jobScopes = new Map<number, string>();
   private jobOrigins = new Map<number, DesignOrigin>();
   private candidateOrigins = new Map<string, DesignOrigin>();
-  reference: ReferenceOperation | null = null;
-  stagedReference: StagedReferenceAudio | null = null;
-  latestReferenceId: string | null = null;
   private dirtyDrafts = new Set<string>();
   completion = 0;
   private version = 0;
@@ -151,17 +124,11 @@ export class StudioOperationRegistry {
   hasPending = () =>
     this.entries.size > 0 ||
     this.candidates.size > 0 ||
-    !!this.stagedReference ||
-    !!this.reference ||
     this.dirtyDrafts.size > 0;
   setDraftDirty(identity: string, dirty: boolean) {
     if (this.dirtyDrafts.has(identity) === dirty) return;
     if (dirty) this.dirtyDrafts.add(identity);
     else this.dirtyDrafts.delete(identity);
-    this.notify();
-  }
-  setStagedReference(audio: StagedReferenceAudio | null) {
-    this.stagedReference = audio;
     this.notify();
   }
   private notify() {
@@ -234,33 +201,6 @@ export class StudioOperationRegistry {
     this.notify();
     await this.resume(identity);
     return !this.entries.has(identity);
-  }
-  async startReference(
-    confirmed: boolean,
-    audio: string,
-    name: string,
-    description: string,
-    transcript: string,
-    source: "file" | "mic" = "file",
-  ) {
-    if (this.reference || !confirmed) return false;
-    this.reference = {
-      source,
-      confirmed,
-      key: this.makeId(),
-      audio,
-      name,
-      description,
-      transcript,
-      phase: "create",
-      busy: false,
-      recovering: false,
-      failed: false,
-      missing: false,
-      candidateId: null,
-    };
-    this.notify();
-    return this.resumeReference();
   }
   async startCandidate(
     id: string,
@@ -382,71 +322,6 @@ export class StudioOperationRegistry {
     }
     this.completion++;
     this.notify();
-  }
-  async resumeReference(): Promise<boolean> {
-    const op = this.reference;
-    if (!op || op.busy) return false;
-    op.busy = true;
-    op.failed = false;
-    op.missing = false;
-    this.notify();
-    try {
-      if (op.phase === "create") {
-        const candidate = await this.host.createVoiceReferenceCandidate(
-          op.confirmed,
-          op.key,
-          op.audio,
-          op.name,
-          op.description,
-          op.transcript,
-        );
-        op.candidateId = candidate;
-        this.previews.register(candidate, op.source);
-        op.phase = "read";
-      }
-      const snapshot = await this.host.voiceStudioSnapshot();
-      if (
-        !snapshot.candidates.some(
-          (candidate) => candidate.id === op.candidateId,
-        )
-      ) {
-        op.missing = true;
-        op.failed = true;
-        op.recovering = true;
-        return false;
-      }
-      this.latestReferenceId = op.candidateId;
-      this.reference = null;
-      if (this.stagedReference?.audio === op.audio) {
-        this.stagedReference = null;
-      }
-      this.completion++;
-      return true;
-    } catch {
-      op.failed = true;
-      op.recovering = true;
-      return false;
-    } finally {
-      op.busy = false;
-      this.notify();
-    }
-  }
-  async abandonReference() {
-    const op = this.reference;
-    if (!op || op.busy) return;
-    op.busy = true;
-    op.failed = false;
-    this.notify();
-    try {
-      await this.host.voiceStudioSnapshot();
-      this.reference = null;
-      this.completion++;
-    } catch {
-      op.failed = true;
-    } finally {
-      op.busy = false;
-      this.notify();
-    }
   }
   async resume(identity: string) {
     const op = this.entries.get(identity);

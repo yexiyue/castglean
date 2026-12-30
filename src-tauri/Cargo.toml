@@ -1,6 +1,6 @@
 [package]
 name = "taletwill"
-version = "0.3.8"
+version = "0.3.9"
 description = "TaleTwill desktop audiobook studio"
 authors = ["yexiyue"]
 edition = "2024"
@@ -19,6 +19,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 mcp-development = ["dep:tauri-plugin-mcp-bridge"]
 
 [build-dependencies]
+cc = "1.10"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
@@ -46,6 +47,9 @@ fs2 = "0.4"
 anyhow = "1"
 hound = "3.5"
 cpal = "0.16"
+crossbeam-queue = "0.3"
+# MIT wrapper, bundled WebRTC/libfvad (BSD-3-Clause), no model download.
+webrtc-vad = "=0.4.0"
 flacenc = { version = "0.5.1", default-features = false }
 rusty_mp3 = { version = "1.8.1", default-features = false }
 vorbis-enc = "0.1.2"
@@ -77,7 +81,7 @@ taletwill-emotion = { path = "../crates/emotion" }
 taletwill-voice-analysis = { path = "../crates/voice-analysis" }
 # Explicit CPU backends on every platform; Metal stays target-scoped.
 talechime = { path = "../../talechime/crates/talechime", default-features = false, features = [
-    "isolated", "moss-nano-candle", "moss-candle", "kokoro", "qwen", "asr", "transcription", "speaker-embedding", "indextts", "cosyvoice3", "voxcpm", "omnivoice",
+    "dialogue-isolation", "isolated", "moss-nano-candle", "moss-candle", "kokoro", "qwen", "asr", "transcription", "speaker-embedding", "indextts", "cosyvoice3", "voxcpm", "omnivoice",
 ] }
 opentelemetry-proto = { version = "0.32", default-features = false, features = ["gen-tonic-messages", "logs"] }
 prost = "0.14"
@@ -94,7 +98,14 @@ rig-core = { version = "=0.47.1", default-features = false, features = ["test-ut
 sysinfo = { version = "=0.39.6", default-features = false, features = ["system"] }
 
 [target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = [
+    "Win32_Devices_FunctionDiscovery", "Win32_Media_Audio", "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem",
+] }
 windows-registry = "0.6.1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+kodecs-pipewire = "=0.3.3"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

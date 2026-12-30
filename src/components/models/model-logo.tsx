@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 // 新增 logo：放入 src/assets/models/{backend}.png 并在此登记即可（见该目录 README）。
 const logos: Record<string, string> = {
   qwen,
-  asr: qwen,
+  "asr/qwen3-asr-0.6b": qwen,
   kokoro,
   indextts,
   cosyvoice3,
@@ -29,12 +29,14 @@ function logoKey(backend: string): string {
  */
 export function ModelLogo({
   backend,
+  model,
   size = "default",
 }: {
   backend: string;
+  model?: string;
   size?: "sm" | "default" | "lg";
 }) {
-  const src = logos[logoKey(backend)];
+  const src = logos[`${backend}/${model}`] ?? logos[logoKey(backend)];
   if (!src)
     return (
       <span

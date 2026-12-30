@@ -1,5 +1,6 @@
 //! Short voice production: validated candidates, owned tasks, controlled media.
 pub(crate) mod batch;
+mod capture;
 pub(crate) mod casting;
 pub(crate) mod commands;
 pub(crate) mod description;
@@ -7,7 +8,7 @@ pub(crate) mod editing;
 pub(crate) mod execution;
 pub(crate) mod export;
 pub(crate) mod favorites;
-pub(crate) mod recording;
+pub(crate) mod listen;
 mod reference;
 mod store;
 mod tasks;
@@ -29,7 +30,7 @@ pub(crate) struct StudioState {
 }
 impl StudioState {
     pub(crate) fn init(app: &tauri::AppHandle) -> anyhow::Result<()> {
-        app.manage(recording::Recorder::default());
+        listen::init(app);
         app.manage(batch::Dropped::default());
         app.manage(batch::Imports::default());
         app.manage(Self {

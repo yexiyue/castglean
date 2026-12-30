@@ -1,6 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useId, useRef } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
@@ -10,12 +9,12 @@ import {
   AudioLinesIcon,
   CpuIcon,
   GpuCardIcon,
-  InfoIcon,
   LoaderCircleIcon,
   PlayIcon,
   RotateCcwIcon,
 } from "@/components/icons";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { InlineModelPrompt } from "@/components/models/inline-model-prompt";
+import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import {
   Field,
@@ -43,6 +42,7 @@ import {
 } from "@/lib/style-spec";
 import { captureAnalyticsEvent } from "@/lib/telemetry";
 import { cn } from "@/lib/utils";
+import { AuditionModelSelect } from "./audition-model-select";
 import { StudioJobs } from "./studio-jobs";
 import { StyleInstructionField } from "./style-instruction-field";
 
@@ -156,7 +156,6 @@ function AuditionForm({
     ? model?.available_devices.find((entry) => entry === values.device)
     : model?.available_devices[0];
   const showDevice =
-    (!fixedModel && !!model) ||
     (model?.available_devices.length ?? 0) > 1 ||
     (!!values.device && !device && !!model?.available_devices.length);
   const compatible = (route: (typeof models)[number]) =>
@@ -279,69 +278,47 @@ function AuditionForm({
   const options = (
     <>
       {!fixedModel ? (
-        <FieldGroup
-          layout={layout === "embedded" ? undefined : "responsive-pair"}
-        >
+        <FieldGroup>
           <Field>
             <FieldLabel htmlFor={`${formId}-model`}>
               <Trans>模型</Trans>
             </FieldLabel>
-            <Controller
-              control={form.control}
-              name="model"
-              render={({ field }) => (
-                <NativeSelect
-                  id={`${formId}-model`}
-                  className="w-full"
-                  disabled={
-                    resources.loading ||
-                    !!resources.error ||
-                    !models.length ||
-                    busy
-                  }
-                  value={model ? modelId(model) : ""}
-                  onBlur={field.onBlur}
-                  ref={field.ref}
-                  onChange={(event) => {
-                    const nextId = event.target.value;
-                    const nextModel = models.find(
-                      (entry) => modelId(entry) === nextId,
-                    );
-                    if (
-                      referenceText &&
-                      model &&
-                      nextModel &&
-                      model !== nextModel
-                    ) {
-                      if (voice.kind === "candidate")
-                        operations.previews.changed(voice.id);
-                      captureAnalyticsEvent("voice_clone_model_changed", {
-                        from_model: cloneModelCode(model),
-                        to_model: cloneModelCode(nextModel),
-                      });
-                    }
-                    update("comparison", "");
-                    update("model", nextId);
-                    update("device", "");
-                    if (
-                      !nextModel?.capabilities.style ||
-                      !isStyleCompatible(nextModel.style_spec, values.style)
-                    ) {
-                      update("style", "");
-                    }
-                    form.clearErrors("style");
-                  }}
-                >
-                  <option value="" disabled>
-                    {values.model ? t`已选模型不可用` : t`请选择模型`}
-                  </option>
-                  {models.map((entry) => (
-                    <option key={modelId(entry)} value={modelId(entry)}>
-                      {entry.name}
-                    </option>
-                  ))}
-                </NativeSelect>
-              )}
+            <AuditionModelSelect
+              id={`${formId}-model`}
+              label={t`模型`}
+              models={models}
+              value={explicitModel || (model ? modelId(model) : null)}
+              recommended={resources.recommended}
+              placeholder={t`请选择模型`}
+              disabled={resources.loading || !!resources.error || busy}
+              onChange={(nextId) => {
+                const nextModel = models.find(
+                  (entry) => modelId(entry) === nextId,
+                );
+                if (
+                  referenceText &&
+                  model &&
+                  nextModel &&
+                  model !== nextModel
+                ) {
+                  if (voice.kind === "candidate")
+                    operations.previews.changed(voice.id);
+                  captureAnalyticsEvent("voice_clone_model_changed", {
+                    from_model: cloneModelCode(model),
+                    to_model: cloneModelCode(nextModel),
+                  });
+                }
+                update("comparison", "");
+                update("model", nextId);
+                update("device", "");
+                if (
+                  !nextModel?.capabilities.style ||
+                  !isStyleCompatible(nextModel.style_spec, values.style)
+                ) {
+                  update("style", "");
+                }
+                form.clearErrors("style");
+              }}
             />
           </Field>
           {showDevice && (
@@ -670,22 +647,15 @@ function AuditionForm({
             )}
           </p>
         )}
-      {model && model.resource !== "Ready" && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2.5">
-          <p className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-            <InfoIcon aria-hidden="true" className="size-3.5 shrink-0" />
-            <span>
-              <Trans>模型资源尚未就绪，准备完成后即可生成试听。</Trans>
-            </span>
-          </p>
-          <Link
-            to="/models"
-            search={{ model: modelId(model) }}
-            className={buttonVariants({ size: "sm", variant: "outline" })}
-          >
-            <Trans>前往准备模型资源</Trans>
-          </Link>
-        </div>
+      {model && !resources.error && (
+        <InlineModelPrompt
+          key={modelId(model)}
+          entry={model}
+          onReady={resources.refresh}
+          description={
+            <Trans>模型资源尚未就绪，准备完成后即可生成试听。</Trans>
+          }
+        />
       )}
       {model?.resource === "Ready" && !device && (
         <p role="status" className="text-xs text-muted-foreground">

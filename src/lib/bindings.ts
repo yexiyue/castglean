@@ -18,6 +18,7 @@ export const commands = {
 	listeningStorageClean: (projectId: string, previewId: string, activeRunId: string | null) => __TAURI_INVOKE<number>("listening_storage_clean", { projectId, previewId, activeRunId }),
 	listeningChange: (projectId: string, change: ListeningChange) => __TAURI_INVOKE<null>("listening_change", { projectId, change }),
 	styleAnalysisMode: (mode: StyleAnalysisMode | null) => __TAURI_INVOKE<StyleAnalysisMode>("style_analysis_mode", { mode }),
+	transcriptionPreference: (preference: TranscriptionPreference | null) => __TAURI_INVOKE<TranscriptionPreference>("transcription_preference", { preference }),
 	appStateCompleteOnboarding: () => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_complete_onboarding"),
 	appStateResetOnboarding: () => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_reset_onboarding"),
 	appStateSetTelemetry: (analyticsEnabled: boolean, errorReportingEnabled: boolean) => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_set_telemetry", { analyticsEnabled, errorReportingEnabled }),
@@ -204,14 +205,19 @@ export const commands = {
 	recommendCloneModel: (duration: number | null) => __TAURI_INVOKE<SpeechModelKey | null>("recommend_clone_model", { duration }),
 	speechModelOrder: (language: Language) => __TAURI_INVOKE<SpeechModelOrder_Serialize>("speech_model_order", { language }),
 	speechModelOrderSave: (language: Language, order: SpeechModelKey[] | null, preference: SpeechPreference | null) => __TAURI_INVOKE<SpeechModelOrder_Serialize>("speech_model_order_save", { language, order, preference }),
+	openListen: (capacity: number) => __TAURI_INVOKE<ListenSnapshot_Serialize>("open_listen", { capacity }),
+	listenSnapshot: () => __TAURI_INVOKE<ListenSnapshot_Serialize | null>("listen_snapshot"),
+	listenControl: (ticket: string, action: ListenAction_Deserialize) => __TAURI_INVOKE<ListenSnapshot_Serialize>("listen_control", { ticket, action }),
+	listenSources: (ticket: string | null) => __TAURI_INVOKE<([string, string])[]>("listen_sources", { ticket }),
+	listenLease: (ticket: string, audio: string, playing: boolean, lease: string) => __TAURI_INVOKE<null>("listen_lease", { ticket, audio, playing, lease }),
+	listenWaveform: (ticket: string, audio: string) => __TAURI_INVOKE<VoiceWaveform>("listen_waveform", { ticket, audio }),
+	listenDialogue: (ticket: string) => __TAURI_INVOKE<DialogueResource_Serialize>("listen_dialogue", { ticket }),
+	listenPrepare: (ticket: string, fingerprint: string) => __TAURI_INVOKE<null>("listen_prepare", { ticket, fingerprint }),
+	listenCancelPrepare: (ticket: string) => __TAURI_INVOKE<null>("listen_cancel_prepare", { ticket }),
 	voiceStudioSnapshot: () => __TAURI_INVOKE<StudioSnapshot_Serialize>("voice_studio_snapshot"),
 	startVoiceJob: (key: string, request: StudioRequest_Deserialize) => __TAURI_INVOKE<number>("start_voice_job", { key, request }),
 	cancelVoiceJob: (id: number) => __TAURI_INVOKE<null>("cancel_voice_job", { id }),
 	dismissVoiceJob: (id: number) => __TAURI_INVOKE<null>("dismiss_voice_job", { id }),
-	voiceInputDevices: () => __TAURI_INVOKE<string[]>("voice_input_devices"),
-	startVoiceRecording: (device: string | null) => __TAURI_INVOKE<string>("start_voice_recording", { device }),
-	voiceRecordingStatus: (id: string, pause: boolean | null) => __TAURI_INVOKE<RecordingStatus>("voice_recording_status", { id, pause }),
-	endVoiceRecording: (id: string, keep: boolean) => __TAURI_INVOKE<StagedReferenceAudio | null>("end_voice_recording", { id, keep }),
 	inspectVoiceClip: (audio: string) => __TAURI_INVOKE<ClipReport_Serialize>("inspect_voice_clip", { audio }),
 	voiceSelectionPeaks: (audio: string, start: number, end: number) => __TAURI_INVOKE<(number | null)[]>("voice_selection_peaks", { audio, start, end }),
 	editVoiceClip: (audio: string, edit: ClipEdit) => __TAURI_INVOKE<StagedReferenceAudio>("edit_voice_clip", { audio, edit }),
@@ -220,7 +226,9 @@ export const commands = {
 	discardVoiceReferenceAudio: (audio: string) => __TAURI_INVOKE<null>("discard_voice_reference_audio", { audio }),
 	transcribeVoiceReferenceAudio: (audio: string) => __TAURI_INVOKE<ReferenceTranscript>("transcribe_voice_reference_audio", { audio }),
 	analyzeVoiceReferenceAudio: (audio: string) => __TAURI_INVOKE<VoiceAnalysis_Serialize>("analyze_voice_reference_audio", { audio }),
-	describeVoiceReferenceAudio: (audio: string, analysis: VoiceAnalysis_Deserialize | null, transcript: string | null, traits: string[], locale: string, allowOnline: boolean) => __TAURI_INVOKE<GeneratedVoiceDescription>("describe_voice_reference_audio", { audio, analysis, transcript, traits, locale, allowOnline }),
+	describeVoiceReferenceAudio: (audio: string, analysis: VoiceAnalysis_Deserialize | null, transcript: string | null, traits: string[], locale: string, onlineTarget: DescriptionTarget | null) => __TAURI_INVOKE<GeneratedVoiceDescription>("describe_voice_reference_audio", { audio, analysis, transcript, traits, locale, onlineTarget }),
+	isolateVoiceReference: (audio: string) => __TAURI_INVOKE<StagedReferenceAudio>("isolate_voice_reference", { audio }),
+	previewVoiceReference: (audio: string, transcript: string, confirmed: boolean) => __TAURI_INVOKE<string>("preview_voice_reference", { audio, transcript, confirmed }),
 	createVoiceReferenceCandidate: (confirmed: boolean, key: string, audio: string, name: string, description: string, transcript: string) => __TAURI_INVOKE<string>("create_voice_reference_candidate", { confirmed, key, audio, name, description, transcript }),
 	saveVoiceCandidate: (id: string, entry: CloneEntry | null, facts: CloneSaveFacts_Deserialize | null) => __TAURI_INVOKE<LibraryVoice_Serialize>("save_voice_candidate", { id, entry, facts }),
 	referenceSet: (id: string) => __TAURI_INVOKE<ReferenceSet_Serialize>("reference_set", { id }),
@@ -1423,6 +1431,11 @@ export type DeleteLibraryVoiceError_Serialize = { kind: "busy" } | { kind: "unav
 /**  Source that produced a suggested voice description. */
 export type DescriptionSource = "llm" | "template";
 
+export type DescriptionTarget = {
+	model: ModelSelection,
+	revision: number,
+};
+
 export type DesignCapabilities = DesignCapabilities_Serialize | DesignCapabilities_Deserialize;
 
 export type DesignCapabilities_Deserialize = {
@@ -1536,6 +1549,29 @@ export type DiagnosticsInventory = {
 	has_last_panic: boolean,
 	/**  摘要项（应用版本、平台、schema 版本、引擎盘点条数等），人读文本。 */
 	summary: string[],
+};
+
+/**  The listen window gets a single confirmation target and no filesystem paths. */
+export type DialogueResource = DialogueResource_Serialize | DialogueResource_Deserialize;
+
+/**  The listen window gets a single confirmation target and no filesystem paths. */
+export type DialogueResource_Deserialize = {
+	state: ResourceState_Deserialize,
+	source: string,
+	license: string,
+	size_bytes: number | null,
+	fingerprint: string,
+	download_bytes: number | null,
+};
+
+/**  The listen window gets a single confirmation target and no filesystem paths. */
+export type DialogueResource_Serialize = {
+	state: ResourceState_Serialize,
+	source: string,
+	license: string,
+	size_bytes: number | null,
+	fingerprint: string,
+	download_bytes: number | null,
 };
 
 export type Difference = Difference_Serialize | Difference_Deserialize;
@@ -1952,6 +1988,80 @@ export type ListedModel_Serialize = {
 	outputLimit: number | null,
 };
 
+export type ListenAction = ListenAction_Serialize | ListenAction_Deserialize;
+
+export type ListenAction_Deserialize = { kind: "start"; source: string; smart: boolean; isolate: boolean; replace?: string | null } | { kind: "manual"; capture: string } | { kind: "stop"; capture: string; discard: boolean } | { kind: "finish" } | { kind: "accept" } | { kind: "release" } | { kind: "discard" } | { kind: "resize"; width: number; height: number } | { kind: "delete"; clip: string; revision: number } | { kind: "cancel"; clip: string; revision: number } | { kind: "retry"; clip: string; revision: number };
+
+export type ListenAction_Serialize = { kind: "start"; source: string; smart: boolean; isolate: boolean; replace: string | null } | { kind: "manual"; capture: string } | { kind: "stop"; capture: string; discard: boolean } | { kind: "finish" } | { kind: "accept" } | { kind: "release" } | { kind: "discard" } | { kind: "resize"; width: number; height: number } | { kind: "delete"; clip: string; revision: number } | { kind: "cancel"; clip: string; revision: number } | { kind: "retry"; clip: string; revision: number };
+
+export type ListenCapture = {
+	id: string,
+	waiting: boolean,
+	stopping: boolean,
+	peak: number | null,
+	ms: number,
+};
+
+export type ListenClip = ListenClip_Serialize | ListenClip_Deserialize;
+
+export type ListenClip_Deserialize = {
+	id: string,
+	revision: number,
+	source_kind: string,
+	original: StagedReferenceAudio,
+	isolated?: StagedReferenceAudio | null,
+	selected: StagedReferenceAudio,
+	selected_isolated: boolean,
+	interrupted: boolean,
+	limited: boolean,
+	stage: ListenStage,
+	error?: string | null,
+	transcript: string,
+};
+
+export type ListenClip_Serialize = {
+	id: string,
+	revision: number,
+	source_kind: string,
+	original: StagedReferenceAudio,
+	isolated: StagedReferenceAudio | null,
+	selected: StagedReferenceAudio,
+	selected_isolated: boolean,
+	interrupted: boolean,
+	limited: boolean,
+	stage: ListenStage,
+	error: string | null,
+	transcript: string,
+};
+
+export type ListenOwner = "listen" | "returning" | "pending" | "main" | "closed";
+
+export type ListenSnapshot = ListenSnapshot_Serialize | ListenSnapshot_Deserialize;
+
+export type ListenSnapshot_Deserialize = {
+	ticket: string,
+	sequence: number,
+	owner: ListenOwner,
+	source?: string | null,
+	capture?: ListenCapture | null,
+	capacity: number,
+	clips: ListenClip_Deserialize[],
+	error?: string | null,
+};
+
+export type ListenSnapshot_Serialize = {
+	ticket: string,
+	sequence: number,
+	owner: ListenOwner,
+	source: string | null,
+	capture: ListenCapture | null,
+	capacity: number,
+	clips: ListenClip_Serialize[],
+	error: string | null,
+};
+
+export type ListenStage = "queued" | "isolating" | "transcribing" | "ready" | "failed" | "cancelled";
+
 export type ListeningBatch = ListeningBatch_Serialize | ListeningBatch_Deserialize;
 
 /**  A committed checkpoint invalidates status reads. It never grants playback. */
@@ -2246,6 +2356,7 @@ export type ModelPreparationPlan_Deserialize = {
 	peak_additional_bytes: number | null,
 	cache_dir: string,
 	available_bytes?: number | null,
+	weights?: ModelWeights | null,
 };
 
 export type ModelPreparationPlan_Serialize = {
@@ -2254,10 +2365,11 @@ export type ModelPreparationPlan_Serialize = {
 	peak_additional_bytes: number | null,
 	cache_dir: string,
 	available_bytes: number | null,
+	weights?: ModelWeights,
 };
 
 /**  Host classification is explicit. Consumers never infer a model's role from an SDK id. */
-export type ModelPurpose = "speech" | "emotion" | "asr" | "prosody" | "voice_analysis" | "design";
+export type ModelPurpose = "speech" | "emotion" | "asr" | "prosody" | "reference_audio" | "voice_analysis" | "design";
 
 export type ModelReasoning = {
 	protocol: LlmProtocol,
@@ -2317,6 +2429,12 @@ export type ModelSelection = {
 };
 
 export type ModelUnavailableReason = "NoCompiledDevice" | "NoAvailableDevice";
+
+export type ModelWeights = {
+	source: string,
+	license: string,
+	size_bytes: number | null,
+};
 
 export type NarrationCue = "plain" | "joy" | "warmth" | "anger" | "sadness" | "tension" | "surprise";
 
@@ -2758,14 +2876,6 @@ export type Record_Serialize = {
 	results: ResultReference_Serialize[],
 	tools: { [key in string]: ResultReference_Serialize },
 	subagents: SubagentStatus_Serialize[],
-};
-
-export type RecordingStatus = {
-	seconds: number | null,
-	peak: number | null,
-	paused: boolean,
-	finished: boolean,
-	interrupted: boolean,
 };
 
 export type ReferenceEdit = ReferenceEdit_Serialize | ReferenceEdit_Deserialize;
@@ -3523,6 +3633,9 @@ export type Traits_Serialize = {
 	timbre: VoiceTimbre | null,
 	delivery: VoiceDelivery | null,
 };
+
+/**  Preference for reference audio drafts only. Chapter readback has its own model. */
+export type TranscriptionPreference = "qwen" | "sense_voice";
 
 export type TtsPreferencesChanged = null;
 

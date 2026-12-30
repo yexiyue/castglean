@@ -5,7 +5,7 @@ test("candidate-mutation-recovery", async ({ flowBrowser: browser }) => {
 const page = await browser.newPage();
 page.setDefaultTimeout(15000);
 try {
-  await page.goto("http://localhost:1437/voices/new?fixture=desktop&voiceAudition=1&designCandidate=1&windowFixture=1");
+  await page.goto("http://localhost:1437/voices/design?fixture=desktop&voiceAudition=1&designCandidate=1&windowFixture=1");
   const create = async (name) => {
     await page.getByLabel("音色名称").fill(name);
     await page.getByLabel("声音描述").fill("公开描述");
@@ -26,7 +26,7 @@ try {
   const saves = await page.evaluate(() => window.fixture.calls.filter(call => call.command === "save_voice_candidate"));
   assert.equal(saves.length, 2);
   assert.deepEqual(saves[0].args, saves[1].args);
-  await page.getByRole("link", { name: "创建音色", exact: true }).click();
+  await page.getByRole("link", { name: "文字设计", exact: true }).click();
   card = await create("移除候选");
   await page.evaluate(() => { window.fixture.loseCandidateRemove = true; });
   await card.getByRole("button", { name: "移除候选" }).click();

@@ -12,6 +12,11 @@ pub(crate) mod cuda;
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 mod cuda_client;
 pub(crate) mod designs;
+mod dialogue;
+pub(crate) use dialogue::{
+    BACKEND as DIALOGUE_BACKEND, DialogueResource, MODEL as DIALOGUE_MODEL, dialogue_resource,
+    isolate_dialogue, release_dialogue, warm_dialogue,
+};
 mod emotion;
 pub(crate) mod events;
 pub(crate) mod inventory;
@@ -34,7 +39,7 @@ pub(crate) mod progress;
 mod resource_tasks;
 pub(crate) mod resources;
 
-pub(crate) use asr::{AsrTranscript, available as asr_available};
+pub(crate) use asr::available as asr_available;
 pub(crate) use emotion::{EmotionPool, EmotionSession, available as emotion_available};
 
 use std::{collections::HashMap, path::PathBuf};
@@ -49,6 +54,7 @@ pub(crate) enum ModelPurpose {
     Emotion,
     Asr,
     Prosody,
+    ReferenceAudio,
     VoiceAnalysis,
     Design,
 }
@@ -150,18 +156,30 @@ pub(crate) struct ModelCapabilities {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum ResourceKey {
-    Synthesis { backend: String, model: String },
-    Design { engine: String },
+    Synthesis {
+        backend: String,
+        model: String,
+    },
+    Design {
+        engine: String,
+    },
     Emotion,
-    Asr,
+    // Existing preparation journals use "asr" for Qwen.
+    #[serde(rename = "asr")]
+    QwenAsr,
+    SenseVoiceAsr,
     Prosody,
-    VoiceAnalysis { model: String },
+    Dialogue,
+    VoiceAnalysis {
+        model: String,
+    },
 }
 
 pub(crate) fn is_analysis_backend(backend: &str) -> bool {
     backend == crate::prosody::BACKEND
         || backend == emotion::BACKEND
         || backend == asr::BACKEND
+        || backend == dialogue::BACKEND
         || backend == voice_models::BACKEND
 }
 
@@ -178,14 +196,20 @@ impl ResourceKey {
                 model: model.into(),
             };
         }
+        if dialogue::matches(backend, model) {
+            return Self::Dialogue;
+        }
         if emotion::matches(backend, model) {
             return Self::Emotion;
         }
         if crate::prosody::matches(backend, model) {
             return Self::Prosody;
         }
-        if asr::matches(backend, model) {
-            return Self::Asr;
+        if let Some(model) = asr::Model::resolve(backend, model) {
+            return match model {
+                asr::Model::Qwen => Self::QwenAsr,
+                asr::Model::SenseVoice => Self::SenseVoiceAsr,
+            };
         }
         Self::Synthesis {
             backend: backend.into(),
@@ -201,7 +225,11 @@ impl ResourceKey {
                     && backend.len() <= 256
                     && model.len() <= 256
             }
-            Self::Emotion | Self::Asr | Self::Prosody => true,
+            Self::Emotion
+            | Self::QwenAsr
+            | Self::SenseVoiceAsr
+            | Self::Prosody
+            | Self::Dialogue => true,
             Self::VoiceAnalysis { model } => {
                 voice_models::resolve(voice_models::BACKEND, model).is_some()
             }

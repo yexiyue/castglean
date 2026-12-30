@@ -1,5 +1,7 @@
 # 执行边界与实施路线
 
+2026-12-30，v0.3.9 [首次设置](../../openspec/changes/group-local-setup-models/tasks.md)保留设备适配的朗读推荐，新增五项可提前准备的辅助功能。语音与辅助资源分别统计。语音转写提供[两种离线模型](../knowledge/decisions/reference-transcription.md)，首启只推荐一项，原生窗口真实下载待验。
+
 2026-12-30，v0.3.8 按[收听恢复规格](../../openspec/changes/streamline-listening-recovery/specs/personal-listening/spec.md)拆分分析、选角与设备故障。真实服务、Windows GPU 和桌面安装验收单独记录。
 
 2026-12-30，v0.3.7 将 [GPU 音频交付](../knowledge/decisions/system-cuda.md)切换到有界管道，扩展 Windows cuDNN 检测并将独立引擎接入音色试听。实际显卡与原地升级仍待验证。
@@ -237,6 +239,14 @@ RC 11 已通过两个目标的构建与候选草稿汇总。RC 10 Windows 调试
 - TRNovel 集成：听书能力以何种形态（库、导出或服务）供阅读器使用及启动时机。
 
 这些决策在对应阶段前完成，不扩展为当前文档任务中的实现工作。后续变更持续维护当前路线与状态，按项目要求运行相关测试、fmt、Clippy、rustdoc，并补齐新增界面与中断恢复验证。
+
+## 2026-12-30 听声克隆（v0.3.9）
+
+[听声克隆](../../openspec/changes/add-listen-and-clone/tasks.md)统一电脑输出和麦克风采集、悬浮窗、多段交接，以及导入片段和录音的本机人声提取。桌面宿主管理素材与处理队列，TaleChime 提供独立 CPU 分离会话。通用文件增强、降噪和多人处理仍归[高级参考处理](../../openspec/changes/add-advanced-voice-reference-processing/tasks.md)。分平台验证和听评见[记录](../../openspec/changes/add-listen-and-clone/validation.md)。
+
+## 2026-12-30 创建入口拆分
+
+音色中心直接进入文字设计或音色克隆。两页分别加载业务表单，共用页头和通高分栏，保留会话草稿。克隆的单段、多段与保存后定位规则见[当前操作流程](README.md)和[验收记录](../../openspec/changes/add-listen-and-clone/validation.md)。
 
 ## 2026-12-27 音色克隆工作台
 

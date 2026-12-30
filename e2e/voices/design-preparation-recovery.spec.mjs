@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("design preparation uses the shared plan and download controls", async ({
   page,
 }) => {
-  await page.goto("/voices/new?fixture=desktop&unready=1");
+  await page.goto("/voices/design?fixture=desktop&unready=1");
   await page.getByLabel("音色名称").fill("准备时保留的草稿");
   await page.getByLabel("声音描述").fill("清晰的声音");
   await page.getByRole("button", { name: "Qwen Voice Design" }).click();
@@ -71,29 +71,35 @@ for (const fromDesign of [true, false]) {
   test(`shared transfer started from ${fromDesign ? "design" : "speech"} follows both capability rows`, async ({
     page,
   }) => {
-    await page.goto("/?fixture=desktop&empty&sharedDesign&unready");
+    // 首次设置只推荐朗读模型。在模型中心交叉操作共用资源的两个入口。
+    await page.goto("/models?fixture=desktop&empty&sharedDesign&unready");
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    const open = async (design) => {
+      await page.getByRole("tab", { name: design ? "音色设计" : "语音合成" }).click();
+      await button(design ? "Qwen Voice Design" : "Kokoro").click();
+    };
+    const dialog = page.getByRole("dialog");
+    await open(fromDesign);
+    await button("准备模型").click();
+    await button("开始准备").click();
+    await expect(dialog).toContainText("下载中");
+    await button("关闭").click();
+    await open(!fromDesign);
+    await button("暂停下载").click();
+    await expect(dialog).toContainText("已暂停");
+    await button("关闭").click();
+    await open(fromDesign);
+    await button("继续下载").click();
+    await button("开始准备").click();
+    await expect(dialog).toContainText("已就绪");
+    await button("关闭").click();
+    await open(!fromDesign);
+    await expect(dialog).toContainText("已就绪");
+    await button("关闭").click();
+    await page.getByRole("link", { name: "工程首页" }).click();
     const nav = page.getByRole("navigation", { name: "引导步骤" });
-    await nav.getByRole("button", { name: /本地模型/ }).click();
-    const speech = page.getByRole("listitem").filter({ hasText: "Kokoro" });
-    const design = page
-      .getByRole("listitem")
-      .filter({ hasText: "Qwen Voice Design" });
-    const [first, second] = fromDesign ? [design, speech] : [speech, design];
-    const action = (row, name) =>
-      row.getByRole("button", { name, exact: true }).click();
-    await action(first, "下载");
-    await action(page, "开始准备");
-    await expect(first.getByRole("button", { name: "暂停" })).toBeVisible();
-    await action(second, "暂停");
-    await expect(second).toContainText("已暂停");
-    await action(first, "继续下载");
-    await action(page, "开始准备");
-    await expect(speech).toContainText("已就绪");
-    await expect(design).toContainText("已就绪");
     await nav.getByRole("button", { name: /开始使用/ }).click();
-    await expect(
-      page.getByText(/语音合成 1 个，分析 0 个，音色设计 1 个/),
-    ).toBeVisible();
+    await expect(page.getByText("已就绪 1 个朗读模型")).toBeVisible();
     const transfers = await page.evaluate(() =>
       window.fixture.calls
         .filter((c) => ["prepare_model", "pause_prepare"].includes(c.command))

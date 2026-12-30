@@ -1,14 +1,14 @@
 import { expect, test } from "@playwright/test";
 
 for (const en of [false, true]) {
-  test(`onboarding recommends only speech models matching device tier (${en ? "en" : "zh"})`, async ({
+  test(`onboarding pairs device recommendations with optional resources (${en ? "en" : "zh"})`, async ({
     page,
   }) => {
     await page.setViewportSize(
       en ? { width: 730, height: 600 } : { width: 1080, height: 760 },
     );
     await page.goto(
-      "/?fixture=desktop&empty=1&tier=standard&emotionModel=missing&asrMissing&ecapa&traits" +
+      "/?fixture=desktop&empty=1&tier=standard&emotionModel=missing&asrMissing&ecapa&traits&dialogueModel&prosodyModel" +
         (en ? "&locale=en&theme=dark" : ""),
     );
     const nav = page.getByRole("navigation", {
@@ -25,21 +25,22 @@ for (const en of [false, true]) {
     await expect(
       main.locator('[data-slot="setup-device-summary"]'),
     ).toContainText("Apple M2");
-    // Non-speech models are excluded from onboarding and deferred to feature touchpoints.
-    for (const hidden of [
-      "Liudev RoBERTa",
-      "Qwen3-ASR",
-      "ECAPA-TDNN",
-      "Speaker Age",
-      "Qwen Voice Design",
-    ]) {
+    for (const name of ["Bandit v2", "SenseVoiceSmall INT8", "ECAPA-TDNN", "AISHELL-3", "Liudev RoBERTa", "WeTTS Baker"]) {
+      await expect(main.getByText(name, { exact: true })).toBeVisible();
+    }
+    for (const hidden of [/Qwen3-ASR/, "Speaker Age", "Speaker Gender", "Qwen Voice Design"]) {
       await expect(main.getByText(hidden, { exact: true })).toHaveCount(0);
     }
-    await expect(main.getByRole("listitem")).toHaveCount(1);
+    await expect(main.getByRole("listitem")).toHaveCount(7);
+    await expect(main.getByText("240 MB")).toBeVisible();
+    await expect(main.getByText("431 MB")).toBeVisible();
+    await expect(main.getByRole("region", { name: en ? "Voice comparison" : "声线比对" }).getByRole("listitem")).toHaveCount(2);
     expect(await main.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
       true,
     );
     await page.screenshot({ path: test.info().outputPath("local.png") });
+    await main.getByText("WeTTS Baker").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: test.info().outputPath("tools.png") });
     expect(
       await page.evaluate(() =>
         window.fixture.calls.some((c) => c.command === "voice_studio_snapshot"),
@@ -47,13 +48,17 @@ for (const en of [false, true]) {
     ).toBe(false);
     await jump(en ? /Online LLM/ : /在线 LLM/);
     await expect(
-      main.getByRole("listitem").filter({ hasText: /Liudev|Kokoro|ASR|ECAPA/ }),
+      main.getByRole("listitem").filter({ hasText: /Liudev|Kokoro|ASR|SenseVoice|ECAPA/ }),
     ).toHaveCount(0);
     await expect(
       main.getByRole("heading", { name: en ? "Online LLM" : "在线 LLM" }),
     ).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("online.png") });
     await jump(en ? /Get started/ : /开始使用/);
+    await expect(main.getByText(/2 \/ 6/)).toBeVisible();
+    expect(await page.evaluate(() => window.fixture.calls.filter(
+      (c) => ["model_preparation_plan", "prepare_model"].includes(c.command),
+    ))).toEqual([]);
     await expect(
       main.getByText(
         en ? /1 speech model ready/ : /已就绪 1 个朗读模型/,
@@ -318,4 +323,37 @@ test("cuDNN is optional and can be rechecked without disabling CUDA", async ({
   await expect(
     section.getByRole("button", { name: "切换到 CPU" }),
   ).toBeVisible();
+});
+
+test("optional downloads require confirmation and do not make speech ready", async ({ page }) => {
+  await page.goto("/?fixture=desktop&empty&dialogueModel&emotionModel=missing&sharedDesign&unready");
+  const jump = (name) => page.getByRole("navigation", { name: "引导步骤" }).getByRole("button", { name }).click();
+  const item = (text) => page.getByRole("listitem").filter({ hasText: text });
+  const action = (text, name) => item(text).getByRole("button", { name, exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "准备模型资源" });
+  const start = () => dialog.getByRole("button", { name: "开始准备" }).click();
+  await jump(/本地模型/);
+  await action("Bandit v2", "下载");
+  for (const text of ["fixture/bandit", "CC BY-SA 4.0", "9 MB"]) await expect(dialog).toContainText(text);
+  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  expect(await page.evaluate(() => window.fixture.calls.some(c => c.command === "prepare_model"))).toBe(false);
+  await action("Bandit v2", "下载");
+  await start();
+  await expect(item("Bandit v2")).toContainText("已就绪");
+  await action("情绪分析", "下载");
+  await start();
+  await expect(item("情绪分析")).toContainText("下载中");
+  await jump(/开始使用/);
+  await expect(page.getByText(/尚未下载朗读模型/)).toBeVisible();
+  await expect(page.getByText(/辅助资源已就绪 1 \/ 2 项/)).toBeVisible();
+  await jump(/本地模型/);
+  await action("情绪分析", "暂停");
+  await expect(item("情绪分析")).toContainText("已暂停");
+  await action("情绪分析", "继续下载");
+  await expect(dialog).toContainText("500 B");
+  await start();
+  await expect(item("情绪分析")).toContainText("已就绪");
+  await jump(/开始使用/);
+  await expect(page.getByText(/辅助资源已就绪 2 \/ 2 项/)).toBeVisible();
+  await expect(page.getByText(/尚未下载朗读模型/)).toBeVisible();
 });

@@ -42,7 +42,7 @@ export function ReferenceClipEditor({
       "source_kind"
     >,
   ) => void;
-  source: "mic" | "file";
+  source: CloneAnalyticsEvents["voice_reference_quality_checked"]["source_kind"];
   checkedAudio: string;
   setCheckedAudio: (audio: string) => void;
 }) {

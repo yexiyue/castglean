@@ -13,7 +13,7 @@ async function openLibrary(browser, extra) {
 
 test("library audition uses the host choice even when it is second", async ({ flowBrowser }) => {
   const { page, model, submit } = await openLibrary(flowBrowser, "preferSecond=1");
-  await expect(model).toHaveValue("kokoro/other");
+  await expect(model).toContainText("Other model");
   const args = await page.evaluate(() =>
     window.fixture.calls.find((call) => call.command === "recommend_clone_model").args,
   );
@@ -29,9 +29,10 @@ test("a late default cannot replace a manual model", async ({ flowBrowser }) => 
   const { page, model, submit } = await openLibrary(flowBrowser, "preferSecond=1&delayedClone=1");
   await page.waitForFunction(() => typeof window.fixture.releaseCloneRecommendation === "function");
   await expect(submit).toBeDisabled();
-  await model.selectOption("kokoro/kokoro");
+  await model.click();
+  await page.getByRole("listbox").getByRole("option", { name: /Kokoro/ }).click();
   await page.evaluate(() => window.fixture.releaseCloneRecommendation());
-  await expect(model).toHaveValue("kokoro/kokoro");
+  await expect(model).toContainText("Kokoro");
   await expect(submit).toBeEnabled();
   await submit.click();
   await page.waitForFunction(() => window.fixture.auditionStarts === 1);
@@ -48,10 +49,11 @@ for (const reason of ["cloneUnavailable", "cloneReadError"]) {
       ? "无法推荐试听模型，请手动选择。"
       : "暂无合适的默认模型，请手动选择。")).toBeVisible();
     await expect(page.getByText("模型目录读取失败。")).toHaveCount(0);
-    await expect(model).toHaveValue("");
+    await expect(model).toContainText("请选择模型");
     await expect(submit).toBeDisabled();
-    await model.selectOption("kokoro/other");
-    await expect(model).toHaveValue("kokoro/other");
+    await model.click();
+    await page.getByRole("listbox").getByRole("option", { name: /Other model/ }).click();
+    await expect(model).toContainText("Other model");
     await expect(submit).toBeEnabled();
     await expect(page.getByText(/请手动选择。/)).toHaveCount(0);
     expect(await page.evaluate(() => window.fixture.auditionStarts)).toBe(0);

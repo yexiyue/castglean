@@ -46,7 +46,7 @@ export function ReferenceAudition({
     } catch (cause) {
       setError(
         cause === "candidate budget exceeded; discard a candidate first"
-          ? t`试听候选已满。请到创建音色页移除不需要的候选后重试。`
+          ? t`试听候选已满。请移除不需要的候选后重试。`
           : t`无法准备试听。请检查录音并重新读取候选。`,
       );
     } finally {

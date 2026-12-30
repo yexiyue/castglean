@@ -8,7 +8,8 @@ test("emotion resources use the model center download and verification flow", as
   const page = await browser.newPage({ viewport: { width: 1024, height: 680 } });
   const button = (name) => page.getByRole("button", { name, exact: true });
   const commands = () => page.evaluate(() => window.fixture.calls
-    .filter(({ args }) => args?.backend === "emotion")
+    // Opening missing-model details also checks for removable partial files.
+    .filter(({ command, args }) => args?.backend === "emotion" && command !== "has_model_residue")
     .map(({ command, args }) => [command, args.model]));
 
   await page.goto("/models?fixture=desktop&emotionModel=1&recommendationDiskBlock=1");
@@ -51,7 +52,7 @@ test("emotion resources use the model center download and verification flow", as
   await button("继续下载").click();
   await button("开始准备").click();
   await expect(dialog).toContainText("已就绪");
-  await expect(dialog).not.toContainText(/创建音色|浏览预置音色/);
+  await expect(dialog).not.toContainText(/创建音色|文字设计|音色克隆|浏览预置音色/);
   await button("验证可用性").click();
   await expect.poll(commands).toEqual([
     "model_preparation_plan", "prepare_model", "cancel_prepare",

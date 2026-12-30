@@ -132,6 +132,7 @@ export class VoicePlayback {
     transcript?: string,
     autoplay = false,
     onStarted?: () => void,
+    startAt = 0,
   ): Promise<void> {
     const request = ++this.request;
     const source: VoiceAudioSource = { id, label, transcript };
@@ -167,6 +168,9 @@ export class VoicePlayback {
     }
     try {
       const media = this.createMedia(id);
+      // A/B comparisons share the same timeline. Seek before the first play.
+      if (startAt > 0 && startAt < waveform.duration)
+        media.currentTime = startAt;
       const playback = {
         media,
         waveform,

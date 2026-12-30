@@ -170,6 +170,25 @@ if (params.get("fixture") === "desktop") {
     resource: defaultEmotionResource,
   };
   const includeEmotion = params.has("emotionModel");
+  const asrBytes: Record<string, number> = { "qwen3-asr-0.6b": 1576376677, "sensevoice-small-int8": 239549806 };
+  const asrModels: ModelEntry[] = [];
+  if (params.has("asrMissing") || params.has("asrReady") || params.has("senseVoiceReady")) {
+    asrModels.push(
+      { ...emotion, purpose: "asr", backend: "asr", model: "qwen3-asr-0.6b",
+        name: "Qwen3-ASR", technical_spec: "0.6B",
+        resource: params.has("asrReady") ? "Ready" : { Missing: { missing_bytes: asrBytes["qwen3-asr-0.6b"] } } },
+      { ...emotion, purpose: "asr", backend: "asr", model: "sensevoice-small-int8",
+        name: "SenseVoiceSmall", technical_spec: "INT8",
+        resource: params.has("senseVoiceReady") ? "Ready" : { Missing: { missing_bytes: asrBytes["sensevoice-small-int8"] } } },
+    );
+  }
+  const dialogueWeights = { source: "fixture/bandit", license: "CC BY-SA 4.0", size_bytes: 12000000 };
+  const dialogue: ModelEntry = {
+    ...emotion, purpose: "reference_audio", backend: "dialogue", model: "bandit-v2-speech",
+    name: "Bandit v2", technical_spec: "fixture/bandit · 12 MB · CC BY-SA 4.0",
+    resource: { Missing: { missing_bytes: dialogueWeights.size_bytes } },
+  };
+  if (params.has("dialogueReady")) dialogue.resource = "Ready";
   let subscriptionId = 0;
   let modelSequence = 0;
   let latestEmotionUpdate: ModelResourceUpdate | undefined;
@@ -211,6 +230,13 @@ if (params.get("fixture") === "desktop") {
     entries.push(candidate("moss", "nano-candle", "MOSS Nano", "Ready"), candidate("qwen3", "qwen3-1.7b-fixed", "Qwen3 1.7B · 预置", "Ready"), candidate("cosyvoice3", "cosyvoice-0.5b", "CosyVoice 3", { Missing: { missing_bytes: 4.1e9 } }));
   }
   if (params.has("auditionForm")) { entries[0].capabilities.reference_cloning = true; entries[0].capabilities.style = true; entries[0].available_devices = ["Cpu", "Metal"]; entries.push({ ...structuredClone(entries[0]), model: "other", name: "Other model" }); }
+  if (params.has("cloneDownloads")) {
+    entries.push({
+      ...structuredClone(entries[0]), backend: "omnivoice", model: "0.6b", name: "OmniVoice",
+      capabilities: { ...entries[0].capabilities, reference_cloning: true },
+      resource: { Missing: { missing_bytes: 1000 } },
+    });
+  }
   if (params.has("cudaAudition")) {
     entries.push({ ...structuredClone(entries[0]), backend: "omnivoice", model: "0.6b", name: "OmniVoice", available_devices: ["Cuda", "Cpu"] });
   }
@@ -324,6 +350,7 @@ if (params.get("fixture") === "desktop") {
   let voiceInspectionId = 10;
   const studioJobs = [];
   const referenceCandidates = [];
+  if (params.has("savedClone")) referenceCandidates.push({ id: "saved-reference", voice: { id: "saved-reference", name: "已入库的录音", transcript: "示例录音", description: "公开描述", origin: { kind: "imported" }, duration: 4 }, audio: "/synthetic/reference.wav", saved_id: "fixture-voice" });
   if (params.has("unattributedCandidate")) referenceCandidates.push({ id: "external-candidate", voice: { id: "external-candidate", name: "独立候选", transcript: "公开文本", description: "公开描述", origin: { kind: "designed", engine: "designed" }, created_at: null, imported_at: null, bytes: 32000, duration: 1 }, audio: "/synthetic/candidate.wav", saved_id: "saved-external" });
   const referenceReceipts = new Map();
   window.fixture.referenceSelections = 0;
@@ -378,20 +405,20 @@ if (params.get("fixture") === "desktop") {
     if (command === "plan_model_removal") {
       if (params.has("removalBusy")) throw "Busy";
       if (params.has("unsafeRemoval")) throw "Unsafe";
-      return { token: 'plan-' + ++removalPlans, bytes: 12000000, remaining: 0,
+      return { token: 'plan-' + ++removalPlans, bytes: args.backend === "asr" ? asrBytes[args.model] : 12000000, remaining: 0,
         path: "/fixture/" + "cache".repeat(24), alias: params.get("alias") };
     }
     if (command === "remove_model") {
       if (params.has("changedRemoval")) throw "Changed";
       if (params.has("failedRemoval")) throw "Failed";
-      const entry = entries.find(item => item.backend === args.backend && item.model === args.model);
-      if (entry) entry.resource = { Missing: { missing_bytes: 12000000 } };
+      const entry = (args.backend === "asr" ? asrModels : entries).find(item => item.backend === args.backend && item.model === args.model);
+      if (entry) entry.resource = { Missing: { missing_bytes: args.backend === "asr" ? asrBytes[args.model] : 12000000 } };
       hasResidue = partialRemoval;
       if (partialRemoval) {
         partialRemoval = false;
         return { token: "", bytes: 2000000, remaining: 10000000, path: "/fixture", alias: null };
       }
-      return { token: "", bytes: 10000000, remaining: 0, path: "/fixture", alias: null };
+      return { token: "", bytes: args.backend === "asr" ? asrBytes[args.model] : 10000000, remaining: 0, path: "/fixture", alias: null };
     }
     if (command === "book_audio_settings") {
       const key = "fixture-book-audio-" + args.projectId;
@@ -1039,6 +1066,11 @@ if (params.get("fixture") === "desktop") {
       window.fixture.modelChannel = args.onEvent;
       const catalog = () => {
         const resources = includeEmotion ? [...entries, emotion] : [...entries];
+        if (params.has("dialogueModel")) resources.push(dialogue);
+        if (params.has("prosodyModel")) resources.push({
+          ...emotion, purpose: "prosody", backend: "wetts", model: "baker-bert", name: "WeTTS Baker",
+          resource: { Missing: { missing_bytes: 430644758 } },
+        });
         if (params.has("ecapa")) {
           resources.unshift(
             { ...emotion, purpose:"voice_analysis", backend: "voice-analysis", model: "speaker-ecapa", name: "ECAPA-TDNN", resource: "Ready" },
@@ -1047,15 +1079,7 @@ if (params.get("fixture") === "desktop") {
           );
         }
         if(params.has("traits"))resources.unshift(...["Age","Gender"].map((label)=>({...emotion,purpose:"voice_analysis",backend:"voice-analysis",model:"speaker-"+label.toLowerCase(),name:"Speaker "+label})));
-        if (params.has("asrReady") || params.has("asrMissing")) {
-          resources.unshift({
-            ...emotion,
-            purpose:"asr", backend: "asr",
-            model: "qwen3-asr-0.6b",
-            name: "Qwen3-ASR",
-            resource: params.has("asrReady") ? "Ready" : { Missing: { missing_bytes: 1576376677 } },
-          });
-        }
+        resources.unshift(...asrModels);
         const updates = latestEmotionUpdate ? [latestEmotionUpdate] : [];
         for (const {id, name, devices, resource, ready, missing_bytes, technical_spec, ...design} of engines) {
           resources.push({
@@ -1213,6 +1237,19 @@ if (params.get("fixture") === "desktop") {
       const first = narrating.find((row) => row.automatic);
       return { language: args.language ?? "chinese", preference: window.fixture.speechPreference ?? "balanced", reason: first ? (saved.length ? "manual" : "compact") : null, customized: saved.length > 0, defaultVoice: first ? { kind: "preset", backend: first.entry.backend, model: first.entry.model, voice: first.entry.default_voice } : null, rows: narrating.map(({ entry, automatic, blockers, verified, device, startupMs }) => ({ backend: entry.backend, model: entry.model, automatic, blockers, verified, device, startupMs })) };
     }
+    if (command === "transcription_preference") {
+      const key = "fixture-transcription-preference";
+      if (args.preference === null) {
+        if (window.fixture.failTranscriptionRead ?? params.has("transcriptionReadFailure")) throw "read_failed";
+        return sessionStorage.getItem(key) ?? "qwen";
+      }
+      if (args.preference !== "qwen" && args.preference !== "sense_voice") {
+        throw "invalid_preference";
+      }
+      if (window.fixture.failTranscriptionSave) throw "save_failed";
+      sessionStorage.setItem(key, args.preference);
+      return args.preference;
+    }
     if (command === "style_analysis_mode") {
       if (args.mode == null) {
         if (window.fixture.failStyleModeRead ?? params.has("styleModeReadFailure")) throw "read_failed";
@@ -1292,16 +1329,15 @@ if (params.get("fixture") === "desktop") {
     }
     if (command === "play_clone_favorite") return "favorite-playback";
     if (command === "voice_studio_snapshot") { if (window.fixture.failStudioRead) throw "read_failed"; return { sequence: studioSequence, jobs: structuredClone(studioJobs), candidates: [...structuredClone(referenceCandidates), ...(params.has("inspectors") && candidatePresent ? [{ id: "fixture-candidate", voice: { id: "candidate-voice", name: "山风候选", transcript: "山风穿过松林。", description: "柔和的讲述声", origin: { kind: "imported" }, created_at: null, imported_at: null, bytes: 32000, duration: 1 }, audio: "/synthetic/candidate.wav", saved_id: null }] : [])] }; }
-    if (command === "voice_input_devices") return ["Fixture input"];
-    if (command === "start_voice_recording") {
-      if(window.fixture.micUnavailable)throw new Error("input_unavailable");
-      return "fixture-mic";
+    if (command === "listen_sources") return [["system", "Fixture output"], ["mic:default","Fixture input"]];
+    if (command === "listen_snapshot") return null;
+    if (command === "isolate_voice_reference") return { audio:"isolated-"+args.audio,duration:4.2,file_name:"Dialogue.wav" };
+    if (command === "preview_voice_reference") {
+      if(!args.confirmed || !args.transcript.trim()) throw "unconfirmed";
+      const id = "preview-"+args.audio;
+      referenceCandidates.push({id,voice:{id,name:"试听",transcript:args.transcript,origin:{kind:"imported"},duration:4.2},audio:args.audio,saved_id:null});
+      return id;
     }
-    if (command === "voice_recording_status") {
-      if(args.pause!=null)window.fixture.pausedMic=args.pause;
-      return {seconds:3.25,paused:!!window.fixture.pausedMic,peak:0.6,finished:!!window.fixture.micDisconnected,interrupted:!!window.fixture.micDisconnected,...window.fixture.micStatus};
-    }
-    if(command==="end_voice_recording") return args.keep?{audio:"mic-reference",duration:window.fixture.micStatus?.seconds??3.25,file_name:"Microphone.wav"}:null;
     if (command === "voice_selection_peaks") return Array.from({length: Math.min(1024,args.end-args.start)},(_,index)=>index%2===0?0.3:0.75);
     if (command === "inspect_voice_clip") return {frames:67200,rate:16000,trim:[1600,65600],suggestions:[[3200,62400]],active_frames:59000,clipped:false,quiet:false,noisy:false,...window.fixture.clipReport};
     if (command === "edit_voice_clip") {
@@ -1615,6 +1651,37 @@ if (params.get("fixture") === "desktop") {
       if (command === "pause_prepare") { publish({Paused:transfer}); return true; }
       if (command === "cancel_prepare") { publish({Missing:{missing_bytes:750}}); return true; }
     }
+    if (args?.backend === "asr") {
+      const entry = asrModels.find(item => item.model === args.model);
+      if (!entry) throw "bad_model";
+      const fingerprint = "plan-" + entry.model;
+      if (command === "model_preparation_plan") {
+        const bytes = entry.resource === "Ready" ? 0 : entry.resource.Missing?.missing_bytes;
+        return { fingerprint, download_bytes: bytes, cache_dir: "/synthetic/cache",
+          available_bytes: 10000000000, peak_additional_bytes: bytes };
+      }
+      if (command === "prepare_model" && args.fingerprint === fingerprint) {
+        entry.resource = "Ready";
+        window.fixture.modelChannel.onmessage({ type: "update", update: {
+          backend: entry.backend, model: entry.model, task_id: 1, sequence: ++modelSequence, state: "Ready",
+        } });
+        return "Started";
+      }
+      if (command === "verify_model" && entry.resource === "Ready") return null;
+    }
+    if (params.has("dialogueModel") && args?.backend === dialogue.backend && args.model === dialogue.model) {
+      if (command === "model_preparation_plan") {
+        return { fingerprint: "dialogue-plan", weights: dialogueWeights, download_bytes: 9000000,
+          cache_dir: "/synthetic/cache", available_bytes: 10000000000, peak_additional_bytes: 9000000 };
+      }
+      if (command === "prepare_model" && args.fingerprint === "dialogue-plan") {
+        dialogue.resource = "Ready";
+        window.fixture.modelChannel.onmessage({ type: "update", update: {
+          backend: dialogue.backend, model: dialogue.model, task_id: 1, sequence: ++modelSequence, state: "Ready",
+        } });
+        return "Started";
+      }
+    }
     const emotionRequest = includeEmotion && args?.backend === emotion.backend && args.model === emotion.model;
     const paused = typeof emotion.resource === "string" ? undefined : emotion.resource.Paused;
     if (params.has("jointPreparation") && command === "prepare_model") {
@@ -1656,6 +1723,12 @@ if (params.get("fixture") === "desktop") {
         }
         return null;
       }
+    }
+    if (command === "prepare_model" && params.has("cloneDownloads")) {
+      const entry = entries.find(item => item.backend === args.backend && item.model === args.model);
+      if (!entry || args.fingerprint !== "fixture") throw "bad_model";
+      entry.resource = "Ready";
+      return "AlreadyReady";
     }
     if (command === "prepare_model" && params.has("listenDownload")) {
       if (params.has("planChange") && args.fingerprint === "fixture") return "PlanChanged";

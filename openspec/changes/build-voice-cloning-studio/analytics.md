@@ -1,6 +1,8 @@
 # PostHog 音色克隆与声音创作
 
-第 4 版[音色克隆与声音创作](https://us.posthog.com/project/844644/dashboard/2564640)已上线。目标项目 CastGlean（844644）。保留[原产品看板](https://us.posthog.com/project/844644/dashboard/2558194)和[收听看板](https://us.posthog.com/project/844644/dashboard/2562172)，克隆使用独立看板。以下是事件、口径和验收契约。
+第 4 版[音色克隆与声音创作](https://us.posthog.com/project/844644/dashboard/2564640)已上线。目标项目 CastGlean（844644）。保留[原产品看板](https://us.posthog.com/project/844644/dashboard/2558194)和[收听看板](https://us.posthog.com/project/844644/dashboard/2562172)，克隆使用独立看板。以下记录第 4 版事件与验收契约。
+
+**v0.3.9 更新**　以[当前事件与图表](../../../docs/posthog-release.md)为准。小窗采集取代旧麦克风 voice_recording 系列，按批次交接。转写结果由宿主发送，按实际模型拆分，空文本独立计数。新版批次不沿用旧单段草稿结束统计。
 
 ## 依据与问题
 

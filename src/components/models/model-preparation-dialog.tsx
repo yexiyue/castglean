@@ -77,6 +77,10 @@ function Preparation({ model, listen, onClose, onStarted }: Props) {
       try {
         const next = await pending;
         if (!active.current || snapshot.current !== pending) return;
+        if (backend === "dialogue" && !next.weights) {
+          setError(t`无法读取下载计划，请重试。`);
+          return;
+        }
         setPlan(next);
         if (changed)
           setError(t`资源计划已变化，请查看更新后的需求并重新确认。`);
@@ -161,6 +165,26 @@ function Preparation({ model, listen, onClose, onStarted }: Props) {
           )}
           {plan ? (
             <dl className="grid grid-cols-[1fr_auto] items-baseline gap-x-4 gap-y-2 text-sm tabular-nums">
+              {plan.weights && (
+                <>
+                  <dt className="text-muted-foreground">
+                    <Trans>权重来源</Trans>
+                  </dt>
+                  <dd className="min-w-0 text-right wrap-anywhere">
+                    {plan.weights.source}
+                  </dd>
+                  <dt className="text-muted-foreground">
+                    <Trans>权重大小</Trans>
+                  </dt>
+                  <dd className="text-right">
+                    {formatBytes(plan.weights.size_bytes)}
+                  </dd>
+                  <dt className="text-muted-foreground">
+                    <Trans>权重许可</Trans>
+                  </dt>
+                  <dd className="text-right">{plan.weights.license}</dd>
+                </>
+              )}
               <dt>
                 <Trans>待下载体积</Trans>
               </dt>

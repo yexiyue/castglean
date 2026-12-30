@@ -272,6 +272,22 @@ pub(crate) struct ClipEdit {
     remove_dc: bool,
 }
 
+// System captures and their edits are always mono PCM16. Detect once per
+// immutable handle so inspection, confirmation and final creation agree.
+pub(super) fn system_speech(wav: &[u8]) -> bool {
+    let Ok(mut reader) = hound::WavReader::new(Cursor::new(wav)) else {
+        return false;
+    };
+    let spec = reader.spec();
+    if spec.channels != 1 || spec.bits_per_sample != 16 {
+        return false;
+    }
+    let Ok(samples) = reader.samples::<i16>().collect::<Result<Vec<_>, _>>() else {
+        return false;
+    };
+    super::capture::has_speech(&samples, spec.sample_rate)
+}
+
 pub(super) fn validate_reference(wav: &[u8]) -> Result<(), String> {
     if Clip::load(wav)?.inspect().active_frames == 0 {
         return Err("silent_reference".into());
@@ -295,9 +311,23 @@ pub(crate) async fn inspect_voice_clip(
     app: tauri::AppHandle,
     audio: String,
 ) -> Result<ClipReport, String> {
-    tauri::async_runtime::spawn_blocking(move || Ok(read(&app, &audio)?.inspect()))
-        .await
-        .map_err(|_| INVALID)?
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut report = read(&app, &audio)?.inspect();
+        let state = app.state::<StudioState>();
+        if state
+            .store
+            .lock()
+            .map_err(|_| INVALID)?
+            .require_speech(&audio)
+            .is_err()
+        {
+            report.active_frames = 0;
+            report.suggestions.clear();
+        }
+        Ok(report)
+    })
+    .await
+    .map_err(|_| INVALID)?
 }
 
 #[tauri::command]
@@ -320,26 +350,32 @@ pub(crate) async fn edit_voice_clip(
     audio: String,
     edit: ClipEdit,
 ) -> Result<StagedReferenceAudio, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let wav = read(&app, &audio)?.render(edit)?;
-        validate_reference(&wav)?;
-        let duration = super::reference::wav_duration(&wav)?;
-        let state = app.state::<StudioState>();
-        let mut store = state.store.lock().map_err(|_| INVALID)?;
-        if !store.media.contains_key(&audio) {
-            return Err("reference_expired".into());
-        }
-        let mut provenance = store.input(&audio)?;
-        provenance.processed = true;
-        let audio = store.stage(&wav, provenance)?;
-        Ok(StagedReferenceAudio {
-            audio,
-            duration,
-            file_name: "Clip.wav".into(),
-        })
+    tauri::async_runtime::spawn_blocking(move || render_clip(&app, &audio, edit))
+        .await
+        .map_err(|_| INVALID)?
+}
+
+pub(super) fn render_clip(
+    app: &tauri::AppHandle,
+    audio: &str,
+    edit: ClipEdit,
+) -> Result<StagedReferenceAudio, String> {
+    let wav = read(app, audio)?.render(edit)?;
+    validate_reference(&wav)?;
+    let duration = super::reference::wav_duration(&wav)?;
+    let state = app.state::<StudioState>();
+    let mut store = state.store.lock().map_err(|_| INVALID)?;
+    if !store.media.contains_key(audio) {
+        return Err("reference_expired".into());
+    }
+    let mut provenance = store.input(audio)?;
+    provenance.processed = true;
+    let audio = store.stage(&wav, provenance)?;
+    Ok(StagedReferenceAudio {
+        audio,
+        duration,
+        file_name: "Clip.wav".into(),
     })
-    .await
-    .map_err(|_| INVALID)?
 }
 
 #[cfg(test)]

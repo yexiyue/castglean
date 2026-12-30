@@ -1,18 +1,126 @@
 import { expect, test } from "@playwright/test";
 
 const route =
-  "/voices/new?fixture=desktop&entry=setup&referenceRecovery&designCandidate&asrMissing&voiceAudition&auditionForm&auditionMedia&failComparison";
+  "/voices/clone?fixture=desktop&entry=setup&referenceRecovery&designCandidate&asrMissing&voiceAudition&auditionForm&auditionMedia&failComparison";
 
-async function create(page, extra = "") {
+async function openCloneFromDesign(page) {
+  await expect(page).toHaveURL(/\/voices\/design(?:[?#]|$)/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "文字设计", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("tab", { name: "音色克隆" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "音色克隆" })).toHaveCount(0);
+  await page
+    .locator('[data-slot="page-heading"]')
+    .getByRole("link", { name: "音色中心", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/voices\/?(?:[?#]|$)/);
+  await expect(page.getByRole("link", { name: "创建音色" })).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "文字设计", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "音色克隆", exact: true }).click();
+  await expect(page).toHaveURL(/\/voices\/clone(?:[?#]|$)/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "音色克隆", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("tab", { name: "文字设计" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "文字设计" })).toHaveCount(0);
+}
+
+const transcript = "测试用的准确转写。";
+const saveButton = (page) =>
+  page.getByRole("button", { name: "保存到音色库", exact: true });
+const previewPanel = (page) => page.getByTestId("clone-audition");
+const previewModel = (page) =>
+  previewPanel(page).getByRole("combobox", { name: "试听模型", exact: true });
+const previewButton = (page) =>
+  previewPanel(page).getByRole("button", { name: "试听克隆", exact: true });
+
+async function selectPreviewModel(page, name) {
+  const model = previewModel(page);
+  await model.click();
+  await page.getByRole("option", { name }).click();
+  await expect(model).toContainText(name);
+}
+
+async function ipcCalls(page, ...commands) {
+  return page.evaluate(
+    (names) =>
+      window.fixture.calls.filter((call) => names.includes(call.command)),
+    commands,
+  );
+}
+
+async function played(page) {
+  const receipts = await ipcCalls(page, "mark_clone_preview_played");
+  return receipts.map(({ args }) => args.job);
+}
+
+async function importDraft(page, extra = "", seconds) {
   await page.goto(route + extra);
-  await page.getByRole("button", { name: "选择参考音频" }).click();
+  if (seconds) {
+    // Duration now comes from the staged file, before a candidate exists.
+    await page.evaluate((duration) => {
+      window.fixture.clipReport = { frames: duration * 16000 };
+    }, seconds);
+  }
+  await page.getByRole("button", { name: "导入音频", exact: true }).click();
   await expect(page.getByText("sample-1.wav", { exact: true })).toBeVisible();
   await page.getByLabel("音色名称").fill("测试旁白");
-  await page.getByLabel("声音描述").fill("低沉的声音");
-  await page.getByLabel("准确转写").fill("测试用的准确转写。");
+  await page.getByLabel("声音描述", { exact: true }).fill("低沉的声音");
+}
+
+async function review(page, text = transcript) {
+  await page.getByRole("textbox", { name: "逐字稿", exact: true }).fill(text);
+  await page.getByRole("checkbox", { name: /我已核对逐字稿/ }).check();
   await page.getByRole("checkbox", { name: /我有权使用/ }).check();
-  await page.getByRole("button", { name: "继续试听与保存" }).click();
-  await expect(page.getByRole("article", { name: "测试旁白" })).toBeVisible();
+}
+
+async function reviewedDraft(page, extra = "", seconds) {
+  await importDraft(page, extra, seconds);
+  await review(page);
+  await expect(saveButton(page)).toBeEnabled();
+}
+
+async function expectSavedClone(page) {
+  await expect(page).toHaveURL(/\/voices\/?(?:[?#]|$)/);
+  const notice = page.getByText("已保存到音色库", { exact: true });
+  await expect(notice).toHaveCount(1);
+  await expect(notice).toBeVisible();
+  await expect(
+    page.getByRole("tab", { name: "音色库", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  const inspector = page.locator('[data-slot="voice-inspector"]');
+  await expect(inspector).toBeVisible();
+  await expect(inspector).toHaveAccessibleName("测试旁白");
+  await expect(
+    page.getByRole("button", { name: /^(完成|查看音色库)$/ }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "查看音色库", exact: true }),
+  ).toHaveCount(0);
+  return inspector;
+}
+
+async function save(page) {
+  await saveButton(page).click();
+  return expectSavedClone(page);
+}
+
+async function openBinding(page, extra = "") {
+  await reviewedDraft(page, extra);
+  const inspector = await save(page);
+  await inspector
+    .getByLabel("选择应用到的书籍")
+    .selectOption({ label: "山海之间" });
+  await expect(
+    inspector.getByRole("button", { name: "导入新书" }),
+  ).toBeVisible();
+  await inspector.getByRole("button", { name: "去书中确认" }).click();
+  const dialog = page.getByRole("dialog", { name: "确认应用音色" });
+  await expect(dialog).toBeVisible();
+  return dialog;
 }
 
 async function media(page) {
@@ -29,30 +137,215 @@ async function media(page) {
   wav.writeUInt16LE(16, 34);
   wav.write("data", 36);
   wav.writeUInt32LE(64000, 40);
-  await page.evaluate(
-    (url) => {
-      window.__TAURI_INTERNALS__.convertFileSrc = () => url;
-      window.previewAudio = [];
-      const Original = window.Audio;
-      window.Audio = function (...args) {
-        const el = new Original(...args);
+  await page.evaluate((url) => {
+    window.__TAURI_INTERNALS__.convertFileSrc = () => url;
+    window.previewAudio = [];
+    window.Audio = new Proxy(window.Audio, {
+      construct(target, args) {
+        const el = Reflect.construct(target, args);
         window.previewAudio.push(el);
         return el;
-      };
-    },
-    "data:audio/wav;base64," + wav.toString("base64"),
-  );
+      },
+    });
+  }, "data:audio/wav;base64," + wav.toString("base64"));
 }
 
-test("two models share the confirmed recording, retry separately and count only playback", async ({
+test("a draft audition only registers playback and leaves the source available for saving", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 790, height: 690 });
-  await create(page, "&theme=dark");
+  await importDraft(page, "&theme=dark");
   await media(page);
-  const panel = page.locator('[data-slot="candidate-audition-panel"]');
+  const panel = previewPanel(page);
+  const generate = previewButton(page);
+  await expect(generate).toHaveCount(0);
+  await expect(saveButton(page)).toBeDisabled();
+  await page
+    .getByRole("textbox", { name: "逐字稿", exact: true })
+    .fill(transcript);
+  await page.getByRole("checkbox", { name: /我已核对逐字稿/ }).check();
+  await expect(generate).toHaveCount(0);
+  await expect(saveButton(page)).toBeDisabled();
+  await page.getByRole("checkbox", { name: /我有权使用/ }).check();
+  await expect(previewModel(page)).toContainText("Kokoro");
+  const script = "雨停了，列车进站了。";
+  await panel.getByLabel("试听新句").fill(script);
+  // Simulate a webview requiring another gesture after asynchronous synthesis.
+  await page.evaluate(() => {
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = () => {
+      HTMLMediaElement.prototype.play = play;
+      window.blockedAutoplay = true;
+      return Promise.reject(
+        new DOMException("Gesture required", "NotAllowedError"),
+      );
+    };
+  });
+  await generate.click();
+  await expect
+    .poll(() => page.evaluate(() => window.blockedAutoplay))
+    .toBe(true);
+  await expect(panel.getByText(/已合成，尚未播放/)).toBeVisible();
+  expect(await played(page)).toEqual([]);
+  const draftCalls = await ipcCalls(
+    page,
+    "preview_voice_reference",
+    "start_voice_job",
+    "create_voice_reference_candidate",
+    "discard_voice_reference_audio",
+    "save_voice_candidate",
+  );
+  expect(draftCalls.map((c) => c.command)).toEqual([
+    "preview_voice_reference",
+    "start_voice_job",
+  ]);
+  expect(draftCalls[0].args).toEqual({
+    audio: "staged-audio-1",
+    transcript,
+    confirmed: true,
+  });
+  const request = draftCalls[1].args.request;
+  expect(request).toMatchObject({
+    kind: "audition",
+    voice: { kind: "candidate", id: expect.any(String) },
+    backend: "kokoro",
+    model: "kokoro",
+    text: script,
+  });
+  await panel.getByRole("button", { name: /合成结果/ }).click();
+  await expect(panel.getByText(/已播放合成结果/)).toBeVisible();
+  expect(await played(page)).toEqual([1]);
+  await page.screenshot({ path: test.info().outputPath("draft-audition.png") });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await save(page);
+  await page.screenshot({ path: test.info().outputPath("saved-voice.png") });
+  const writes = await ipcCalls(
+    page,
+    "dismiss_voice_job",
+    "discard_voice_candidate",
+    "create_voice_reference_candidate",
+    "save_voice_candidate",
+  );
+  expect(writes.map((c) => c.command)).toEqual([
+    "dismiss_voice_job",
+    "discard_voice_candidate",
+    "create_voice_reference_candidate",
+    "save_voice_candidate",
+    "discard_voice_candidate",
+  ]);
+  expect(writes[4].args.id).toBe(writes[3].args.id);
+  expect(writes[0].args.id).toBe(1);
+  expect(writes[1].args.id).toBe(request.voice.id);
+  expect(writes[2].args).toMatchObject({
+    audio: "staged-audio-1",
+    transcript,
+    confirmed: true,
+    name: "测试旁白",
+  });
+  expect(writes[3].args.id).not.toBe(request.voice.id);
+  expect(await page.evaluate(() => window.fixture.bindingWrites)).toBe(0);
+});
+
+for (const cancel of [false, true]) {
+  test(`a ${cancel ? "cancelled" : "failed"} model change preserves the previous draft audition until retry succeeds`, async ({
+    page,
+  }) => {
+    await reviewedDraft(page, cancel ? "&cancelComparison" : "");
+    await media(page);
+    const panel = previewPanel(page);
+    const generate = previewButton(page);
+    await panel.getByLabel("试听新句").fill("这是两个模型的同一份文稿。");
+    await generate.click();
+    await expect(panel.getByText(/Kokoro · 已播放合成结果/)).toBeVisible();
+    await selectPreviewModel(page, "Other model");
+    await generate.click();
+    if (cancel) {
+      await expect(panel.getByText("等待合成")).toBeVisible();
+      await panel.getByRole("button", { name: "取消试听" }).click();
+      await expect(panel.getByText("已取消试听")).toBeVisible();
+      expect(
+        (await ipcCalls(page, "cancel_voice_job")).map((c) => c.args.id),
+      ).toEqual([2]);
+    } else {
+      await expect(panel.getByRole("alert")).toContainText("合成失败");
+    }
+    await expect(panel.getByText(/Kokoro · 已播放合成结果/)).toBeVisible();
+    await panel.getByRole("button", { name: /合成结果/ }).click();
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => window.previewAudio.filter((a) => !a.paused).length,
+        ),
+      )
+      .toBe(1);
+    expect(await played(page)).toEqual([1]);
+    await generate.click();
+    await expect(panel.getByText(/Other model · 已播放合成结果/)).toBeVisible();
+    const requests = (await ipcCalls(page, "start_voice_job")).map(
+      (c) => c.args.request,
+    );
+    expect(requests).toHaveLength(3);
+    expect(requests[1]).toEqual({ ...requests[0], model: "other" });
+    expect(requests[2]).toEqual(requests[1]);
+    expect(await ipcCalls(page, "preview_voice_reference")).toHaveLength(1);
+    expect(
+      (await ipcCalls(page, "dismiss_voice_job")).map((c) => c.args.id),
+    ).toEqual([2, 1]);
+    expect(await played(page)).toEqual([1, 3]);
+    expect(
+      await ipcCalls(
+        page,
+        "create_voice_reference_candidate",
+        "save_voice_candidate",
+      ),
+    ).toHaveLength(0);
+  });
+}
+
+test("changing a reviewed transcript invalidates the audition before direct save", async ({
+  page,
+}) => {
+  await reviewedDraft(page);
+  await media(page);
+  await previewButton(page).click();
+  await expect(previewPanel(page).getByText(/已播放合成结果/)).toBeVisible();
+  const correction = "这次核对后的逐字稿。";
+  await page
+    .getByRole("textbox", { name: "逐字稿", exact: true })
+    .fill(correction);
+  await expect(previewButton(page)).toHaveCount(0);
+  await expect(saveButton(page)).toBeDisabled();
+  await page.getByRole("checkbox", { name: /我已核对逐字稿/ }).check();
+  await expect(previewButton(page)).toBeVisible();
+  await expect(
+    previewPanel(page).getByRole("button", { name: /合成结果/ }),
+  ).toHaveCount(0);
+  await save(page);
+  const [candidate] = await ipcCalls(page, "create_voice_reference_candidate");
+  expect(candidate.args.transcript).toBe(correction);
+  expect(await ipcCalls(page, "preview_voice_reference")).toHaveLength(1);
+  expect(await ipcCalls(page, "start_voice_job")).toHaveLength(1);
+});
+
+test("library reference details retry only the failed model with the original comparison script", async ({
+  page,
+}) => {
+  await page.goto(
+    "/voices?fixture=desktop&library=library&auditionForm&voiceAudition&auditionMedia&failComparison",
+  );
+  await page.getByRole("button", { name: "查看音色「山风」" }).click();
+  await page.getByTestId("reference-versions").click();
+  const panel = page.getByTestId("reference-audition");
+  const prepare = panel.getByTestId("reference-prepare");
+  await expect(prepare).toHaveAttribute("aria-expanded", "false");
+  await expect(panel.getByLabel("同稿对比")).toBeHidden();
+  await prepare.click();
   for (const [label, fragment] of [
-    ["原文复述", "准确转写"],
+    ["原文复述", "山风穿过松林"],
     ["小说旁白", "雨停了"],
     ["人物对白", "你来了"],
     ["情绪表达", "还好"],
@@ -62,154 +355,39 @@ test("two models share the confirmed recording, retry separately and count only 
       new RegExp(fragment),
     );
   }
-  await panel.getByLabel("试听文本").fill("这是两个模型的同一份文稿。");
-  await expect(panel.getByLabel("同稿对比")).toBeHidden();
-  await panel.getByText("模型与试听设置").click();
-  await panel
-    .getByLabel("同稿对比")
-    .selectOption({ label: "Other model · CPU" });
+  const text = "这是两个模型的同一份文稿。";
+  await panel.getByLabel("试听文本").fill(text);
+  await panel.getByLabel("同稿对比").selectOption("kokoro/other");
   await panel.getByRole("button", { name: "生成两条试听" }).click();
-  const jobs = page.locator('[data-slot="studio-job"]');
+  const jobs = panel.locator('[data-slot="studio-job"]');
   await expect(jobs).toHaveCount(2);
+  await expect(jobs.first()).toHaveAttribute("data-state", "Succeeded");
+  await expect(jobs.nth(1)).toHaveAttribute("data-state", "Failed");
   await expect(
-    jobs.nth(1).getByRole("button", { name: "播放结果" }),
+    jobs.nth(1).getByRole("button", { name: /播放结果/ }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "打开试听配置" }).click();
+  await prepare.click();
+  await expect(panel.getByLabel("同稿对比")).toBeHidden();
+  await prepare.click();
+  await expect(panel.getByLabel("同稿对比")).toHaveValue("kokoro/other");
   await panel.getByLabel("试听文本").fill("下一轮新文本。");
   await jobs.nth(1).getByRole("button", { name: "重新尝试" }).click();
   await expect(jobs).toHaveCount(3);
-  const requests = await page.evaluate(() =>
-    window.fixture.calls
-      .filter((c) => c.command === "start_voice_job")
-      .map((c) => c.args.request),
+  await expect(jobs.last()).toHaveAttribute("data-state", "Succeeded");
+  const requests = (await ipcCalls(page, "start_voice_job")).map(
+    (c) => c.args.request,
   );
+  expect(requests).toHaveLength(3);
+  expect(await ipcCalls(page, "prepare_reference_version")).toHaveLength(1);
   expect(requests[1]).toEqual({ ...requests[0], model: "other" });
   expect(requests[2]).toEqual(requests[1]);
-  expect(requests[2].text).toBe("这是两个模型的同一份文稿。");
-  const played = () =>
-    page.evaluate(() =>
-      window.fixture.calls
-        .filter((c) => c.command === "mark_clone_preview_played")
-        .map((c) => c.args.job),
-    );
-  expect(await played()).toEqual([]);
-  await jobs
-    .first()
-    .getByRole("button", { name: /播放结果/ })
-    .click();
-  await expect.poll(played).toEqual([1]);
-  await jobs
-    .last()
-    .getByRole("button", { name: /播放结果/ })
-    .click();
-  await expect.poll(played).toEqual([1, 3]);
-  expect(
-    await page.evaluate(
-      () => window.previewAudio.filter((a) => !a.paused).length,
-    ),
-  ).toBe(1);
-  await jobs.last().getByRole("button", { name: "更喜欢这条" }).click();
-  await expect(jobs.last().getByText("当前偏好")).toBeVisible();
-  await jobs.last().getByRole("button", { name: "满意", exact: true }).click();
-  await jobs.last().getByLabel("评价原因").selectOption("natural");
-  await jobs.last().getByRole("button", { name: "提交评价" }).click();
-  await expect(jobs.last().getByText("已评价")).toBeVisible();
-  await jobs.last().scrollIntoViewIfNeeded();
-  await page.screenshot({ path: test.info().outputPath("comparison.png") });
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  ).toBe(true);
-  await page.getByRole("button", { name: "保存到音色库" }).click();
-  await expect(page.getByText("已保存到音色库", { exact: true })).toBeVisible();
-});
-
-test("cancelling one comparison keeps its sibling playable and retries only the frozen request", async ({
-  page,
-}) => {
-  await create(page, "&cancelComparison");
-  await media(page);
-  const panel = page.locator('[data-slot="candidate-audition-panel"]');
-  await panel.getByLabel("试听文本").fill("雨停了，列车进站了。");
-  await expect(panel.getByLabel("同稿对比")).toBeHidden();
-  await panel.getByText("模型与试听设置").click();
-  await panel
-    .getByLabel("同稿对比")
-    .selectOption({ label: "Other model · CPU" });
-  await panel.getByRole("button", { name: "生成两条试听" }).click();
-  const jobs = page.locator('[data-slot="studio-job"]');
-  await expect(jobs).toHaveCount(2);
-  const cancelled = jobs.nth(1);
-  await cancelled.getByRole("button", { name: "取消任务" }).click();
-  await expect(cancelled).toHaveAttribute("data-state", "Cancelled");
-  await expect(cancelled.getByRole("button", { name: /播放结果/ })).toHaveCount(
-    0,
-  );
-  await jobs
-    .first()
-    .getByRole("button", { name: /播放结果/ })
-    .click();
-  await page.waitForFunction(() =>
-    window.fixture.calls.some(
-      (call) => call.command === "mark_clone_preview_played",
-    ),
-  );
-  await page.getByRole("button", { name: "打开试听配置" }).click();
-  await panel.getByLabel("试听文本").fill("这句还未提交。");
-  await cancelled.getByRole("button", { name: "重新尝试" }).click();
-  await expect(jobs).toHaveCount(3);
-  await expect(jobs.nth(2)).toHaveAttribute("data-state", "Succeeded");
-  const calls = await page.evaluate(() => window.fixture.calls);
-  const argumentsFor = (command) =>
-    calls.filter((call) => call.command === command).map((call) => call.args);
-  expect(argumentsFor("cancel_voice_job")).toEqual([{ id: 2 }]);
-  expect(
-    argumentsFor("mark_clone_preview_played").map((args) => args.job),
-  ).toEqual([1]);
-  const requests = argumentsFor("start_voice_job");
-  expect(requests[2].request).toEqual(requests[1].request);
-  expect(requests[2].request.text).toBe("雨停了，列车进站了。");
-});
-
-test("favorite survives reload and can be deleted without creating an asset", async ({
-  page,
-}) => {
-  await create(page);
-  await page.getByRole("button", { name: "生成试听", exact: true }).click();
-  await page.getByRole("button", { name: "收藏试听" }).click();
-  await page.getByRole("button", { name: "确认收藏" }).click();
-  await expect(page.getByRole("button", { name: "已收藏" })).toBeVisible();
-  expect(
-    await page.evaluate(() =>
-      window.fixture.calls.filter((c) => c.command === "save_voice_candidate"),
-    ),
-  ).toHaveLength(0);
-  await page.reload();
-  await page.getByRole("button", { name: /收藏的试听/ }).click();
-  await media(page);
-  await page.getByRole("button", { name: /播放收藏/ }).click();
-  await page.waitForFunction(() =>
-    window.previewAudio.some((a) => a.currentTime > 0),
-  );
-  await page.screenshot({ path: test.info().outputPath("favorites.png") });
-  await page.getByRole("button", { name: "删除收藏" }).click();
-  await page.getByRole("button", { name: "确认删除" }).click();
-  await expect(page.getByRole("button", { name: /收藏的试听/ })).toHaveCount(0);
-  await expect
-    .poll(() => page.evaluate(() => window.previewAudio.every((a) => a.paused)))
-    .toBe(true);
+  expect(requests[2].text).toBe(text);
 });
 
 test("a saved clone requires a separate book confirmation and replays a lost binding receipt", async ({
   page,
 }) => {
-  await create(page);
-  await page.getByRole("button", { name: "保存到音色库" }).click();
-  await page.getByLabel("选择应用到的书籍").selectOption({ label: "山海之间" });
-  await page.getByRole("button", { name: "去书中确认" }).click();
-  const dialog = page.getByRole("dialog", { name: "确认应用音色" });
-  await expect(dialog).toBeVisible();
+  const dialog = await openBinding(page);
   await expect(dialog.getByText("测试旁白")).toBeVisible();
   await expect(dialog.getByLabel("应用目标")).toHaveValue("n");
   await dialog.getByLabel("克隆模型").selectOption({ label: "Other model" });
@@ -238,40 +416,58 @@ test("a saved clone requires a separate book confirmation and replays a lost bin
 test("an incompatible manual model cannot audition a long clip or block direct saving", async ({
   page,
 }) => {
-  await create(page, "&longClone");
-  const panel = page.locator('[data-slot="candidate-audition-panel"]');
-  await panel.getByText("模型与试听设置").click();
-  const model = panel.getByRole("combobox", { name: "模型", exact: true });
-  const generate = panel.getByRole("button", { name: "生成试听", exact: true });
-  await model.selectOption("moss/realtime-1.7b");
-  const limit = panel.getByText(/当前模型需要 1 至 10 秒/);
-  await expect(limit).toBeVisible();
+  await reviewedDraft(page, "&longClone", 16);
+  const panel = previewPanel(page);
+  const generate = previewButton(page);
+  await selectPreviewModel(page, "realtime-1.7b");
+  await expect(panel.getByText(/当前模型需要 1 至 10 秒/)).toBeVisible();
   await expect(generate).toBeDisabled();
-  await model.selectOption("moss/nano-candle");
-  await expect(limit).toHaveCount(0);
+  await selectPreviewModel(page, "nano-candle");
   await expect(generate).toBeEnabled();
-  await model.selectOption("qwen/1.7b-base");
-  await expect(panel.getByText(/Qwen 需要 1 至 15 秒/)).toBeVisible();
-  await expect(
-    panel.getByRole("button", { name: "生成试听", exact: true }),
-  ).toBeDisabled();
-  await page.getByRole("button", { name: "保存到音色库" }).click();
-  await expect(page.getByText("已保存到音色库", { exact: true })).toBeVisible();
+  await selectPreviewModel(page, "Qwen3 1.7B");
+  await expect(panel.getByText(/当前模型需要 1 至 15 秒/)).toBeVisible();
+  await expect(generate).toBeDisabled();
+  await save(page);
   expect(
-    await page.evaluate(() =>
-      window.fixture.calls.some((c) => c.command === "start_voice_job"),
+    await ipcCalls(page, "preview_voice_reference", "start_voice_job"),
+  ).toHaveLength(0);
+});
+
+test("choosing a missing model still allows saving and importing the first book without a download", async ({
+  page,
+}) => {
+  // The shared design resource leaves Kokoro missing and Other model ready.
+  await reviewedDraft(page, "&sharedDesign&unready&empty&onboardingCompleted");
+  await expect(previewModel(page)).toContainText("Other model");
+  await expect(previewButton(page)).toBeEnabled();
+  await selectPreviewModel(page, "Kokoro");
+  await expect(previewModel(page)).toContainText("未下载");
+  await expect(
+    previewPanel(page).getByRole("button", { name: /^下载/ }),
+  ).toBeVisible();
+  await expect(previewButton(page)).toBeDisabled();
+  await expect(saveButton(page)).toBeEnabled();
+  const inspector = await save(page);
+  await expect(
+    inspector.getByRole("button", { name: "导入第一本书" }),
+  ).toBeVisible();
+  await expect(
+    inspector.getByRole("button", { name: "去书中确认" }),
+  ).toHaveCount(0);
+  expect(
+    await ipcCalls(
+      page,
+      "prepare_model",
+      "preview_voice_reference",
+      "start_voice_job",
     ),
-  ).toBe(false);
+  ).toHaveLength(0);
 });
 
 test("conflicting bindings leave the saved voice intact and require another confirmation", async ({
   page,
 }) => {
-  await create(page);
-  await page.getByRole("button", { name: "保存到音色库" }).click();
-  await page.getByLabel("选择应用到的书籍").selectOption({ label: "山海之间" });
-  await page.getByRole("button", { name: "去书中确认" }).click();
-  const dialog = page.getByRole("dialog", { name: "确认应用音色" });
+  const dialog = await openBinding(page);
   const confirm = dialog.getByRole("button", { name: "确认应用", exact: true });
   await expect(confirm).toBeEnabled();
   await page.evaluate(() => {
@@ -304,11 +500,7 @@ test("conflicting bindings leave the saved voice intact and require another conf
 test("a removed character is never silently replaced by the narrator", async ({
   page,
 }) => {
-  await create(page, "&cloneRole");
-  await page.getByRole("button", { name: "保存到音色库" }).click();
-  await page.getByLabel("选择应用到的书籍").selectOption({ label: "山海之间" });
-  await page.getByRole("button", { name: "去书中确认" }).click();
-  const dialog = page.getByRole("dialog", { name: "确认应用音色" });
+  const dialog = await openBinding(page, "&cloneRole");
   await dialog.getByLabel("应用目标").selectOption("c:role-1");
   await page.evaluate(() => {
     window.fixture.conflictBinding = true;
@@ -324,6 +516,34 @@ test("a removed character is never silently replaced by the narrator", async ({
   expect(await page.evaluate(() => window.fixture.bindingWrites)).toBe(0);
 });
 
+test("the model center opens cloning with the chosen model instead of the recommendation", async ({
+  page,
+}) => {
+  await page.goto(
+    "/models?fixture=desktop&auditionForm&preferSecond&asrMissing",
+  );
+  await page.getByRole("button", { name: "Kokoro", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Kokoro" })
+    .getByRole("link", { name: "音色克隆", exact: true })
+    .click();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === "/voices/clone" &&
+      url.searchParams.get("model") === "kokoro/kokoro",
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "音色克隆", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "导入音频", exact: true }).click();
+  await review(page);
+  await expect(previewModel(page)).toContainText("Kokoro");
+  await expect(previewButton(page)).toBeEnabled();
+  expect(await ipcCalls(page, "prepare_model", "start_voice_job")).toHaveLength(
+    0,
+  );
+});
+
 test("returning from the project clone entry never writes a binding", async ({
   page,
 }) => {
@@ -333,10 +553,14 @@ test("returning from the project clone entry never writes a binding", async ({
   await page
     .getByRole("button", { name: "克隆音色", exact: true })
     .click({ timeout: 15000 });
-  await expect(page.getByRole("tab", { name: "音色克隆" })).toHaveAttribute(
-    "aria-selected",
-    "true",
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === "/voices/clone" &&
+      url.searchParams.get("entry") === "project",
   );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "音色克隆", exact: true }),
+  ).toBeVisible();
   await page.getByRole("link", { name: /返回「旁白」，不更改声音/ }).click();
   await expect(
     page.getByRole("button", { name: "克隆音色", exact: true }),
@@ -347,70 +571,67 @@ test("returning from the project clone entry never writes a binding", async ({
 test("saving without playback recovers a lost receipt with the same candidate", async ({
   page,
 }) => {
-  await create(page);
+  await reviewedDraft(page);
   await page.evaluate(() => {
     window.fixture.loseCandidateSave = true;
   });
-  await page.getByRole("button", { name: "保存到音色库" }).click();
-  await page.getByRole("button", { name: "读取候选「测试旁白」状态" }).click();
-  await expect(
-    page.getByText("当前候选已在音色库中，请核对后继续。"),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "重试候选「测试旁白」的原操作" })
-    .click();
-  await expect(page.getByText("已保存到音色库", { exact: true })).toBeVisible();
-  await expect(
-    page.getByText("参考录音已保存，尚未验证合成效果。"),
-  ).toBeVisible();
-  const saves = await page.evaluate(() =>
-    window.fixture.calls.filter((c) => c.command === "save_voice_candidate"),
-  );
+  await saveButton(page).click();
+  await expect(page.getByText(/未能确认保存结果/)).toBeVisible();
+  await page.getByRole("button", { name: "重试未保存的录音" }).click();
+  await expectSavedClone(page);
+  const saves = await ipcCalls(page, "save_voice_candidate");
   expect(saves).toHaveLength(2);
   expect(saves[0].args.entry).toBe("setup");
   expect(saves[0].args).toEqual(saves[1].args);
+  expect(await ipcCalls(page, "create_voice_reference_candidate")).toHaveLength(
+    1,
+  );
+  expect(
+    await ipcCalls(page, "preview_voice_reference", "start_voice_job"),
+  ).toHaveLength(0);
   expect(await page.evaluate(() => window.fixture.bindingWrites)).toBe(0);
 });
 
-test("append replacement keeps the parent, is receipt-safe and never creates another voice", async ({
+test("a second take replays a lost append receipt and requires playback before mapping in details", async ({
   page,
 }) => {
-  await create(page, "&personal=1&library=library");
-  await page.getByTestId("reference-add").click();
-  await page.getByTestId("reference-target").selectOption({ label: "山风" });
-  await page.getByTestId("reference-parent").selectOption("0");
-  await page.getByTestId("reference-label").fill("雨夜对白");
-  const submit = page.getByTestId("reference-add-submit");
-  await expect(submit).toBeDisabled();
-  await page.getByTestId("reference-rights").check();
+  await reviewedDraft(page);
+  await page.getByRole("button", { name: "导入音频", exact: true }).click();
+  const takes = page.getByRole("list", { name: "本次录音" });
+  await expect(
+    takes.getByRole("button", { name: /sample-2\.wav/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(takes.getByRole("checkbox", { name: "第 1 段" })).toBeChecked();
+  const second = takes.getByRole("checkbox", { name: "第 2 段" });
+  await expect(second).toBeDisabled();
+  await review(page, "我们在雨夜里相遇。");
+  await second.check();
+  await page.getByLabel("第 2 段版本名称").fill("雨夜对白");
   await page.evaluate(() => {
     window.fixture.loseVersionReply = true;
   });
-  await submit.click();
-  await expect(page.getByText(/无法确认更改是否保存/)).toBeVisible();
-  await submit.click();
-  await expect(submit).toHaveCount(0);
-  const calls = await page.evaluate(() =>
-    window.fixture.calls.filter((c) =>
-      ["edit_reference_set", "save_voice_candidate"].includes(c.command),
-    ),
-  );
-  expect(calls).toHaveLength(2);
-  expect(calls[0].args).toEqual(calls[1].args);
-  expect(calls[0].args).toMatchObject({
+  await saveButton(page).click();
+  await expect(page.getByText(/未能确认保存结果/)).toBeVisible();
+  await page.getByRole("button", { name: "重试未保存的录音" }).click();
+  const inspector = await expectSavedClone(page);
+  expect(await ipcCalls(page, "save_voice_candidate")).toHaveLength(1);
+  const edits = await ipcCalls(page, "edit_reference_set");
+  expect(edits).toHaveLength(2);
+  expect(edits[0].args).toEqual(edits[1].args);
+  expect(edits[0].args).toMatchObject({
     expected: 0,
-    edit: { type: "add", label: "雨夜对白", parent: "a".repeat(64) },
+    edit: { type: "add", label: "雨夜对白", parent: null },
   });
-  await page
-    .locator('[data-slot="page-heading"]')
-    .getByRole("link", { name: "音色中心" })
-    .click();
-  await page.getByRole("tab", { name: "音色库", exact: true }).click();
-  await page.getByRole("button", { name: "查看音色「山风」" }).click();
-  await page.getByTestId("reference-versions").click();
+  await inspector.getByTestId("reference-versions").click();
   await expect(page.getByTestId("reference-version")).toHaveValue("0");
   await page.getByTestId("reference-version").selectOption("1");
-  await expect(page.getByText(/替换自「原始旁白」/)).toBeVisible();
+  await expect(
+    page.getByTestId("reference-version").locator("option"),
+  ).toHaveCount(2);
+  await expect(
+    page.getByTestId("reference-version").locator("option:checked"),
+  ).toHaveText(/雨夜对白/);
+  await expect(page.getByText("听感待确认", { exact: true })).toBeVisible();
   await expect(page.getByTestId("reference-map")).toHaveCount(0);
   await media(page);
   await page.getByTestId("reference-prepare").click();
@@ -491,13 +712,7 @@ for (const enabled of [false, true])
     "project binding freezes the chosen default and explicitly opts into emotional versions: " +
       enabled,
     async ({ page }) => {
-      await create(page, "&multiReference");
-      await page.getByRole("button", { name: "保存到音色库" }).click();
-      await page
-        .getByLabel("选择应用到的书籍")
-        .selectOption({ label: "山海之间" });
-      await page.getByRole("button", { name: "去书中确认" }).click();
-      const dialog = page.getByRole("dialog", { name: "确认应用音色" });
+      const dialog = await openBinding(page, "&multiReference");
       await dialog
         .getByLabel("克隆模型")
         .selectOption({ label: "Other model" });
@@ -599,11 +814,7 @@ test("character center waits for confirmation before binding the mapped recordin
 test("an oversized emotional recording disables mappings without blocking the default", async ({
   page,
 }) => {
-  await create(page, "&multiReference&longEmotion");
-  await page.getByRole("button", { name: "保存到音色库" }).click();
-  await page.getByLabel("选择应用到的书籍").selectOption({ label: "山海之间" });
-  await page.getByRole("button", { name: "去书中确认" }).click();
-  const dialog = page.getByRole("dialog", { name: "确认应用音色" });
+  const dialog = await openBinding(page, "&multiReference&longEmotion");
   await dialog.getByLabel("克隆模型").selectOption("qwen/1.7b-base");
   await expect(
     dialog.getByRole("checkbox", { name: /按情绪切换参考版本/ }),
@@ -618,24 +829,36 @@ test("official recordings have no version editor or add target", async ({
   page,
 }) => {
   await page.goto(
-    "/voices?fixture=desktop&library=library&officialFixture=1&multiReference",
+    "/voices?fixture=desktop&library=library&officialFixture=1&multiReference&inspectors=1&auditionForm&voiceAudition",
   );
   await page.getByRole("button", { name: "查看音色「晚钟」" }).click();
   await expect(page.getByTestId("reference-versions")).toHaveCount(0);
-  await create(page, "&officialFixture=1&library=library");
+  await page.getByRole("link", { name: "文字设计", exact: true }).click();
+  await expect(page.getByText("还没有候选音色", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("article").filter({ hasText: "山风候选" }),
+  ).toHaveCount(0);
+  await openCloneFromDesign(page);
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.get("library") === "library",
+  );
   await page.getByTestId("reference-add").click();
   const choices = page.getByTestId("reference-target").locator("option");
   await expect(choices).toHaveText(["选择个人克隆音色", "山风"]);
+  await page.getByTestId("reference-target").selectOption({ label: "山风" });
+  await page.getByTestId("reference-parent").selectOption("0");
+  await page.getByTestId("reference-label").fill("雨夜对白");
+  const submit = page.getByTestId("reference-add-submit");
+  await expect(submit).toHaveText("保存替换版本");
+  await expect(submit).toBeDisabled();
+  await page.getByTestId("reference-rights").check();
+  await expect(submit).toBeEnabled();
 });
 
 test("a stale version cannot silently retain consent after rereading", async ({
   page,
 }) => {
-  await create(page, "&multiReference");
-  await page.getByRole("button", { name: "保存到音色库" }).click();
-  await page.getByLabel("选择应用到的书籍").selectOption({ label: "山海之间" });
-  await page.getByRole("button", { name: "去书中确认" }).click();
-  const dialog = page.getByRole("dialog", { name: "确认应用音色" });
+  const dialog = await openBinding(page, "&multiReference");
   await dialog.getByLabel("克隆模型").selectOption({ label: "Other model" });
   const toggle = dialog.getByRole("checkbox", { name: /按情绪切换参考版本/ });
   await toggle.check();
@@ -661,24 +884,109 @@ test("a stale version cannot silently retain consent after rereading", async ({
   ).toEqual([]);
 });
 
-test("clone keeps the direct save path usable without a default model", async ({ page }) => {
+test("clone keeps the direct save path usable without a default model", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 740, height: 650 });
-  await create(page, "&cloneUnavailable=1");
-  await expect(page.getByRole("heading", { name: "试听与保存" })).toBeFocused();
-  await expect(page.getByText("暂无合适的默认模型，请手动选择。")).toBeVisible();
-  const settings = page.getByRole("button", { name: /模型与试听设置/ });
-  await expect(settings).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByRole("button", { name: "生成试听", exact: true })).toBeDisabled();
-  await settings.click();
-  const model = page.getByRole("combobox", { name: "模型", exact: true });
-  await model.selectOption("kokoro/other");
-  await settings.click();
-  await expect(settings).toContainText("Other model");
-  await settings.click();
-  await expect(model).toHaveValue("kokoro/other");
-  await page.getByRole("button", { name: "重置试听配置" }).click();
-  await expect(page.getByRole("button", { name: "生成试听", exact: true })).toBeDisabled();
-  await page.getByRole("button", { name: "保存到音色库" }).click();
-  await expect(page.getByText("已保存到音色库", { exact: true })).toBeVisible();
-  expect(await page.evaluate(() => window.fixture.calls.some(c => c.command === "start_voice_job"))).toBe(false);
+  await reviewedDraft(page, "&cloneUnavailable=1");
+  await expect(
+    previewPanel(page).getByText("请选择可用的克隆模型。"),
+  ).toBeVisible();
+  await expect(previewButton(page)).toBeDisabled();
+  await expect(previewModel(page)).toHaveText("选择模型");
+  await save(page);
+  const writes = await ipcCalls(
+    page,
+    "preview_voice_reference",
+    "start_voice_job",
+    "create_voice_reference_candidate",
+    "save_voice_candidate",
+    "voice_binding_edit",
+  );
+  expect(writes.map((c) => c.command)).toEqual([
+    "create_voice_reference_candidate",
+    "save_voice_candidate",
+  ]);
+  expect(writes[0].args).toMatchObject({
+    audio: "staged-audio-1",
+    transcript,
+    name: "测试旁白",
+    description: "低沉的声音",
+    confirmed: true,
+  });
+  expect(writes[1].args.entry).toBe("setup");
+  expect(await played(page)).toEqual([]);
+});
+
+test("only installed preset has no cloning support, download requires explicit confirmation", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1180, height: 750 });
+  await page.goto(
+    route.replace("&auditionForm", "&cloneDownloads&listenDownload"),
+  );
+  await page.getByRole("button", { name: "导入音频", exact: true }).click();
+  await review(page);
+  const selector = previewModel(page);
+  await expect(selector).toBeEnabled();
+  await selector.click();
+  await expect(page.getByRole("option", { name: /Kokoro/ })).toHaveCount(0);
+  const choice = page.getByRole("option", { name: /OmniVoice/ });
+  await expect(choice).toContainText("未下载");
+  await choice.click();
+  const download = previewPanel(page).getByRole("button", { name: /^下载/ });
+  await expect(download).toBeVisible();
+  await expect(saveButton(page)).toBeEnabled();
+  await expect(previewButton(page)).toBeDisabled();
+  await expect(saveButton(page)).toBeInViewport({ ratio: 1 });
+  await expect(previewButton(page)).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: test.info().outputPath("missing-model.png") });
+  await download.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "取消" }).click();
+  expect(await ipcCalls(page, "prepare_model")).toHaveLength(0);
+  await download.click();
+  await dialog.getByRole("button", { name: "开始准备" }).click();
+  await expect(selector).toContainText("已就绪");
+  await expect(previewButton(page)).toBeEnabled();
+  const writes = await ipcCalls(
+    page,
+    "prepare_model",
+    "voice_binding_edit",
+    "start_voice_job",
+  );
+  expect(writes.map((c) => c.command)).toEqual(["prepare_model"]);
+  expect(writes[0].args).toMatchObject({ backend: "omnivoice", model: "0.6b" });
+  await saveButton(page).click();
+  const inspector = page.locator('[data-slot="voice-inspector"]');
+  await expect(
+    inspector.getByText("已保存到音色库", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    inspector.getByRole("combobox", { name: "模型", exact: true }),
+  ).toContainText("OmniVoice");
+  await page.screenshot({ path: test.info().outputPath("saved-detail.png") });
+  await page.getByRole("button", { name: "查看音色「山风」" }).click();
+  await expect(
+    inspector.getByText("已保存到音色库", { exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "查看音色「我的声音」" }).click();
+  await expect(
+    inspector.getByText("已保存到音色库", { exact: true }),
+  ).toHaveCount(0);
+});
+
+test("only design candidates appear in design, even with an unreleased saved clone", async ({
+  page,
+}) => {
+  await page.goto(
+    "/voices/design?fixture=desktop&unattributedCandidate&inspectors&savedClone",
+  );
+  await expect(page.getByText("独立候选", { exact: true })).toBeVisible();
+  await expect(page.getByText("山风候选", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("已入库的录音", { exact: true })).toHaveCount(0);
+  await openCloneFromDesign(page);
+  await expect(page.getByText("山风候选", { exact: true })).toBeVisible();
+  await expect(page.getByText("已入库的录音", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("独立候选", { exact: true })).toHaveCount(0);
 });

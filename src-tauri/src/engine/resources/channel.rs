@@ -1,6 +1,6 @@
 //! Request/reply boundary between Tauri and the dedicated engine thread.
 use super::{ModelGate, ModelUse, PrepareOutcome, engine_loop};
-use crate::engine::{config, preparation};
+use crate::engine::{asr, config, dialogue, preparation};
 use tauri::Manager;
 use tokio::sync::{mpsc, oneshot};
 
@@ -64,9 +64,14 @@ pub(super) enum EngineRequest {
         model: String,
         reply: oneshot::Sender<Result<bool, String>>,
     },
+    Dialogue {
+        job: dialogue::Job,
+        reply: oneshot::Sender<Result<Vec<f32>, String>>,
+    },
     TranscribeAudio {
+        model: asr::Model,
         wav: Vec<u8>,
-        reply: oneshot::Sender<Result<super::super::AsrTranscript, String>>,
+        reply: oneshot::Sender<Result<asr::Recognition, String>>,
     },
 }
 
@@ -228,11 +233,18 @@ impl EngineThread {
         .await?
     }
 
+    pub(in crate::engine) async fn dialogue(&self, job: dialogue::Job) -> Result<Vec<f32>, String> {
+        self.request(|reply| EngineRequest::Dialogue { job, reply })
+            .await
+            .map_err(|_| "dialogue_inference_failed".to_owned())?
+    }
+
     pub(crate) async fn transcribe_audio(
         &self,
+        model: asr::Model,
         wav: Vec<u8>,
-    ) -> Result<super::super::AsrTranscript, String> {
-        self.request(|reply| EngineRequest::TranscribeAudio { wav, reply })
+    ) -> Result<asr::Recognition, String> {
+        self.request(|reply| EngineRequest::TranscribeAudio { model, wav, reply })
             .await?
     }
 }
@@ -256,7 +268,11 @@ mod tests {
         let (reply, receiver) = oneshot::channel();
         drop(receiver);
         engine
-            .send(EngineRequest::TranscribeAudio { wav: vec![], reply })
+            .send(EngineRequest::TranscribeAudio {
+                model: asr::Model::Qwen,
+                wav: vec![],
+                reply,
+            })
             .await
             .unwrap();
         assert!(

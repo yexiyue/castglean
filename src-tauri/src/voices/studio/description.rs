@@ -350,74 +350,61 @@ pub(crate) fn sanitize_llm_output(raw: &str) -> Option<String> {
     Some(text.to_owned())
 }
 
+#[derive(serde::Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct DescriptionTarget {
+    model: crate::llm::ModelSelection,
+    revision: u32,
+}
+
+async fn polish(
+    state: &Arc<crate::llm::LlmState>,
+    target: DescriptionTarget,
+    prompt: String,
+) -> Option<String> {
+    // Validate the immutable lease used for the request, not just the UI snapshot.
+    let lease = state.acquire(&target.model).ok()?;
+    if lease.connection.revision != target.revision
+        || state.snapshot().ok()?.default_model.as_ref() != Some(&target.model)
+    {
+        return None;
+    }
+    let model = crate::llm::model(&lease).ok()?;
+    let request = CompletionRequest::new(prompt).max_tokens(256);
+    let reply = tokio::time::timeout(LLM_TIMEOUT, crate::llm::call(&model, request))
+        .await
+        .ok()?
+        .ok()?;
+    sanitize_llm_output(&reply.text())
+}
+
 pub(crate) async fn generate(
     llm_state: Option<&Arc<crate::llm::LlmState>>,
-    allow_online: bool,
+    online_target: Option<DescriptionTarget>,
     analysis: VoiceAnalysis,
     traits: &[String],
     transcript: Option<&str>,
     locale: &str,
 ) -> GeneratedVoiceDescription {
-    let fallback = template_description(analysis, traits, locale);
-    let Some(state) = llm_state.filter(|_| allow_online) else {
+    let requested = online_target.is_some();
+    if let Some((state, target)) = llm_state.zip(online_target)
+        && let Some(description) = polish(
+            state,
+            target,
+            build_prompt(analysis, traits, transcript, locale),
+        )
+        .await
+    {
         return GeneratedVoiceDescription {
-            description: fallback,
-            source: DescriptionSource::Template,
+            description,
+            source: DescriptionSource::Llm,
             llm_fallback: false,
         };
-    };
-    let default_model = match state.snapshot() {
-        Ok(snapshot) => snapshot.default_model,
-        Err(_) => None,
-    };
-    let Some(selected) = default_model else {
-        return GeneratedVoiceDescription {
-            description: fallback,
-            source: DescriptionSource::Template,
-            llm_fallback: false,
-        };
-    };
-    let lease = match state.acquire(&selected) {
-        Ok(lease) => lease,
-        Err(_) => {
-            return GeneratedVoiceDescription {
-                description: fallback,
-                source: DescriptionSource::Template,
-                llm_fallback: true,
-            };
-        }
-    };
-    let model = match crate::llm::model(&lease) {
-        Ok(model) => model,
-        Err(_) => {
-            return GeneratedVoiceDescription {
-                description: fallback,
-                source: DescriptionSource::Template,
-                llm_fallback: true,
-            };
-        }
-    };
-    let prompt = build_prompt(analysis, traits, transcript, locale);
-    let request = CompletionRequest::new(prompt).max_tokens(256);
-    let response = tokio::time::timeout(LLM_TIMEOUT, crate::llm::call(&model, request)).await;
-    match response {
-        Ok(Ok(reply)) => match sanitize_llm_output(&reply.text()) {
-            Some(description) => GeneratedVoiceDescription {
-                description,
-                source: DescriptionSource::Llm,
-                llm_fallback: false,
-            },
-            None => GeneratedVoiceDescription {
-                description: fallback,
-                source: DescriptionSource::Template,
-                llm_fallback: true,
-            },
-        },
-        _ => GeneratedVoiceDescription {
-            description: fallback,
-            source: DescriptionSource::Template,
-            llm_fallback: true,
-        },
+    }
+    GeneratedVoiceDescription {
+        description: template_description(analysis, traits, locale),
+        source: DescriptionSource::Template,
+        llm_fallback: requested,
     }
 }
 
@@ -513,7 +500,14 @@ mod tests {
             )
         });
         let (_dir, state, model, _) = configured(&server.endpoint);
-        state.set_default(Some(model)).unwrap();
+        state.set_default(Some(model.clone())).unwrap();
+        let revision = state.acquire(&model).unwrap().connection.revision;
+        let target = |revision| {
+            Some(DescriptionTarget {
+                model: model.clone(),
+                revision,
+            })
+        };
         let transcript = format!("{}private-tail", "甲".repeat(120));
         let traits = vec![
             "清亮通透".to_owned(),
@@ -530,9 +524,14 @@ mod tests {
                 "zh",
             )
         };
-        assert_eq!(run(false).await.source, DescriptionSource::Template);
+        assert_eq!(run(None).await.source, DescriptionSource::Template);
         assert!(received.try_recv().is_err());
-        let response = run(true).await;
+        assert!(run(target(revision + 1)).await.llm_fallback);
+        state.set_default(None).unwrap();
+        assert!(run(target(revision)).await.llm_fallback);
+        assert!(received.try_recv().is_err());
+        state.set_default(Some(model.clone())).unwrap();
+        let response = run(target(revision)).await;
         assert_eq!(response.source, DescriptionSource::Llm);
         assert_eq!(response.description, "清澈自然。");
         let (head, body) = received.try_recv().unwrap();
@@ -551,13 +550,13 @@ mod tests {
         ] {
             assert!(!body.to_string().contains(forbidden));
         }
-        assert_eq!(run(false).await.source, DescriptionSource::Template);
+        assert_eq!(run(None).await.source, DescriptionSource::Template);
         assert!(received.try_recv().is_err());
     }
 
     #[tokio::test]
     async fn generate_without_llm_returns_template_without_fallback_flag() {
-        let result = generate(None, false, full_female_analysis(), &[], None, "zh").await;
+        let result = generate(None, None, full_female_analysis(), &[], None, "zh").await;
         assert_eq!(result.source, DescriptionSource::Template);
         assert!(!result.llm_fallback);
         assert!(result.description.contains("青年女声"));

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import WaveSurfer from "wavesurfer.js";
 import Hover from "wavesurfer.js/dist/plugins/hover.esm.js";
+import { listenPlaybackBlocked } from "./listen-playback";
 import { interruptedByPause, requiresPlaybackGesture } from "./media-playback";
 
 // Canvas colors need computed values; HTML hover labels accept CSS variables.
@@ -80,6 +81,7 @@ export function useWavePlayer({
       ws.on("ready", () => {
         setIsReady(true);
         setCurrentTime(ws.getCurrentTime());
+        if (listenPlaybackBlocked()) return;
         void ws.play().catch((error) => {
           // A webview can require a fresh click after loading the waveform.
           if (!requiresPlaybackGesture(error)) reportError(error);
@@ -100,9 +102,11 @@ export function useWavePlayer({
   }, [src, media, peaks, duration, reportError]);
 
   const togglePlay = useCallback(() => {
+    if (listenPlaybackBlocked()) return;
     void wavesurfer.current?.playPause().catch(reportError);
   }, [reportError]);
   const restart = useCallback(() => {
+    if (listenPlaybackBlocked()) return;
     wavesurfer.current?.setTime(0);
     void wavesurfer.current?.play().catch(reportError);
   }, [reportError]);

@@ -4508,6 +4508,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kodecs-pipewire"
+version = "0.3.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2242ff035250211f4139f618a1964451f52e90b7ff63da91ac9c4c2cb1ad0fa8"
+dependencies = [
+ "bitflags 2.13.2",
+ "libc",
+ "libloading 0.9.1",
+]
+
+[[package]]
 name = "konst"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4570,7 +4581,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6e9ec52138abedcc58dc17a7c6c0c00a2bdb4f3427c7f63fa97fd0d859155caf"
 dependencies = [
  "gtk-sys",
- "libloading",
+ "libloading 0.7.4",
  "once_cell",
 ]
 
@@ -4597,6 +4608,16 @@ checksum = "b67380fd3b2fbe7527a606e18729d21c6f3951633d0500574c4dc22d2d638b9f"
 dependencies = [
  "cfg-if",
  "winapi",
+]
+
+[[package]]
+name = "libloading"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a1832accd5a4ca2795ace4d05d15c4039be15b62d3b950eff99746a990e3cc10"
+dependencies = [
+ "cfg-if",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -9132,13 +9153,17 @@ name = "talechime"
 version = "0.8.1"
 dependencies = [
  "anyhow",
+ "audioadapter-buffers",
  "candle-core",
  "candle-nn",
  "hound",
+ "rubato",
+ "rustfft",
  "serde",
  "serde_json",
  "talechime-backends",
  "talechime-core",
+ "talechime-ort",
  "talechime-protocol",
  "talechime-qwen3-asr",
  "talechime-qwen3-tts",
@@ -9408,7 +9433,7 @@ dependencies = [
 
 [[package]]
 name = "taletwill"
-version = "0.3.8"
+version = "0.3.9"
 dependencies = [
  "ag-ui",
  "anyhow",
@@ -9416,14 +9441,17 @@ dependencies = [
  "apalis-sqlite",
  "bevy_app",
  "bevy_ecs",
+ "cc",
  "chrono",
  "cpal",
+ "crossbeam-queue",
  "encoding_rs",
  "flacenc",
  "fs2",
  "futures-util",
  "hound",
  "keyring",
+ "kodecs-pipewire",
  "libc",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
@@ -9470,6 +9498,8 @@ dependencies = [
  "url",
  "uuid",
  "vorbis-enc",
+ "webrtc-vad",
+ "windows 0.62.2",
  "windows-registry",
  "zip",
 ]
@@ -11315,6 +11345,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f5f280bbb2b287bc8e7de7e3852945a0ff50d1bbcb5ed42b6c7a568c546df171"
 dependencies = [
  "rustls-pki-types",
+]
+
+[[package]]
+name = "webrtc-vad"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "39a1e40fd6ca90be95459152a2537f2ba4286ee1b13073f7ebcaa74fc94e3008"
+dependencies = [
+ "cc",
 ]
 
 [[package]]

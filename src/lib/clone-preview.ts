@@ -15,7 +15,8 @@ type Attempt = {
   terminal: boolean;
   played: boolean;
 };
-type Source = "file" | "mic";
+type Source =
+  CloneAnalyticsEvents["voice_clone_source_selected"]["source_kind"];
 export type PreviewOptions = { kind: PreviewTextKind; retry?: boolean };
 
 const elapsed = (start: number) =>
@@ -271,6 +272,8 @@ export class ClonePreviews {
       !a ||
       a.terminal ||
       job.request.kind !== "audition" ||
+      job.request.voice.kind !== "candidate" ||
+      job.request.voice.id !== a.candidate ||
       !["Succeeded", "Failed", "Cancelled"].includes(job.state)
     )
       return;
@@ -303,6 +306,8 @@ export class ClonePreviews {
     if (
       !a ||
       job.request.kind !== "audition" ||
+      job.request.voice.kind !== "candidate" ||
+      job.request.voice.id !== a.candidate ||
       job.state !== "Succeeded" ||
       !job.audio
     )

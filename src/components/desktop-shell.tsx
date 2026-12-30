@@ -34,7 +34,6 @@ import {
 import { UpdateNotices } from "@/components/update-notices";
 import { AuditionRecovery } from "@/components/voices/audition-recovery";
 import { CandidateMutationRecovery } from "@/components/voices/candidate-mutation-recovery";
-import { ReferenceRecovery } from "@/components/voices/reference-recovery";
 import { StudioRecovery } from "@/components/voices/studio-recovery";
 import { WindowCloseGuard } from "@/components/window-close-guard";
 import { WindowControls } from "@/components/window-controls";
@@ -332,7 +331,6 @@ export function DesktopShell({ children }: { children: ReactNode }) {
         <AuditionRecovery />
         <CandidateMutationRecovery />
         <StudioRecovery />
-        <ReferenceRecovery />
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <div
             className={

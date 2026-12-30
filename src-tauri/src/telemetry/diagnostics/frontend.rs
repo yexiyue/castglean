@@ -144,7 +144,8 @@ impl FrontendFault {
                         | "/models"
                         | "/settings"
                         | "/voices"
-                        | "/voices/new"
+                        | "/voices/design"
+                        | "/voices/clone"
                         | "/project/:id"
                         | "/other"
                 ) {

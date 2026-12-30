@@ -186,6 +186,15 @@ export function useVoiceStudio() {
     scopeForJob: operations.scopeForJob,
     originForJob: operations.originForJob,
     originForCandidate: operations.originForCandidate,
+    // A snapshot also contains project candidates and host-owned review audio.
+    creationCandidates: (kind: "designed" | "imported") =>
+      snapshot.candidates.filter(
+        ({ id, voice, saved_id }) =>
+          voice.origin.kind === kind &&
+          (kind === "designed" || !saved_id) &&
+          !id.startsWith("review-") &&
+          !operations.originForCandidate(id),
+      ),
   };
 }
 export type VoiceStudio = ReturnType<typeof useVoiceStudio>;

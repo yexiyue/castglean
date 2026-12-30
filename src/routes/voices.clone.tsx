@@ -1,10 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { VoiceStudioPage } from "@/components/voices/voice-studio-page";
+import { VoiceClonePage } from "@/components/voices/voice-clone-page";
 
-export const Route = createFileRoute("/voices/new")({
+export const Route = createFileRoute("/voices/clone")({
   validateSearch: (
     search: Record<string, unknown>,
-  ): { model?: string; entry?: "setup" | "library" | "project" } => ({
+  ): {
+    library?: "library";
+    model?: string;
+    entry?: "setup" | "library" | "project";
+  } => ({
+    library: search.library === "library" ? "library" : undefined,
     entry:
       search.entry === "setup" ||
       search.entry === "library" ||
@@ -13,5 +18,5 @@ export const Route = createFileRoute("/voices/new")({
         : undefined,
     model: typeof search.model === "string" ? search.model : undefined,
   }),
-  component: VoiceStudioPage,
+  component: VoiceClonePage,
 });

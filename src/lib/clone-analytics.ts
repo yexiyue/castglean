@@ -7,7 +7,7 @@ const action = z.enum([
   "create_voice",
   "official_voices",
 ]);
-const source = z.enum(["file", "mic"]);
+const source = z.enum(["file", "mic", "system"]);
 const entry = z.enum(["setup", "library", "model_center", "project", "other"]);
 const outcome = z.enum(["success", "failed", "cancelled"]);
 const reason = z
@@ -30,6 +30,35 @@ const duration = z.enum(["lt3", "3_10", "10_30", "30_60", "gte60", "unknown"]);
 const countBucket = z.enum(["0", "1", "2", "3_plus"]);
 const quality = z.enum(["good", "review", "retake", "unknown"]);
 const flag = z.boolean();
+const auxiliaryKinds = {
+  roberta: "emotion",
+  wetts: "segmentation",
+  sensevoice: "transcription",
+  qwen3_asr: "transcription",
+  bandit_v2: "dialogue",
+} as const;
+const auxiliaryModel = z
+  .strictObject({
+    first_run: flag,
+    kind: z.enum(["emotion", "segmentation", "transcription", "dialogue"]),
+    model: z.enum(["roberta", "wetts", "sensevoice", "qwen3_asr", "bandit_v2"]),
+    ready: flag,
+  })
+  .refine(({ kind, model }) => auxiliaryKinds[model] === kind);
+
+const auxiliaryCodes = new Map<string, keyof typeof auxiliaryKinds>([
+  ["emotion/roberta-multilabel-28-3-classes", "roberta"],
+  ["wetts/baker-bert", "wetts"],
+  ["asr/sensevoice-small-int8", "sensevoice"],
+  ["asr/qwen3-asr-0.6b", "qwen3_asr"],
+  ["dialogue/bandit-v2-speech", "bandit_v2"],
+]);
+
+export function setupAuxiliaryModel(id: string) {
+  const model = auxiliaryCodes.get(id);
+  return model ? { kind: auxiliaryKinds[model], model } : null;
+}
+
 export type SetupAction = z.infer<typeof action>;
 export function durationBucket(
   seconds?: number | null,
@@ -82,6 +111,8 @@ const textKind = z.enum(["same", "narration", "dialogue", "emotion", "custom"]);
 export type PreviewTextKind = z.infer<typeof textKind>;
 const attempt = { model: cloneModel, device, elapsed_ms: elapsed };
 const events = {
+  setup_auxiliary_model_viewed: auxiliaryModel,
+  setup_auxiliary_model_requested: auxiliaryModel.refine(({ ready }) => !ready),
   setup_voice_destination_viewed: z.strictObject({ action, first_run: flag }),
   voice_clone_attempt_ended: z.strictObject({
     source_kind: source,
@@ -183,17 +214,18 @@ const events = {
     trigger: z.enum(["default", "user", "deep_link"]),
   }),
   voice_clone_source_selected: z.strictObject({ source_kind: source, entry }),
-  voice_recording_permission_result: z.strictObject({
-    status: z.enum(["granted", "denied", "restricted", "unavailable"]),
+  voice_listen_window_result: z.strictObject({
+    entry,
+    outcome: z.enum(["success", "failed"]),
   }),
-  voice_recording_started: z.strictObject({
-    script: z.enum(["natural", "narration", "dialogue", "emotion", "custom"]),
+  voice_listen_handoff: z.strictObject({
+    entry,
+    clips: z.enum(["1", "2", "3_plus"]),
+    source_kind: z.enum(["system", "mic", "mixed"]),
   }),
-  voice_recording_restarted: z.strictObject({}),
-  voice_recording_completed: z.strictObject({
-    outcome,
-    reason,
-    duration_bucket: duration,
+  voice_clone_save_blocked: z.strictObject({
+    reason: z.enum(["duplicate", "capacity", "conflict", "retry"]),
+    partial: flag,
   }),
   voice_reference_import_result: z.strictObject({
     outcome,
@@ -231,11 +263,6 @@ const events = {
     reason,
     elapsed_ms: z.number().int().nonnegative().max(3600000),
   }),
-  voice_reference_transcription_result: z.strictObject({
-    outcome,
-    reason,
-    mismatch: z.enum(["yes", "no", "unknown"]),
-  }),
   voice_reference_ready: z.strictObject({
     source_kind: source,
     edited: flag,
@@ -256,4 +283,6 @@ export function cloneProperties(name: string, input: unknown) {
 }
 
 export const isCloneEvent = (name: string) =>
-  /^(voice_|setup_voice_|setup_(started|skipped|completed)$)/.test(name);
+  /^(voice_|setup_voice_|setup_auxiliary_model_|setup_(started|skipped|completed)$)/.test(
+    name,
+  );

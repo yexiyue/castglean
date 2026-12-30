@@ -6,7 +6,7 @@ test("profile-draft", async ({ flowBrowser: browser }) => {
 const page = await browser.newPage();
 page.setDefaultTimeout(15000);
 try {
-  await page.goto("http://localhost:1437/project/fixture-project?fixture=desktop&analysis=1&windowFixture=1");
+  await page.goto("http://localhost:1437/project/fixture-project?fixture=desktop&analysis=1&windowFixture=1&onboardingCompleted=1");
   await page.getByRole("button", { name: "工程角色", exact: true }).click();
   await openVoiceProfile(page);
   const narrator = page.getByLabel("旁白 的声音画像");

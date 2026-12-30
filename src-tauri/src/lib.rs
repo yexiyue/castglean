@@ -108,6 +108,7 @@ desktop_commands![
     chapter_audio::cleanup::listening_storage_clean,
     app_state::listening::listening_change,
     app_state::speech::style_analysis_mode,
+    app_state::speech::transcription_preference,
     app_state::app_state_complete_onboarding,
     app_state::app_state_reset_onboarding,
     app_state::app_state_set_telemetry,
@@ -263,14 +264,19 @@ desktop_commands![
     tts_routing::cloning::recommend_clone_model,
     tts_routing::order::speech_model_order,
     tts_routing::order::speech_model_order_save,
+    voices::studio::listen::open_listen,
+    voices::studio::listen::listen_snapshot,
+    voices::studio::listen::listen_control,
+    voices::studio::listen::listen_sources,
+    voices::studio::listen::listen_lease,
+    voices::studio::listen::listen_waveform,
+    voices::studio::listen::listen_dialogue,
+    voices::studio::listen::listen_prepare,
+    voices::studio::listen::listen_cancel_prepare,
     voices::studio::commands::voice_studio_snapshot,
     voices::studio::commands::start_voice_job,
     voices::studio::commands::cancel_voice_job,
     voices::studio::commands::dismiss_voice_job,
-    voices::studio::recording::voice_input_devices,
-    voices::studio::recording::start_voice_recording,
-    voices::studio::recording::voice_recording_status,
-    voices::studio::recording::end_voice_recording,
     voices::studio::editing::inspect_voice_clip,
     voices::studio::editing::voice_selection_peaks,
     voices::studio::editing::edit_voice_clip,
@@ -280,6 +286,8 @@ desktop_commands![
     voices::studio::commands::transcribe_voice_reference_audio,
     voices::studio::commands::analyze_voice_reference_audio,
     voices::studio::commands::describe_voice_reference_audio,
+    voices::studio::listen::isolate_voice_reference,
+    voices::studio::listen::preview_voice_reference,
     voices::studio::commands::create_voice_reference_candidate,
     voices::studio::commands::save_voice_candidate,
     voices::studio::versions::reference_set,
@@ -372,9 +380,20 @@ pub fn run() {
         builder
     };
     #[cfg(target_os = "macos")]
-    let builder = builder.on_web_content_process_terminate(telemetry::webview_terminated);
+    let builder = builder.on_web_content_process_terminate(|webview| {
+        voices::studio::listen::disconnected(webview);
+        telemetry::webview_terminated(webview);
+    });
     let app = builder
         .register_asynchronous_uri_scheme_protocol("voice-audio", |context, request, responder| {
+            if !voices::studio::listen::allows_audio(
+                context.app_handle(),
+                context.webview_label(),
+                request.uri().path(),
+            ) {
+                responder.respond(audio_protocol::error_response(403));
+                return;
+            }
             audio_protocol::dispatch(
                 context.app_handle(),
                 request,
@@ -386,6 +405,12 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol(
             "chapter-audio",
             |context, request, responder| {
+                if context.webview_label() != "main"
+                    || voices::studio::listen::blocked(context.app_handle())
+                {
+                    responder.respond(audio_protocol::error_response(403));
+                    return;
+                }
                 audio_protocol::dispatch(
                     context.app_handle(),
                     request,
@@ -473,10 +498,20 @@ pub fn run() {
                 invoke.resolver.reject("local_data_unavailable");
                 return true;
             }
+            if !voices::studio::listen::allows_command(
+                invoke.message.webview().label(),
+                invoke.message.command(),
+            ) {
+                invoke.resolver.reject("listen_forbidden");
+                return true;
+            }
             invoke_handler(invoke)
         })
         .on_window_event(desktop_window::on_window_event)
         .on_page_load(|webview, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                voices::studio::listen::disconnected(webview);
+            }
             telemetry::page_load(webview, payload.event());
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Started)
                 && let Some(state) = webview.try_state::<engine::EngineState>()

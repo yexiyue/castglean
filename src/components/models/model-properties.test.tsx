@@ -35,7 +35,12 @@ test("WeTTS belongs to the analysis catalog", () => {
 
 test.each([
   ["zh", "中文韵律预测", "情绪分类", "预置音色"],
-  ["en", "Chinese prosody prediction", "Emotion classification", "Included voices"],
+  [
+    "en",
+    "Chinese prosody prediction",
+    "Emotion classification",
+    "Included voices",
+  ],
 ])(
   "WeTTS shows CPU and prosody without voice controls (%s)",
   (locale, label, emotion, voices) => {
@@ -50,6 +55,40 @@ test.each([
       expect(html).toContain("CPU");
       expect(html).not.toContain(emotion);
       expect(html).not.toContain(voices);
+    }
+  },
+);
+
+test.each([
+  ["zh", "提取人声", "权重来源、大小与许可"],
+  ["en", "Isolate speech", "Weight source, size and license"],
+])(
+  "dialogue model shows its purpose and attribution (%s)",
+  (locale, label, weights) => {
+    const i18n = setupI18n({ locale, messages: { zh, en } });
+    const entry: ModelEntry = {
+      ...baker,
+      backend: "dialogue",
+      model: "bandit-v2-speech",
+      name: "Bandit v2",
+      purpose: "reference_audio",
+      technical_spec: "fixture/bandit · 12 MB · CC BY-SA 4.0",
+    };
+    expect(modelCategory(entry)).toBe("analysis");
+    expect(designEngine(entry)).toBeNull();
+    for (const resource of [entry.resource, "Ready"] as const) {
+      const html = renderToStaticMarkup(
+        <I18nProvider i18n={i18n}>
+          <ModelProperties entry={{ ...entry, resource }} />
+        </I18nProvider>,
+      );
+      expect(html).toContain(label);
+      expect(html).toContain(weights);
+      expect(html).toContain("CPU");
+      expect(html).toContain("fixture/bandit · 12 MB · CC BY-SA 4.0");
+      expect(html).not.toMatch(
+        /情绪分类|预置音色|参考克隆|Emotion classification|Included voices/,
+      );
     }
   },
 );

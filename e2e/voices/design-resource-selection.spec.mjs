@@ -5,7 +5,7 @@ test("design-resource-selection", async ({ flowBrowser: browser }) => {
 const page = await browser.newPage();
 page.setDefaultTimeout(20000);
 try {
-  await page.goto("http://localhost:1437/voices/new?fixture=desktop&designAvailability=1");
+  await page.goto("http://localhost:1437/voices/design?fixture=desktop&designAvailability=1");
   await page.getByLabel("设计引擎").selectOption("other-design");
   await page.getByLabel("音色名称").fill("公开测试");
   await page.getByLabel("声音描述").fill("清晰的声音");
@@ -15,7 +15,7 @@ try {
   assert.equal(await page.getByRole("button", { name: "生成音色候选" }).isEnabled(), true);
   const returnToCreation = async () => {
     await page.locator('[data-slot="page-heading"]').getByRole("link", { name: "音色中心" }).click();
-    await page.getByRole("link", { name: "创建音色", exact: true }).click();
+    await page.getByRole("link", { name: "文字设计", exact: true }).click();
   };
   await page.evaluate(() => window.fixture.setDesignDeviceAvailable(false));
   await returnToCreation();

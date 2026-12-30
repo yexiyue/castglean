@@ -1,14 +1,30 @@
 fn main() {
+    let target_os = std::env::var("CARGO_CFG_TARGET_OS").expect("Cargo target OS");
+    if target_os == "macos" {
+        let tap = "src/voices/studio/capture/tap.m";
+        println!("cargo:rerun-if-changed={tap}");
+        println!("cargo:rustc-link-lib=framework=CoreAudio");
+        println!("cargo:rustc-link-lib=framework=Foundation");
+        // Without an explicit floor cc can target the build SDK, which folds
+        // away @available and emits strong imports even for a 14.2-only API.
+        let floor = if std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("aarch64") {
+            "11.0"
+        } else {
+            "10.13"
+        };
+        cc::Build::new()
+            .env("MACOSX_DEPLOYMENT_TARGET", floor)
+            .file(tap)
+            .flag("-fobjc-arc")
+            .compile("listen_tap");
+    }
     println!("cargo:rerun-if-env-changed=TALETWILL_UPDATE_CHANNEL");
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos")
-        && std::env::var("PROFILE").as_deref() == Ok("debug")
-    {
+    if target_os == "macos" && std::env::var("PROFILE").as_deref() == Ok("debug") {
         // Debug binaries linking all speech backends exceed the compact unwind
         // offset limit. The linker falls back to DWARF beyond that limit.
         println!("cargo:rustc-link-arg=-Wl,-no_warn_eh_frame_too_large");
     }
-    #[cfg(windows)]
-    {
+    if target_os == "windows" && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         // Integration tests link the dialog handlers but do not receive Tauri's
         // application manifest. TaskDialogIndirect requires Common Controls v6.
         let manifest =

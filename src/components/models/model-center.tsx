@@ -393,7 +393,12 @@ export function ModelCenter(): ReactElement {
                       return (
                         <ListCard
                           key={id}
-                          icon={<ModelLogo backend={entry.backend} />}
+                          icon={
+                            <ModelLogo
+                              backend={entry.backend}
+                              model={entry.model}
+                            />
+                          }
                           title={entry.name}
                           description={<CapabilityBadges entry={entry} />}
                           meta={
@@ -517,6 +522,7 @@ export function ModelCenter(): ReactElement {
                                 >
                                   <ModelLogo
                                     backend={entry.backend}
+                                    model={entry.model}
                                     size="sm"
                                   />
                                   <span className="min-w-0 truncate text-sm font-medium">
@@ -663,11 +669,20 @@ export function ModelCenter(): ReactElement {
                             </Trans>
                           </p>
                         )}
+                        {selected.purpose === "reference_audio" && (
+                          <p className="text-xs leading-5 text-muted-foreground">
+                            <Trans>
+                              听声克隆可在本机提取人声，减弱背景音乐。多人同时说话时，其他人声可能保留。也可直接使用原声。
+                            </Trans>
+                          </p>
+                        )}
                         {selected.purpose === "asr" && (
                           <p className="text-xs leading-5 text-muted-foreground">
                             <Trans>
-                              准备后，在「创建音色 →
-                              参考录音」选择参考音频时自动识别文本，也可随时手动触发识别。
+                              导入音频和听声克隆只需准备一个转写模型。SenseVoiceSmall
+                              体积小、转写快，Qwen3-ASR
+                              更注重准确性。两者都就绪后可在「设置 →
+                              朗读」中切换。
                             </Trans>
                           </p>
                         )}

@@ -123,7 +123,7 @@ export function CharacterVoiceAssignment({
               onClick={() => {
                 setOrigin({ projectId, projectRevision, target, label: title });
                 void navigate({
-                  to: "/voices/new",
+                  to: "/voices/clone",
                   search: { entry: "project" },
                 });
               }}

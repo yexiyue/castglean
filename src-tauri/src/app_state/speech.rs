@@ -36,6 +36,15 @@ pub(crate) enum SpeechPreference {
     Speed,
 }
 
+/// Preference for reference audio drafts only. Chapter readback has its own model.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum TranscriptionPreference {
+    #[default]
+    Qwen,
+    SenseVoice,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SpeechPreferences {
@@ -47,6 +56,8 @@ pub(crate) struct SpeechPreferences {
     /// 多角色章节分析产出朗读语气的方式；单音色旁白始终仅依赖本地模型。
     #[serde(default)]
     pub(crate) style_analysis_mode: StyleAnalysisMode,
+    #[serde(default)]
+    pub(crate) transcription_preference: TranscriptionPreference,
 }
 
 impl AppState {
@@ -65,6 +76,16 @@ impl AppState {
     ) -> Result<StyleAnalysisMode, AppStateError> {
         self.speech_preferences(mode, |speech, value| speech.style_analysis_mode = value)
             .map(|speech| speech.style_analysis_mode)
+    }
+
+    pub(crate) fn transcription_preference(
+        &self,
+        preference: Option<TranscriptionPreference>,
+    ) -> Result<TranscriptionPreference, AppStateError> {
+        self.speech_preferences(preference, |speech, value| {
+            speech.transcription_preference = value
+        })
+        .map(|speech| speech.transcription_preference)
     }
 
     pub(crate) fn save_preference(
@@ -92,6 +113,18 @@ impl AppState {
         }
         Ok(state.speech.clone())
     }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn transcription_preference(
+    state: tauri::State<'_, Arc<AppState>>,
+    preference: Option<TranscriptionPreference>,
+) -> Result<TranscriptionPreference, AppStateError> {
+    let state = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || state.transcription_preference(preference))
+        .await
+        .map_err(|_| AppStateError::Unavailable)?
 }
 
 #[tauri::command]
@@ -207,6 +240,36 @@ mod tests {
         assert_eq!(
             AppState::open(path).speech(None).unwrap().model_priority,
             [key("kokoro", "1.1")]
+        );
+    }
+
+    #[test]
+    fn transcription_preference_survives_other_speech_settings() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("state.json");
+        crate::atomic_json::save(
+            &path,
+            &serde_json::json!({"version":1,"onboardingCompleted":true,"speech":{"modelPriority":[]}}),
+            None,
+        )
+        .unwrap();
+        let app = AppState::open(path.clone());
+        assert_eq!(
+            app.transcription_preference(None).unwrap(),
+            TranscriptionPreference::Qwen
+        );
+        app.transcription_preference(Some(TranscriptionPreference::SenseVoice))
+            .unwrap();
+        app.style_analysis_mode(Some(StyleAnalysisMode::Llm))
+            .unwrap();
+        let reopened = AppState::open(path);
+        assert_eq!(
+            reopened.transcription_preference(None).unwrap(),
+            TranscriptionPreference::SenseVoice
+        );
+        assert_eq!(
+            reopened.style_analysis_mode(None).unwrap(),
+            StyleAnalysisMode::Llm
         );
     }
 

@@ -126,7 +126,7 @@ export function DesignResources({
   query?: string;
   view?: ListView;
   /**
-   * 内嵌在创建音色表单里（所选引擎未就绪时）：保留带名称的区域，表格按内容
+   * 内嵌在文字设计表单里（所选引擎未就绪时）：保留带名称的区域，表格按内容
    * 撑高并随页面滚动，不分页，也没有卡片视图。
    */
   embedded?: boolean;

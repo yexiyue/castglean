@@ -31,6 +31,8 @@
 3. **给角色配音。** 切到多角色模式，手动标出台词，或让配置好的语言模型分析说话人。核对后给角色选声，同一个角色可以跨章沿用。
 4. **接着听。** 把后面的章节加入连播队列，睡前可以按时间或章数定时停止。下次从书架续听，也可以在「制作结果」导出整章 WAV。
 
+v0.3.9 首次设置的「本地模型」会按设备推荐朗读模型，也可提前下载人声提取、语音转写、声线比对、情绪分析和中文断句资源。可以跳过，稍后在模型中心补齐。语音转写首次推荐 SenseVoiceSmall INT8（约 240 MB），已准备 Qwen3-ASR 的用户可继续使用。[查看转写对照](docs/knowledge/decisions/reference-transcription.md)。
+
 想换个声音？在「音色中心 → 官方音色」试听，下载喜欢的声音和匹配的克隆模型，再到「工程角色」里选用。已有官方 `.voice` 文件也可以离线导入。请留意[音色许可](#许可)。
 
 ### 下载与更新
@@ -43,7 +45,7 @@
 | Windows · x64 | EXE | CPU，可按需准备 CUDA 运行库 |
 | Linux · x86_64 | AppImage，需 FUSE 和执行权限 | CPU，CUDA 使用系统运行库 |
 
-[v0.3.8](.github/release-notes/v0.3.8.md) 的 Windows 和 Linux 版本使用系统 CUDA 13.0 和 [TaleChime 预编译引擎](docs/knowledge/decisions/parallel-gpu-builds.md)。升级后请重新检测。仅在提示缺少运行库时，从 [NVIDIA 官网](https://developer.nvidia.com/cuda-13-0-2-download-archive)按默认位置安装 CUDA Toolkit 13.0.2，回到向导或设置重新检测并启用。没有 NVIDIA 显卡可直接使用 CPU。旧版下载的运行库不会再加载，也不会被自动删除。
+[v0.3.9](.github/release-notes/v0.3.9.md) 的 Windows 和 Linux 版本使用系统 CUDA 13.0 和 [TaleChime 预编译引擎](docs/knowledge/decisions/parallel-gpu-builds.md)。升级后请重新检测。仅在提示缺少运行库时，从 [NVIDIA 官网](https://developer.nvidia.com/cuda-13-0-2-download-archive)按默认位置安装 CUDA Toolkit 13.0.2，回到向导或设置重新检测并启用。没有 NVIDIA 显卡可直接使用 CPU。旧版下载的运行库不会再加载，也不会被自动删除。
 
 本版面向计算能力 8.6、8.9 和 12.0，要求驱动主版本至少 580。Kokoro、Qwen、VoxCPM、MOSS Nano、MOSS Realtime、OmniVoice 和 CosyVoice3 按具体模型探测。IndexTTS 2.5 的章节克隆可额外安装 [适用于 CUDA 13 的 cuDNN 9](https://developer.nvidia.com/cudnn-downloads)，启用 CUDA 后重新检测。缺少 cuDNN 时新建 IndexTTS 任务使用 CPU，其他模型仍可使用 CUDA。[各代显卡和模型的真机验证](openspec/changes/unify-cuda-inference/validation.md)尚未完成。
 
@@ -77,11 +79,12 @@ pnpm tauri dev
 
 ## 路线图与贡献
 
-v0.3.8 改进了[首次收听与故障恢复](docs/knowledge/decisions/listening-recovery.md)。多角色收听可在播放栏准备语音模型，分析失败后按原因重试、检查连接或重新选择模型。
+v0.3.9 增加[听声克隆和本地转写](.github/release-notes/v0.3.9.md)。系统声音采集依赖平台权限和输出设备，仍可直接导入音频。
 
 | 进度 | 功能 |
 | --- | --- |
 | 已发布 | [单章制作、重录与导出](.github/release-notes/v0.1.0.md)、[连播队列、收听记录和睡眠定时](.github/release-notes/v0.2.0.md)、[录音克隆、全书旁白与应用内更新](.github/release-notes/v0.3.0.md)、[Linux 版、Kokoro CUDA 加速与新版音色许可](.github/release-notes/v0.3.1.md) |
+| v0.3.9 | [听声克隆](openspec/changes/add-listen-and-clone/validation.md)从音色中心直接进入「音色克隆」，与「文字设计」独立。小窗统一录制电脑声音和麦克风，支持与导入文件混合追加，在工作室核对并按需选择试听模型，保存后打开对应音色详情。可选本机 Bandit v2 提取人声。各平台采集和实际克隆听感待验收。 |
 | v0.3.8 | [首听准备、自动配音与分析失败恢复](.github/release-notes/v0.3.8.md) |
 | v0.3.7 | [Windows cuDNN 复检、CUDA 试听和合成音频管道](.github/release-notes/v0.3.7.md) |
 | v0.3.5 | [系统 CUDA 与多模型章节加速](docs/knowledge/decisions/system-cuda.md) |

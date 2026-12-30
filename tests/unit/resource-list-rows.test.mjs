@@ -73,10 +73,10 @@ test("status cells use compact progress and leave the row and selection backgrou
   }
 });
 
-test("the voice creation page embeds the design engine list in its named, natural-height mode", () => {
-  // 创建音色页在所选引擎未就绪时内嵌这张家目录：区域名称是读屏与回归的定位点；
+test("the voice design page embeds the design engine list in its named, natural-height mode", () => {
+  // 文字设计页在所选引擎未就绪时内嵌这张家目录：区域名称是读屏与回归的定位点；
   // 嵌在随页面滚动的表单里时不能占满剩余高度、内部滚动或带分页底栏。
-  const page = source("src/components/voices/voice-studio-page.tsx");
+  const page = source("src/components/voices/voice-design-page.tsx");
   assert.match(page, /<DesignResources[\s\S]*?\bembedded\b[\s>]/);
   const list = source("src/components/voices/design-resources.tsx");
   assert.match(list, /embedded \? \([\s\S]{0,200}<section aria-label=\{label\}/);

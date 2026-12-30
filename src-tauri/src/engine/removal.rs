@@ -401,21 +401,31 @@ mod tests {
             fs::write(&file, b"incomplete").unwrap();
             residuals.push(file);
         }
-        let plan = registry
-            .removal_plan(
-                target(super::super::asr::BACKEND, super::super::asr::MODEL),
-                &all,
-            )
-            .await
-            .unwrap();
-        assert_eq!(plan.reclaimable_bytes(), 10);
-        assert!(residuals.iter().all(|f| f.exists()));
-        let report = registry.execute_removal(&plan).await.unwrap();
-        assert!(report.complete);
-        assert_eq!(report.removed_bytes, 10);
-        for (i, file) in residuals.iter().enumerate() {
-            assert_eq!(file.exists(), i != 1);
+        use crate::engine::{asr, dialogue};
+        for (backend, model) in [
+            (dialogue::BACKEND, dialogue::MODEL),
+            (asr::BACKEND, asr::Model::Qwen.id()),
+            (asr::BACKEND, asr::Model::SenseVoice.id()),
+        ] {
+            let selected = target(backend, model);
+            let talechime::RemovalTarget::Pinned(manifest) = selected else {
+                panic!("auxiliary model was routed to speech");
+            };
+            let index = all.iter().position(|item| item == &manifest).unwrap();
+            let plan = registry
+                .removal_plan(target(backend, model), &all)
+                .await
+                .unwrap();
+            assert_eq!(plan.reclaimable_bytes(), 10);
+            assert!(residuals.iter().all(|file| file.exists()));
+            let report = registry.execute_removal(&plan).await.unwrap();
+            assert!(report.complete);
+            assert_eq!(report.removed_bytes, 10);
+            for (i, file) in residuals.iter().enumerate() {
+                assert_eq!(file.exists(), i != index);
+            }
+            assert!(registry.execute_removal(&plan).await.is_err());
+            fs::write(&residuals[index], b"incomplete").unwrap();
         }
-        assert!(registry.execute_removal(&plan).await.is_err());
     }
 }

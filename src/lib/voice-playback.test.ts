@@ -84,3 +84,28 @@ it("uses a fresh local playback ID without sending the media URL or file ID", ()
   }
   expect(playbackSource("blob:private")).toBe("blob:private");
 });
+
+it("aligns original and isolated playback and acknowledges only the active playing event", async () => {
+  const { player, current, host } = fixture();
+  const heard = vi.fn();
+  await player.play("raw", "", undefined, true, heard);
+  const stale = current();
+  await player.play("voice", "", undefined, true, heard, 0.75);
+  const active = current();
+  expect(active?.media.currentTime).toBe(0.75);
+  expect(heard).not.toHaveBeenCalled();
+  Object.assign(stale?.media ?? {}, { paused: false });
+  stale?.onPlaying();
+  expect(heard).not.toHaveBeenCalled();
+  Object.assign(active?.media ?? {}, { paused: false });
+  active?.media.dispatchEvent(new Event("playing"));
+  expect(heard).toHaveBeenCalledTimes(1);
+  await player.stop();
+  active?.onPlaying();
+  expect(heard).toHaveBeenCalledTimes(1);
+  expect(host.voiceAudioLease).toHaveBeenLastCalledWith(
+    "voice",
+    false,
+    expect.any(String),
+  );
+});

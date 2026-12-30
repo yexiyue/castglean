@@ -50,14 +50,14 @@ test("real browser transport never retries a failed clone event or exports a pri
         },
         disabled,
       );
-    window.sendSource = () =>
+    window.sendSource = (source = "file") =>
       captureAnalyticsEvent("voice_clone_source_selected", {
-        source_kind: "file",
+        source_kind: source,
         entry: "setup",
       });
     history.replaceState(null, "", "/project/private/secret?token=private");
     window.allowUsage(false);
-    window.sendSource();
+    window.sendSource("system");
     window.allowUsage(true, true);
     window.sendSource();
     window.allowUsage(true);
@@ -65,14 +65,14 @@ test("real browser transport never retries a failed clone event or exports a pri
       throw Error("Test analytics did not initialize");
   });
   await context.setOffline(true);
-  await page.evaluate(() => window.sendSource());
+  await page.evaluate(() => window.sendSource("system"));
   await context.setOffline(false);
   expect(sent).toHaveLength(0);
-  await page.evaluate(() => window.sendSource());
+  await page.evaluate(() => window.sendSource("system"));
   await expect.poll(() => sent.length).toBe(1);
   await page.evaluate(() => {
     window.allowUsage(false);
-    window.sendSource();
+    window.sendSource("system");
     window.allowUsage(true);
   });
   await page.clock.runFor(65000);
@@ -85,7 +85,7 @@ test("real browser transport never retries a failed clone event or exports a pri
     event: "voice_clone_source_selected",
     distinct_id: "fixture-install",
     properties: {
-      source_kind: "file",
+      source_kind: "system",
       route_template: "/project/:id",
       clone_schema: 1,
     },

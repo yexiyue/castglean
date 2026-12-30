@@ -11,6 +11,11 @@ export type CloneChoice = {
   voiceId: string;
   model?: string;
 };
+export type SavedClone = {
+  voiceId: string;
+  origin: CloneOrigin | null;
+  unheard: boolean;
+};
 export type CloneReview = CloneChoice & {
   ticket: string;
   projectId: string;

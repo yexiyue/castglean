@@ -194,7 +194,7 @@ function VersionManager({
         </NativeSelect>
         <p className="text-xs text-muted-foreground">
           <Trans>
-            要添加或替换录音，请在创建音色时将克隆候选添加到已有音色。
+            要添加或替换录音，请在「音色克隆」将候选添加到已有音色。
           </Trans>
         </p>
       </div>

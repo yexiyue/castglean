@@ -155,13 +155,13 @@ export function PrepareActions({
         </Button>
         {hasClone && (
           <Link
-            to="/voices/new"
+            to="/voices/clone"
             search={{ model: modelId(entry) }}
             className={buttonVariants({
               variant: hasPreset ? "outline" : "default",
             })}
           >
-            <Trans comment="用该模型进入音色创建">创建音色</Trans>
+            <Trans>音色克隆</Trans>
           </Link>
         )}
         {hasPreset && (
@@ -187,11 +187,11 @@ export function PrepareActions({
     <>
       {entry.capabilities.reference_cloning && (
         <Link
-          to="/voices/new"
+          to="/voices/clone"
           search={{ model: modelId(entry) }}
           className={buttonVariants({ variant: "outline" })}
         >
-          <Trans comment="用该模型进入音色创建">创建音色</Trans>
+          <Trans>音色克隆</Trans>
         </Link>
       )}
       <Button

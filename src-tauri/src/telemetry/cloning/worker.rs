@@ -267,12 +267,10 @@ impl Worker {
             dirty = false;
             checkpoint = tokio::time::Instant::now();
             for event in events {
-                self.telemetry.enqueue_at(
-                    event.name,
-                    event.fields,
-                    Some((at, Some(&self.active))),
-                    None,
-                );
+                self.telemetry
+                    .enqueue_at(event.name, event.fields, at, |_| {
+                        self.active.load(std::sync::atomic::Ordering::Acquire)
+                    });
             }
         }
     }

@@ -1,8 +1,6 @@
-import { setupDestinationVisible } from "@/lib/clone-destination";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { expectSetupDestination } from "@/lib/clone-destination";
 import { ActionFeedback } from "@/components/action-feedback";
 import { AppState } from "@/components/app-state";
 import { BrowserPreviewGuide } from "@/components/browser-preview-guide";
@@ -21,9 +19,13 @@ import { ListRefreshing, ListResults } from "@/components/resource-list";
 import { Button, PlainButton } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDragImport } from "@/hooks/use-drag-import";
+import {
+  expectSetupDestination,
+  setupDestinationVisible,
+} from "@/lib/clone-destination";
 import { desktop, useLocalProjects } from "@/lib/local-projects";
-import { captureAnalyticsEvent } from "@/lib/telemetry";
 import { useOnboardingState } from "@/lib/onboarding-state";
+import { captureAnalyticsEvent } from "@/lib/telemetry";
 
 const bookActionClass =
   "flex min-h-20 min-w-0 flex-1 items-center gap-3 p-3 text-left outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring";
@@ -119,7 +121,10 @@ function HomePage() {
               setShelfChoice(action);
             if (action === "import_first_book") openImport({ kind: "open" });
             if (action === "create_voice")
-              void navigate({ to: "/voices/new", search: { entry: "setup" } });
+              void navigate({
+                to: "/voices/clone",
+                search: { entry: "setup" },
+              });
             if (action === "official_voices")
               void navigate({
                 to: "/voices",

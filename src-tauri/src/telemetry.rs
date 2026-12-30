@@ -246,15 +246,15 @@ impl TelemetryState {
     }
 
     pub(crate) fn capture_analytics(&self, event: &'static str, properties: Value) {
-        self.enqueue_at(event, properties, None, None);
+        self.enqueue_at(event, properties, now_ms(), |_| true);
     }
 
     fn enqueue_at(
         &self,
         event: &'static str,
         properties: Value,
-        receipt: Option<(u64, Option<&std::sync::atomic::AtomicBool>)>,
-        owner: Option<&str>,
+        occurred_at: u64,
+        valid: impl FnOnce(&Inner) -> bool,
     ) {
         if self.disabled_by_env || self.config.is_none() {
             return;
@@ -262,12 +262,8 @@ impl TelemetryState {
         let Ok(mut inner) = self.inner.lock() else {
             return;
         };
-        if !inner.permits(Category::Analytics)
-            || owner.is_some_and(|id| inner.install_id.as_deref() != Some(id))
-            || receipt
-                .and_then(|(_, live)| live)
-                .is_some_and(|live| !live.load(std::sync::atomic::Ordering::Acquire))
-        {
+        // Admission and enqueue must be atomic with respect to consent changes.
+        if !inner.permits(Category::Analytics) || !valid(&inner) {
             return;
         }
         if inner.queue.len() >= MAX_QUEUE_LEN {
@@ -290,7 +286,7 @@ impl TelemetryState {
             _ => Map::new(),
         };
         inner.queue.push_back(QueuedEvent {
-            occurred_at: receipt.map_or_else(now_ms, |(at, _)| at),
+            occurred_at,
             event,
             properties: map,
         });
@@ -453,6 +449,28 @@ pub(crate) fn analytics_identity(app: &tauri::AppHandle) -> Option<String> {
     inner.install_id.clone()
 }
 
+/// Task-local permission. Revocation cancels this token even if the same
+/// installation later opts in again. No installation ID enters a draft.
+pub(crate) fn analytics_epoch(
+    app: &tauri::AppHandle,
+) -> Option<tokio_util::sync::CancellationToken> {
+    let state = app.try_state::<Arc<TelemetryState>>()?;
+    let inner = state.inner.lock().ok()?;
+    (!state.disabled_by_env && state.config.is_some() && inner.permits(Category::Analytics))
+        .then(|| inner.analytics_revoked.clone())
+}
+
+pub(crate) fn capture_owned(
+    app: &tauri::AppHandle,
+    epoch: &tokio_util::sync::CancellationToken,
+    event: &'static str,
+    fields: Value,
+) {
+    if let Some(state) = app.try_state::<Arc<TelemetryState>>() {
+        state.enqueue_at(event, fields, now_ms(), |_| !epoch.is_cancelled());
+    }
+}
+
 pub(crate) fn capture_update(
     app: &tauri::AppHandle,
     owner: &str,
@@ -461,7 +479,9 @@ pub(crate) fn capture_update(
     at: u64,
 ) {
     if let Some(state) = app.try_state::<Arc<TelemetryState>>() {
-        state.enqueue_at(event, fields, Some((at, None)), Some(owner));
+        state.enqueue_at(event, fields, at, |inner| {
+            inner.install_id.as_deref() == Some(owner)
+        });
     }
 }
 
@@ -482,7 +502,17 @@ pub(crate) fn sync_from_app(app: &tauri::AppHandle, prefs: &TelemetryPreferences
 pub(crate) fn known_backend(backend: &str) -> bool {
     matches!(
         backend,
-        "kokoro" | "moss" | "indextts" | "qwen" | "cosyvoice3" | "voxcpm" | "omnivoice" | "emotion"
+        "kokoro"
+            | "moss"
+            | "indextts"
+            | "qwen"
+            | "cosyvoice3"
+            | "voxcpm"
+            | "omnivoice"
+            | "emotion"
+            | "asr"
+            | "wetts"
+            | "dialogue"
     )
 }
 
@@ -619,16 +649,30 @@ mod tests {
     }
 
     #[test]
+    fn reconsent_does_not_revive_an_inflight_task() {
+        let mut prefs = enabled_prefs();
+        let state = TelemetryState::new(false, Some(dummy_config()), &prefs);
+        let epoch = state.inner.lock().unwrap().analytics_revoked.clone();
+        prefs.analytics_enabled = false;
+        state.sync(&prefs);
+        prefs.analytics_enabled = true;
+        state.sync(&prefs);
+        state.enqueue_at("voice_listen_result", json!({}), now_ms(), |_| {
+            !epoch.is_cancelled()
+        });
+        assert!(state.pop_next().is_none());
+        state.capture_analytics("voice_listen_started", json!({}));
+        assert!(state.pop_next().is_some());
+    }
+
+    #[test]
     fn update_queue_bounds_timestamp_and_identity() {
         let prefs = enabled_prefs();
         let state = TelemetryState::new(false, Some(dummy_config()), &prefs);
         let send = |id| {
-            state.enqueue_at(
-                "desktop_update_available",
-                json!({}),
-                Some((1234, None)),
-                Some(id),
-            )
+            state.enqueue_at("desktop_update_available", json!({}), 1234, |inner| {
+                inner.install_id.as_deref() == Some(id)
+            })
         };
         send("old");
         assert!(state.pop_next().is_none());

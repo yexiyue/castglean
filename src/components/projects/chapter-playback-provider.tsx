@@ -24,6 +24,7 @@ import {
   commands,
 } from "@/lib/bindings";
 import { chapterPlaybackIntent } from "@/lib/chapter-playback";
+import { onListenPlaybackBlock } from "@/lib/listen-playback";
 import { preparedSuccessor } from "@/lib/listening-ahead";
 
 type Source = ChapterAudioStatusView_Serialize | null;
@@ -73,6 +74,10 @@ export function ChapterPlaybackProvider({ children }: { children: ReactNode }) {
   const startNext = useEffectEvent(start);
   const stop = media.stop;
   const batchPlayback = useBatchPlayback(media);
+  useEffect(
+    () => onListenPlaybackBlock(batchPlayback.stop),
+    [batchPlayback.stop],
+  );
   const switching = !!batchPlayback.cursor?.handoff;
   const waitForSuccessor = useEffectEvent(batchPlayback.followPrepared);
   // The batch handles its own chapters first. Only an opted-in lookahead may

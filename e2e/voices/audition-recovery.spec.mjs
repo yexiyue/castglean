@@ -51,10 +51,13 @@ test("audition-recovery", async ({ flowBrowser: browser }) => {
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 page.setDefaultTimeout(12000);
 await page.addInitScript(() => { const NativeAudio = window.Audio; window.testAudios = []; window.Audio = function (...args) { const audio = new NativeAudio(...args); window.testAudios.push(audio); return audio; }; });
-const route = "http://localhost:1437/voices/new?fixture=desktop&inspectors=1&auditionForm=1&voiceAudition=1&auditionMedia=1&windowFixture=1";
+const route = "/voices/clone?fixture=desktop&entry=setup&inspectors=1&auditionForm=1&voiceAudition=1&auditionMedia=1&windowFixture=1";
 async function start() {
   const candidate = page.getByRole("article").filter({ hasText: "山风候选" });
-  await candidate.getByRole("button", { name: "打开试听配置" }).click();
+  // Imported reference candidates start expanded. Returning to a retained
+  // candidate can also restore a previously collapsed panel.
+  const toggle = candidate.getByRole("button", { name: /^(打开|收起)试听配置$/ });
+  if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
   const dialog = candidate.getByRole("region", { name: "试听配置" });
   await dialog.getByRole("textbox", { name: "试听文本" }).fill("公开回执测试");
   await dialog.getByRole("button", { name: "生成试听" }).click();
@@ -83,8 +86,8 @@ try {
   assert.equal(requests.length, 2); assert.deepEqual(requests[1], requests[0]);
   assert.equal(await page.evaluate(() => window.fixture.auditionStarts), 1);
   await page.locator('a[href="/voices"]').first().click();
-  await page.getByRole("link", { name: "创建音色", exact: true }).click();
   await page.evaluate((url) => { window.__TAURI_INTERNALS__.convertFileSrc = () => url; }, wavUrl);
+  await page.getByRole("link", { name: "音色克隆", exact: true }).click();
   const decoded = await page.evaluate(async url => {
     const audioContext = new AudioContext();
     try {
@@ -127,7 +130,7 @@ try {
   await page.getByRole("button", { name: /重试「.*」的原试听请求/ }).waitFor();
   await page.locator('a[href="/models"]').first().click();
   await page.locator('a[href="/voices"]').first().click();
-  await page.getByRole("link", { name: "创建音色", exact: true }).click();
+  await page.getByRole("link", { name: "音色克隆", exact: true }).click();
   await page.getByRole("button", { name: "关闭结果", exact: true }).click();
   await page.getByRole("button", { name: /重试「.*」的原试听请求/ }).click();
   await page.getByText("原试听任务已经移除，不会重复创建；可重新读取后停止恢复。").waitFor();

@@ -11,8 +11,8 @@ use std::{
 use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
 
-const MAX_FILES: usize = 8;
-const MAX_BYTES: usize = 100 * 1024 * 1024;
+pub(super) const MAX_FILES: usize = 8;
+pub(super) const MAX_BYTES: usize = 100 * 1024 * 1024;
 #[derive(Default)]
 pub(crate) struct Dropped(Mutex<Option<(Instant, Vec<PathBuf>)>>);
 impl Dropped {
