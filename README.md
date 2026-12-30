@@ -43,7 +43,7 @@
 | Windows · x64 | EXE | CPU，可按需准备 CUDA 运行库 |
 | Linux · x86_64 | AppImage，需 FUSE 和执行权限 | CPU，CUDA 使用系统运行库 |
 
-[v0.3.7](.github/release-notes/v0.3.7.md) 的 Windows 和 Linux 版本使用系统 CUDA 13.0 和 [TaleChime 预编译引擎](docs/knowledge/decisions/parallel-gpu-builds.md)。升级后请重新检测。仅在提示缺少运行库时，从 [NVIDIA 官网](https://developer.nvidia.com/cuda-13-0-2-download-archive)按默认位置安装 CUDA Toolkit 13.0.2，回到向导或设置重新检测并启用。没有 NVIDIA 显卡可直接使用 CPU。旧版下载的运行库不会再加载，也不会被自动删除。
+[v0.3.8](.github/release-notes/v0.3.8.md) 的 Windows 和 Linux 版本使用系统 CUDA 13.0 和 [TaleChime 预编译引擎](docs/knowledge/decisions/parallel-gpu-builds.md)。升级后请重新检测。仅在提示缺少运行库时，从 [NVIDIA 官网](https://developer.nvidia.com/cuda-13-0-2-download-archive)按默认位置安装 CUDA Toolkit 13.0.2，回到向导或设置重新检测并启用。没有 NVIDIA 显卡可直接使用 CPU。旧版下载的运行库不会再加载，也不会被自动删除。
 
 本版面向计算能力 8.6、8.9 和 12.0，要求驱动主版本至少 580。Kokoro、Qwen、VoxCPM、MOSS Nano、MOSS Realtime、OmniVoice 和 CosyVoice3 按具体模型探测。IndexTTS 2.5 的章节克隆可额外安装 [适用于 CUDA 13 的 cuDNN 9](https://developer.nvidia.com/cudnn-downloads)，启用 CUDA 后重新检测。缺少 cuDNN 时新建 IndexTTS 任务使用 CPU，其他模型仍可使用 CUDA。[各代显卡和模型的真机验证](openspec/changes/unify-cuda-inference/validation.md)尚未完成。
 
@@ -77,9 +77,12 @@ pnpm tauri dev
 
 ## 路线图与贡献
 
+v0.3.8 改进了[首次收听与故障恢复](docs/knowledge/decisions/listening-recovery.md)。多角色收听可在播放栏准备语音模型，分析失败后按原因重试、检查连接或重新选择模型。
+
 | 进度 | 功能 |
 | --- | --- |
 | 已发布 | [单章制作、重录与导出](.github/release-notes/v0.1.0.md)、[连播队列、收听记录和睡眠定时](.github/release-notes/v0.2.0.md)、[录音克隆、全书旁白与应用内更新](.github/release-notes/v0.3.0.md)、[Linux 版、Kokoro CUDA 加速与新版音色许可](.github/release-notes/v0.3.1.md) |
+| v0.3.8 | [首听准备、自动配音与分析失败恢复](.github/release-notes/v0.3.8.md) |
 | v0.3.7 | [Windows cuDNN 复检、CUDA 试听和合成音频管道](.github/release-notes/v0.3.7.md) |
 | v0.3.5 | [系统 CUDA 与多模型章节加速](docs/knowledge/decisions/system-cuda.md) |
 | v0.3.4 | [桌面端自动错误报告与 CUDA 分阶段诊断](docs/posthog-release.md#rust-宿主故障排查)，关联 WebView、IPC、宿主异常与结构化日志，可单独关闭 |
