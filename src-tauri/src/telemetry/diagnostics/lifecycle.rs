@@ -296,6 +296,7 @@ mod tests {
     fn state() -> TelemetryState {
         TelemetryState::new(
             false,
+            false,
             Some(PostHogConfig {
                 api_key: "test-key".into(),
                 host: "http://localhost".into(),

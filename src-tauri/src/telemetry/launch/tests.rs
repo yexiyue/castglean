@@ -54,7 +54,7 @@ async fn retry_after_restart_preserves_original_receipt_and_stops_on_success() {
     let original = timeout(Duration::from_secs(5), async {
         tokio::select! {
             value = receive(&listener, 429) => value,
-            _ = first.deliver(&config, ID, item) => panic!("missing launch"),
+            _ = first.deliver(&config, ID, item, false) => panic!("missing launch"),
         }
     })
     .await
@@ -67,7 +67,7 @@ async fn retry_after_restart_preserves_original_receipt_and_stops_on_success() {
     let (retry, _) = timeout(Duration::from_secs(5), async {
         tokio::join!(
             receive(&listener, 200),
-            second.deliver(&config, ID, pending)
+            second.deliver(&config, ID, pending, false)
         )
     })
     .await
@@ -97,7 +97,7 @@ async fn transient_status_retries_and_permanent_error_stops() {
                 let first = receive(&listener, 503).await;
                 assert_eq!(first, receive(&listener, 400).await);
             },
-            delivery.deliver(&config, ID, item)
+            delivery.deliver(&config, ID, item, false)
         );
     })
     .await
@@ -112,7 +112,7 @@ async fn revocation_while_offline_prevents_replay() {
     let delivery = Delivery::new(Some(dir.path().into()));
     let item = delivery.prepare(&config, ID, true, 0).unwrap();
     let path = delivery.path.as_ref().unwrap();
-    tokio::join!(delivery.deliver(&config, ID, item), async {
+    tokio::join!(delivery.deliver(&config, ID, item, false), async {
         timeout(Duration::from_secs(3), async {
             while delivery.prepare(&config, ID, false, 0).unwrap().attempts == 0 {
                 tokio::task::yield_now().await;

@@ -1,5 +1,9 @@
 # 项目知识库
 
+[下载源、凭据与限流回退](decisions/download-sources.md)记录凭据只发官方主机、来源表、真实 HTTP 探测与镜像限流回退的依据，以及国内可用镜像和 26 个固定仓库无需 Token 的核对结果。
+
+[内部安装标记](decisions/internal-install-marking.md)记录 `is_internal` 属性、设置开关与环境变量的设计，以及看板用 `is_internal != true` 过滤的原因。
+
 [参考录音的本地转写模型](decisions/reference-transcription.md)记录两款模型在角色台词、项目样本与公开真人语音上的离线对照和首启选择依据。
 
 [听声克隆的采集与交接](decisions/listen-and-clone.md)记录双来源采集、混合草稿、跨窗交接、独立创建页、入库定位和试听模型的边界。

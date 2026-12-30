@@ -71,6 +71,7 @@ impl PostHogConfig {
 struct Inner {
     analytics_enabled: bool,
     error_reporting_enabled: bool,
+    internal_install: bool,
     error_epoch: Option<String>,
     install_id: Option<String>,
     queue: VecDeque<QueuedEvent>,
@@ -93,6 +94,7 @@ impl Inner {
 
 pub(crate) struct TelemetryState {
     disabled_by_env: bool,
+    internal_by_env: bool,
     config: Option<PostHogConfig>,
     inner: Mutex<Inner>,
     notify: Notify,
@@ -102,15 +104,22 @@ pub(crate) struct TelemetryState {
     receipts: Option<lifecycle::Receipts>,
 }
 
+fn env_flag(name: &str) -> bool {
+    std::env::var(name).ok().is_some_and(|raw| {
+        matches!(
+            raw.trim().to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes" | "on"
+        )
+    })
+}
+
 pub(crate) fn is_disabled_by_env() -> bool {
-    std::env::var("TALETWILL_TELEMETRY_DISABLED")
-        .ok()
-        .is_some_and(|raw| {
-            matches!(
-                raw.trim().to_ascii_lowercase().as_str(),
-                "1" | "true" | "yes" | "on"
-            )
-        })
+    env_flag("TALETWILL_TELEMETRY_DISABLED")
+}
+
+/// Process-wide for CI and scripted acceptance. Never persisted into preferences.
+pub(crate) fn is_internal_by_env() -> bool {
+    env_flag("TALETWILL_ANALYTICS_INTERNAL")
 }
 
 fn valid_host(raw: &str) -> Option<String> {
@@ -165,13 +174,10 @@ fn app_channel() -> &'static str {
     }
 }
 
+/// Bucketed for dashboards. The same classifier decides whether a credential may be
+/// attached, so the reported kind always matches what the download actually used.
 pub(crate) fn endpoint_type(endpoint: Option<&str>) -> &'static str {
-    match endpoint.map(str::trim).filter(|value| !value.is_empty()) {
-        None => "official",
-        Some(value) if value.contains("huggingface.co") => "official",
-        Some(value) if value.contains("hf-mirror.com") => "mirror",
-        Some(_) => "custom",
-    }
+    crate::engine::config::source_kind(endpoint).as_str()
 }
 
 pub(crate) fn chapter_count_bucket(count: usize) -> &'static str {
@@ -195,15 +201,18 @@ pub(crate) fn char_bucket(chars: usize) -> &'static str {
 impl TelemetryState {
     fn new(
         disabled_by_env: bool,
+        internal_by_env: bool,
         config: Option<PostHogConfig>,
         prefs: &TelemetryPreferences,
     ) -> Self {
         Self {
             disabled_by_env,
+            internal_by_env,
             config,
             inner: Mutex::new(Inner {
                 analytics_enabled: prefs.analytics_enabled,
                 error_reporting_enabled: prefs.error_reporting_enabled,
+                internal_install: prefs.internal_install,
                 error_epoch: prefs.error_epoch.clone(),
                 install_id: prefs.install_id.clone(),
                 ..Inner::default()
@@ -214,6 +223,12 @@ impl TelemetryState {
             panic_path: None,
             receipts: None,
         }
+    }
+
+    /// Effective value on every event: the saved preference or the process flag.
+    /// Tagging never changes whether, or where, anything is sent.
+    pub(crate) fn is_internal(&self) -> bool {
+        self.internal_by_env || self.inner.lock().is_ok_and(|inner| inner.internal_install)
     }
 
     pub(crate) fn sync(&self, prefs: &TelemetryPreferences) {
@@ -235,6 +250,7 @@ impl TelemetryState {
         inner.install_id.clone_from(&prefs.install_id);
         inner.analytics_enabled = prefs.analytics_enabled;
         inner.error_reporting_enabled = prefs.error_reporting_enabled;
+        inner.internal_install = prefs.internal_install;
         inner.error_epoch.clone_from(&prefs.error_epoch);
         if error_consent_changed {
             self.sync_lifecycle(&mut inner);
@@ -334,10 +350,11 @@ fn now_ms() -> u64 {
         .as_millis() as u64
 }
 
-fn build_payload(api_key: &str, distinct_id: &str, item: QueuedEvent) -> Value {
+fn build_payload(api_key: &str, distinct_id: &str, item: QueuedEvent, internal: bool) -> Value {
     let mut props = item.properties;
     props.insert("app_version".into(), json!(env!("CARGO_PKG_VERSION")));
     props.insert("channel".into(), json!(app_channel()));
+    props.insert("is_internal".into(), json!(internal));
     props.insert("os".into(), json!(std::env::consts::OS));
     props.insert("arch".into(), json!(std::env::consts::ARCH));
     props.insert("analytics_schema".into(), json!(2));
@@ -381,7 +398,8 @@ fn spawn_worker(state: Arc<TelemetryState>) {
     tauri::async_runtime::spawn(async move {
         loop {
             while let Some((item, distinct_id, revoked)) = state.pop_next() {
-                let payload = build_payload(&config.api_key, &distinct_id, item);
+                let payload =
+                    build_payload(&config.api_key, &distinct_id, item, state.is_internal());
                 tokio::select! {
                     biased;
                     () = revoked.cancelled() => {},
@@ -416,7 +434,7 @@ pub(crate) fn init(app: &tauri::AppHandle) {
             option_env!("VITE_PUBLIC_POSTHOG_HOST").unwrap_or_default(),
         )
     };
-    let mut state = TelemetryState::new(disabled_by_env, config, &prefs);
+    let mut state = TelemetryState::new(disabled_by_env, is_internal_by_env(), config, &prefs);
     if profile.is_some() && !cfg!(debug_assertions) {
         state.launch = launch::Delivery::new(app.path().app_config_dir().ok());
         if !prefs.analytics_enabled || prefs.install_id.is_none() {
@@ -562,7 +580,10 @@ pub(crate) fn on_startup_complete(app: &tauri::AppHandle, cold_start_ms: u64) {
         let state = telemetry.inner().clone();
         tauri::async_runtime::spawn(async move {
             if let Some(config) = &state.config {
-                state.launch.deliver(config, &owner, pending).await;
+                state
+                    .launch
+                    .deliver(config, &owner, pending, state.is_internal())
+                    .await;
             }
         });
     }
@@ -585,6 +606,7 @@ mod tests {
         TelemetryPreferences {
             analytics_enabled: true,
             error_reporting_enabled: true,
+            internal_install: false,
             prompted: true,
             error_epoch: None,
             install_id: Some("inst_test1234".into()),
@@ -600,7 +622,7 @@ mod tests {
 
     #[test]
     fn withdrawal_clears_only_revoked_category() {
-        let state = TelemetryState::new(false, Some(dummy_config()), &enabled_prefs());
+        let state = TelemetryState::new(false, false, Some(dummy_config()), &enabled_prefs());
         state.capture_analytics("app_launched", json!({}));
         state.capture(Failure::Assistant(crate::ai::RunFailure::Timeout));
         let (_, _, epoch) = state.pop_next().unwrap();
@@ -608,6 +630,7 @@ mod tests {
 
         state.sync(&TelemetryPreferences {
             analytics_enabled: false,
+            internal_install: false,
             error_reporting_enabled: true,
             prompted: true,
             error_epoch: None,
@@ -620,7 +643,7 @@ mod tests {
     #[test]
     fn installation_change_cannot_relabel_pending_events() {
         let mut prefs = enabled_prefs();
-        let state = TelemetryState::new(false, Some(dummy_config()), &prefs);
+        let state = TelemetryState::new(false, false, Some(dummy_config()), &prefs);
         state.capture_analytics("app_launched", json!({}));
         prefs.install_id = Some("another".into());
         state.sync(&prefs);
@@ -635,6 +658,7 @@ mod tests {
     fn disabled_or_unconsented_never_enqueues() {
         let off = TelemetryState::new(
             false,
+            false,
             Some(dummy_config()),
             &TelemetryPreferences::default(),
         );
@@ -643,7 +667,7 @@ mod tests {
         assert!(off.next_report().is_none());
         assert!(off.inner.lock().unwrap().queue.is_empty());
 
-        let env_disabled = TelemetryState::new(true, Some(dummy_config()), &enabled_prefs());
+        let env_disabled = TelemetryState::new(true, false, Some(dummy_config()), &enabled_prefs());
         env_disabled.capture_analytics("app_launched", json!({}));
         assert!(env_disabled.inner.lock().unwrap().queue.is_empty());
     }
@@ -651,7 +675,7 @@ mod tests {
     #[test]
     fn reconsent_does_not_revive_an_inflight_task() {
         let mut prefs = enabled_prefs();
-        let state = TelemetryState::new(false, Some(dummy_config()), &prefs);
+        let state = TelemetryState::new(false, false, Some(dummy_config()), &prefs);
         let epoch = state.inner.lock().unwrap().analytics_revoked.clone();
         prefs.analytics_enabled = false;
         state.sync(&prefs);
@@ -668,7 +692,7 @@ mod tests {
     #[test]
     fn update_queue_bounds_timestamp_and_identity() {
         let prefs = enabled_prefs();
-        let state = TelemetryState::new(false, Some(dummy_config()), &prefs);
+        let state = TelemetryState::new(false, false, Some(dummy_config()), &prefs);
         let send = |id| {
             state.enqueue_at("desktop_update_available", json!({}), 1234, |inner| {
                 inner.install_id.as_deref() == Some(id)
@@ -682,7 +706,7 @@ mod tests {
         assert_eq!(state.inner.lock().unwrap().queue.len(), MAX_QUEUE_LEN);
         let (item, id, _) = state.pop_next().unwrap();
         assert_eq!(
-            build_payload("test", &id, item)["timestamp"],
+            build_payload("test", &id, item, false)["timestamp"],
             "1970-01-01T00:00:01.234Z"
         );
         state.sync(&TelemetryPreferences::default());
@@ -691,7 +715,7 @@ mod tests {
 
     #[test]
     fn import_keeps_its_occurrence_time_even_in_a_full_synthesis_queue() {
-        let state = TelemetryState::new(false, Some(dummy_config()), &enabled_prefs());
+        let state = TelemetryState::new(false, false, Some(dummy_config()), &enabled_prefs());
         for _ in 0..MAX_QUEUE_LEN {
             state.capture_analytics("synthesis_completed", json!({}));
         }
@@ -703,7 +727,7 @@ mod tests {
         let item = queue.queue.pop_back().unwrap();
         assert_eq!(item.event, "project_imported");
         assert!((start..=end).contains(&item.occurred_at));
-        assert!(build_payload("test", "test", item)["timestamp"].is_string());
+        assert!(build_payload("test", "test", item, false)["timestamp"].is_string());
     }
 
     #[test]
@@ -752,5 +776,87 @@ mod tests {
         );
         assert!(valid_host("https://user:pass@us.i.posthog.com").is_none());
         assert!(valid_host("javascript:alert(1)").is_none());
+    }
+
+    fn queued(event: &'static str) -> QueuedEvent {
+        QueuedEvent {
+            occurred_at: 1_000,
+            event,
+            properties: Default::default(),
+        }
+    }
+
+    #[test]
+    fn payload_carries_the_internal_flag_without_touching_identity() {
+        let flagged = build_payload("test", "inst_a", queued("app_launched"), true);
+        assert_eq!(flagged["properties"]["is_internal"], json!(true));
+        let ordinary = build_payload("test", "inst_a", queued("app_launched"), false);
+        assert_eq!(ordinary["properties"]["is_internal"], json!(false));
+        // The flag is additive: identity, version and channel stay identical.
+        for key in ["app_version", "channel", "os", "arch", "analytics_schema"] {
+            assert_eq!(flagged["properties"][key], ordinary["properties"][key]);
+        }
+        assert_eq!(flagged["distinct_id"], ordinary["distinct_id"]);
+    }
+
+    #[test]
+    fn internal_marking_comes_from_preference_or_process_flag() {
+        let by_env = TelemetryState::new(false, true, Some(dummy_config()), &enabled_prefs());
+        assert!(by_env.is_internal());
+
+        let saved = TelemetryPreferences {
+            internal_install: true,
+            ..enabled_prefs()
+        };
+        let by_prefs = TelemetryState::new(false, false, Some(dummy_config()), &saved);
+        assert!(by_prefs.is_internal());
+        by_prefs.sync(&enabled_prefs());
+        assert!(!by_prefs.is_internal());
+        // The process flag wins even after the preference is turned off.
+        by_env.sync(&enabled_prefs());
+        assert!(by_env.is_internal());
+    }
+
+    #[test]
+    fn toggling_internal_marking_keeps_consent_queue_and_identity() {
+        let state = TelemetryState::new(false, false, Some(dummy_config()), &enabled_prefs());
+        state.capture_analytics("project_imported", json!({}));
+        assert_eq!(state.inner.lock().unwrap().queue.len(), 1);
+
+        let flagged = TelemetryPreferences {
+            internal_install: true,
+            ..enabled_prefs()
+        };
+        state.sync(&flagged);
+        let inner = state.inner.lock().unwrap();
+        assert!(inner.internal_install && inner.analytics_enabled);
+        assert_eq!(inner.queue.len(), 1, "tagging must not clear queued events");
+        assert_eq!(inner.install_id.as_deref(), Some("inst_test1234"));
+        assert!(!inner.analytics_revoked.is_cancelled());
+        drop(inner);
+        let (item, id, _) = state.pop_next().unwrap();
+        assert_eq!(
+            build_payload("test", &id, item, state.is_internal())["properties"]["is_internal"],
+            json!(true)
+        );
+    }
+
+    #[test]
+    fn internal_env_flag_accepts_documented_truthy_values() {
+        // A unique variable keeps this test independent of the others.
+        let name = "TALETWILL_TEST_INTERNAL_PROBE";
+        // SAFETY: nothing else reads this variable.
+        unsafe {
+            for raw in ["1", "true", "YES", " On "] {
+                std::env::set_var(name, raw);
+                assert!(env_flag(name), "{raw:?} must count as internal");
+            }
+            for raw in ["", "0", "false", "off", "no"] {
+                std::env::set_var(name, raw);
+                assert!(!env_flag(name), "{raw:?} must not count as internal");
+            }
+            std::env::remove_var(name);
+        }
+        assert!(!env_flag(name));
     }
 }

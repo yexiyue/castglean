@@ -6,6 +6,7 @@ import { syncTelemetryState } from "@/lib/telemetry";
 const DEFAULT_TELEMETRY: TelemetryPreferences_Serialize = {
   analyticsEnabled: false,
   errorReportingEnabled: false,
+  internalInstall: false,
   prompted: false,
   installId: null,
 };
@@ -18,6 +19,8 @@ type OnboardingSnapshot = {
   completionFailed: boolean;
   telemetry: TelemetryPreferences_Serialize;
   telemetryDisabled: boolean;
+  /** Effective internal marking (saved preference or process flag), owned by the host. */
+  telemetryInternal: boolean;
   telemetrySaving: boolean;
 };
 
@@ -31,6 +34,7 @@ let state: OnboardingSnapshot = {
   completionFailed: false,
   telemetry: DEFAULT_TELEMETRY,
   telemetryDisabled: false,
+  telemetryInternal: false,
   telemetrySaving: false,
 };
 
@@ -54,12 +58,14 @@ function ensureLoaded() {
     .then((snapshot) => {
       const telemetry = snapshot.telemetry ?? DEFAULT_TELEMETRY;
       const telemetryDisabled = snapshot.telemetryDisabled ?? false;
-      syncTelemetryState(telemetry, telemetryDisabled);
+      const telemetryInternal = snapshot.telemetryInternal ?? false;
+      syncTelemetryState(telemetry, telemetryDisabled, telemetryInternal);
       publish({
         onboardingCompleted: snapshot.onboardingCompleted,
         reopened: !!snapshot.onboardingReopened,
         telemetry,
         telemetryDisabled,
+        telemetryInternal,
         loading: false,
       });
     })
@@ -90,12 +96,17 @@ export function useOnboardingState() {
     try {
       const result = await commands.appStateCompleteOnboarding();
       if (!result.onboardingCompleted) throw new Error("setup_incomplete");
-      syncTelemetryState(result.telemetry, result.telemetryDisabled);
+      syncTelemetryState(
+        result.telemetry,
+        result.telemetryDisabled,
+        result.telemetryInternal,
+      );
       publish({
         onboardingCompleted: true,
         completing: false,
         telemetry: result.telemetry,
         telemetryDisabled: result.telemetryDisabled,
+        telemetryInternal: result.telemetryInternal,
       });
       return true;
     } catch {
@@ -123,6 +134,7 @@ export function useOnboardingState() {
     async (analyticsEnabled: boolean, errorReportingEnabled: boolean) => {
       if (!desktop || state.telemetryDisabled) return;
       const previous = state.telemetry;
+      const previousInternal = state.telemetryInternal;
       publish({
         telemetrySaving: true,
         telemetry: {
@@ -137,22 +149,62 @@ export function useOnboardingState() {
           analyticsEnabled,
           errorReportingEnabled,
         );
-        syncTelemetryState(snapshot.telemetry, snapshot.telemetryDisabled);
+        syncTelemetryState(
+          snapshot.telemetry,
+          snapshot.telemetryDisabled,
+          snapshot.telemetryInternal,
+        );
         publish({
           telemetry: snapshot.telemetry,
           telemetryDisabled: snapshot.telemetryDisabled,
+          telemetryInternal: snapshot.telemetryInternal,
           telemetrySaving: false,
         });
       } catch {
-        syncTelemetryState(previous, state.telemetryDisabled);
+        syncTelemetryState(previous, state.telemetryDisabled, previousInternal);
         publish({
           telemetry: previous,
+          telemetryInternal: previousInternal,
           telemetrySaving: false,
         });
       }
     },
     [],
   );
+
+  // Tagging only: independent of consent, so it stays available with analytics off.
+  const setInternalInstall = useCallback(async (internalInstall: boolean) => {
+    if (!desktop || state.telemetryDisabled) return;
+    const previous = state.telemetry;
+    const previousInternal = state.telemetryInternal;
+    publish({
+      telemetrySaving: true,
+      telemetry: { ...previous, internalInstall },
+      telemetryInternal: internalInstall || previousInternal,
+    });
+    try {
+      const snapshot =
+        await commands.appStateSetInternalInstall(internalInstall);
+      syncTelemetryState(
+        snapshot.telemetry,
+        snapshot.telemetryDisabled,
+        snapshot.telemetryInternal,
+      );
+      publish({
+        telemetry: snapshot.telemetry,
+        telemetryDisabled: snapshot.telemetryDisabled,
+        telemetryInternal: snapshot.telemetryInternal,
+        telemetrySaving: false,
+      });
+    } catch {
+      syncTelemetryState(previous, state.telemetryDisabled, previousInternal);
+      publish({
+        telemetry: previous,
+        telemetryInternal: previousInternal,
+        telemetrySaving: false,
+      });
+    }
+  }, []);
 
   return {
     loading: snapshot.loading,
@@ -162,9 +214,11 @@ export function useOnboardingState() {
     onboardingCompleted: snapshot.onboardingCompleted,
     telemetry: snapshot.telemetry,
     telemetryDisabled: snapshot.telemetryDisabled,
+    telemetryInternal: snapshot.telemetryInternal,
     telemetrySaving: snapshot.telemetrySaving,
     completeOnboarding,
     resetOnboarding,
     setTelemetry,
+    setInternalInstall,
   };
 }

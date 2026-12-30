@@ -191,16 +191,10 @@ impl EngineSettings {
                 ));
             }
         }
-        if let Some(endpoint) = &self.download_endpoint {
-            let valid = tauri::Url::parse(endpoint).is_ok_and(|url| {
-                matches!(url.scheme(), "http" | "https")
-                    && url.host_str().is_some()
-                    && url.username().is_empty()
-                    && url.password().is_none()
-            });
-            if !valid {
-                return Err("下载源必须是无内嵌凭据的有效 http(s) URL".into());
-            }
+        if let Some(endpoint) = &self.download_endpoint
+            && parse_endpoint(endpoint).is_none()
+        {
+            return Err("下载源必须是无内嵌凭据的有效 http(s) URL".into());
         }
         Ok(())
     }
@@ -219,9 +213,71 @@ impl EngineSettings {
         Ok(talechime::DownloadConfig {
             cache_dir: cache_dir.to_path_buf(),
             endpoint: self.download_endpoint.clone(),
-            token: self.download_token.clone(),
+            // Hub clients attach the bearer token to every request against the configured
+            // endpoint. Only huggingface.co itself may ever see it; mirrors and custom
+            // proxies stay anonymous. Every pinned resource is public, so nothing is lost.
+            token: (source_kind(self.download_endpoint.as_deref()) == SourceKind::Official)
+                .then(|| self.download_token.clone())
+                .flatten(),
         })
     }
+}
+
+/// Where model downloads come from. Mirrors are third parties the user chose;
+/// credentials never follow a request to them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SourceKind {
+    Official,
+    Mirror,
+    Custom,
+}
+
+impl SourceKind {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Official => "official",
+            Self::Mirror => "mirror",
+            Self::Custom => "custom",
+        }
+    }
+}
+
+/// An absolute http(s) endpoint without embedded credentials, or `None`.
+pub(crate) fn parse_endpoint(endpoint: &str) -> Option<tauri::Url> {
+    let url = tauri::Url::parse(endpoint.trim()).ok()?;
+    (matches!(url.scheme(), "http" | "https")
+        && url.host_str().is_some()
+        && url.username().is_empty()
+        && url.password().is_none())
+    .then_some(url)
+}
+
+/// Host equality, not `contains`: `huggingface.co.example.net` is not the official host.
+/// No endpoint means Hugging Face itself.
+pub(crate) fn source_kind(endpoint: Option<&str>) -> SourceKind {
+    if endpoint.is_none_or(|raw| raw.trim().is_empty()) {
+        return SourceKind::Official;
+    }
+    match known_source_id(endpoint) {
+        Some("official") => SourceKind::Official,
+        Some(_) => SourceKind::Mirror,
+        None => SourceKind::Custom,
+    }
+}
+
+/// The table row an endpoint refers to, by host. `None` means the user typed it.
+pub(crate) fn known_source_id(endpoint: Option<&str>) -> Option<&'static str> {
+    let host = parse_endpoint(endpoint?.trim())?
+        .host_str()?
+        .to_ascii_lowercase();
+    crate::setup::KNOWN_SOURCES
+        .iter()
+        .find(|source| {
+            parse_endpoint(source.endpoint)
+                .and_then(|url| url.host_str().map(str::to_ascii_lowercase))
+                .is_some_and(|known| known == host)
+        })
+        .map(|source| source.id)
 }
 
 impl super::EngineState {
@@ -525,5 +581,96 @@ mod tests {
         .download_config(&shared)
         .unwrap();
         assert_eq!(config.cache_dir, custom);
+    }
+
+    #[test]
+    fn credentials_only_ever_reach_the_official_host() {
+        let shared = tempfile::tempdir().unwrap().path().join("hub");
+        for (endpoint, keeps_token) in [
+            (None, true),
+            (Some("https://huggingface.co"), true),
+            (Some(" https://huggingface.co/ "), true),
+            (Some("https://hf-mirror.com"), false),
+            (Some("https://hf-mirror.com/"), false),
+            (Some("https://mirror.corp.internal/hf"), false),
+            // Look-alike hosts must never be treated as Hugging Face itself.
+            (Some("https://huggingface.co.example.net"), false),
+            (Some("https://huggingface.co@evil.example"), false),
+        ] {
+            let settings = EngineSettings {
+                download_endpoint: endpoint.map(str::to_owned),
+                download_token: Some("hf_private".to_owned()),
+                ..Default::default()
+            };
+            let config = settings.download_config(&shared).unwrap();
+            assert_eq!(
+                config.token.as_deref(),
+                keeps_token.then_some("hf_private"),
+                "endpoint {endpoint:?}"
+            );
+            // The saved credential itself is never touched by the rule.
+            assert_eq!(settings.download_token.as_deref(), Some("hf_private"));
+        }
+    }
+
+    #[test]
+    fn source_kind_matches_the_telemetry_bucket() {
+        assert_eq!(source_kind(None), SourceKind::Official);
+        assert_eq!(
+            source_kind(Some("https://huggingface.co")),
+            SourceKind::Official
+        );
+        assert_eq!(
+            source_kind(Some("https://hf-mirror.com")),
+            SourceKind::Mirror
+        );
+        assert_eq!(
+            source_kind(Some("https://private.corp.internal/hf")),
+            SourceKind::Custom
+        );
+        assert_eq!(
+            source_kind(Some("https://huggingface.co.example.net")),
+            SourceKind::Custom
+        );
+        for endpoint in [
+            None,
+            Some("https://hf-mirror.com"),
+            Some("https://x.example"),
+        ] {
+            assert_eq!(
+                crate::telemetry::endpoint_type(endpoint),
+                source_kind(endpoint).as_str()
+            );
+        }
+    }
+
+    #[test]
+    fn legacy_settings_with_a_saved_token_still_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("engine.json");
+        std::fs::write(
+            &path,
+            serde_json::json!({
+                "version": VERSION,
+                "settings": {
+                    "cache_dir": null,
+                    "data_dir": null,
+                    "app_cache_dir": null,
+                    "download_endpoint": "https://hf-mirror.com",
+                    "download_token": "hf_private"
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let settings = load(&path);
+        assert_eq!(settings.download_token.as_deref(), Some("hf_private"));
+        assert_eq!(
+            settings
+                .download_config(&dir.path().join("hub"))
+                .unwrap()
+                .token,
+            None
+        );
     }
 }

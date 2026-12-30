@@ -1,22 +1,47 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use futures_util::future::join_all;
+use rig_reqwest::reqwest;
 use serde::Serialize;
 use specta::Type;
-use tokio::net::TcpStream;
-use tokio::time::timeout;
 
 use crate::engine::EngineState;
+use crate::engine::config::{SourceKind, parse_endpoint, source_kind};
 use crate::tts_routing::hardware::{self, DeviceProfile};
 
 pub const OFFICIAL_HF_ENDPOINT: &str = "https://huggingface.co";
 pub const MIRROR_HF_ENDPOINT: &str = "https://hf-mirror.com";
 
-#[derive(Debug, Clone, Serialize, Type)]
+/// A download source the app offers by name. Add a row only after verifying from a
+/// mainland network that it answers the Hub `resolve` route; a site that merely opens a
+/// port is not a mirror. Labels live in the UI, keyed by `id`.
+pub(crate) struct KnownSource {
+    pub id: &'static str,
+    pub endpoint: &'static str,
+}
+
+pub(crate) const KNOWN_SOURCES: &[KnownSource] = &[
+    KnownSource {
+        id: "official",
+        endpoint: OFFICIAL_HF_ENDPOINT,
+    },
+    KnownSource {
+        id: "mirror",
+        endpoint: MIRROR_HF_ENDPOINT,
+    },
+];
+
+/// The downloader's first request against a repo the app itself depends on. Reaching it
+/// proves the endpoint serves Hub `resolve`, which a TCP handshake cannot.
+const PROBE_PATH: &str = "yexiyue/talechime-resources/resolve/main/README.md";
+const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct EndpointProbe {
+    pub id: String,
     pub endpoint: String,
-    pub host: String,
     pub reachable: bool,
     pub latency_ms: Option<u32>,
 }
@@ -30,25 +55,64 @@ pub struct PreflightReport {
     pub device_profile: DeviceProfile,
     pub cache_dir: String,
     pub disk_free_gb: f64,
-    pub official: EndpointProbe,
-    pub mirror: EndpointProbe,
+    /// One entry per known source, in table order.
+    pub sources: Vec<EndpointProbe>,
     pub recommended_endpoint: Option<String>,
 }
 
-async fn probe_host(endpoint: &str, host: &str) -> EndpointProbe {
-    let addr = format!("{host}:443");
+fn elapsed_ms(start: Instant) -> u32 {
+    start.elapsed().as_millis().min(u32::MAX as u128) as u32
+}
+
+/// 2xx/3xx mean the route is served; 429 means served but throttled, which the
+/// rate-limit fallback handles. Anything else, including a timeout, is not usable.
+fn probe_accepts(status: u16) -> bool {
+    (200..400).contains(&status) || status == 429
+}
+
+fn probe_client(timeout: Duration) -> Result<reqwest::Client, reqwest::Error> {
+    let builder = reqwest::Client::builder()
+        .timeout(timeout)
+        .redirect(reqwest::redirect::Policy::none());
+    #[cfg(test)]
+    let builder = builder.no_proxy();
+    builder.build()
+}
+
+async fn probe_with(client: &reqwest::Client, id: &'static str, endpoint: &str) -> EndpointProbe {
+    let url = format!("{}/{PROBE_PATH}", endpoint.trim_end_matches('/'));
     let start = Instant::now();
     let reachable = matches!(
-        timeout(Duration::from_secs(3), TcpStream::connect(&addr)).await,
-        Ok(Ok(_))
+        client.head(&url).send().await,
+        Ok(response) if probe_accepts(response.status().as_u16())
     );
-    let latency_ms = reachable.then(|| start.elapsed().as_millis().min(u32::MAX as u128) as u32);
     EndpointProbe {
-        endpoint: endpoint.to_string(),
-        host: host.to_string(),
+        id: id.to_owned(),
+        endpoint: endpoint.to_owned(),
         reachable,
-        latency_ms,
+        latency_ms: reachable.then(|| elapsed_ms(start)),
     }
+}
+
+pub(crate) async fn probe_endpoint(id: &'static str, endpoint: &str) -> EndpointProbe {
+    match probe_client(PROBE_TIMEOUT) {
+        Ok(client) => probe_with(&client, id, endpoint).await,
+        Err(_) => EndpointProbe {
+            id: id.to_owned(),
+            endpoint: endpoint.to_owned(),
+            reachable: false,
+            latency_ms: None,
+        },
+    }
+}
+
+/// Probe one user-supplied endpoint with the same request the known sources get.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn setup_probe_endpoint(endpoint: String) -> Result<EndpointProbe, String> {
+    parse_endpoint(&endpoint)
+        .ok_or_else(|| "下载源必须是无内嵌凭据的有效 http(s) URL".to_owned())?;
+    Ok(probe_endpoint("custom", endpoint.trim()).await)
 }
 
 fn available_gb(path: &Path) -> f64 {
@@ -65,6 +129,43 @@ fn available_gb(path: &Path) -> f64 {
     0.0
 }
 
+/// The fastest reachable source. `None` when nothing is usable, so the caller
+/// must not pretend a recommendation exists.
+pub(crate) fn choose_recommended(sources: &[EndpointProbe]) -> Option<String> {
+    sources
+        .iter()
+        .filter(|probe| probe.reachable)
+        .min_by_key(|probe| probe.latency_ms.unwrap_or(u32::MAX))
+        .map(|probe| probe.endpoint.clone())
+}
+
+/// Alternatives for the rate-limit fallback: official wins, otherwise the fastest
+/// reachable mirror. Custom endpoints are never chosen for the user.
+pub(crate) fn pick_fallback(sources: &[EndpointProbe]) -> Option<String> {
+    let reachable: Vec<_> = sources.iter().filter(|probe| probe.reachable).collect();
+    reachable
+        .iter()
+        .find(|probe| source_kind(Some(&probe.endpoint)) == SourceKind::Official)
+        .or_else(|| {
+            reachable
+                .iter()
+                .min_by_key(|probe| probe.latency_ms.unwrap_or(u32::MAX))
+        })
+        .map(|probe| probe.endpoint.clone())
+}
+
+/// Probe every known source other than the configured one, all at once.
+pub(crate) async fn fallback_endpoint(configured: Option<&str>) -> Option<String> {
+    let probes = join_all(
+        KNOWN_SOURCES
+            .iter()
+            .filter(|source| Some(source.endpoint) != configured.map(str::trim))
+            .map(|source| probe_endpoint(source.id, source.endpoint)),
+    )
+    .await;
+    pick_fallback(&probes)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn setup_preflight(
@@ -75,13 +176,15 @@ pub(crate) async fn setup_preflight(
         .map(|cfg| cfg.cache_dir)
         .map_err(|err| err.to_string())?;
 
-    let (official, mirror, device_profile) = tokio::join!(
-        probe_host(OFFICIAL_HF_ENDPOINT, "huggingface.co"),
-        probe_host(MIRROR_HF_ENDPOINT, "hf-mirror.com"),
+    let (device_profile, sources) = tokio::join!(
         hardware::detect_profile(),
+        join_all(
+            KNOWN_SOURCES
+                .iter()
+                .map(|source| probe_endpoint(source.id, source.endpoint)),
+        )
     );
-
-    let recommended_endpoint = choose_recommended_endpoint(&official, &mirror);
+    let recommended_endpoint = choose_recommended(&sources);
 
     let disk_free_gb = available_gb(&cache_dir);
 
@@ -92,77 +195,182 @@ pub(crate) async fn setup_preflight(
         device_profile,
         cache_dir: cache_dir.to_string_lossy().into_owned(),
         disk_free_gb: (disk_free_gb * 10.0).round() / 10.0,
-        official,
-        mirror,
+        sources,
         recommended_endpoint,
     })
-}
-
-fn choose_recommended_endpoint(official: &EndpointProbe, mirror: &EndpointProbe) -> Option<String> {
-    match (
-        official.reachable,
-        official.latency_ms,
-        mirror.reachable,
-        mirror.latency_ms,
-    ) {
-        (true, Some(off_ms), true, Some(mir_ms)) => {
-            if mir_ms < off_ms {
-                Some(MIRROR_HF_ENDPOINT.to_string())
-            } else {
-                Some(OFFICIAL_HF_ENDPOINT.to_string())
-            }
-        }
-        (true, _, false, _) => Some(OFFICIAL_HF_ENDPOINT.to_string()),
-        (false, _, true, _) => Some(MIRROR_HF_ENDPOINT.to_string()),
-        _ => None,
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    fn probe(
-        endpoint: &str,
-        host: &str,
-        reachable: bool,
-        latency_ms: Option<u32>,
-    ) -> EndpointProbe {
+    /// Accepts one HEAD request, answers with `status` (or hangs when `None`) and
+    /// reports the request line it saw.
+    async fn serve(
+        status: Option<u16>,
+    ) -> (
+        String,
+        tokio::sync::oneshot::Receiver<String>,
+        tokio::task::JoinHandle<()>,
+    ) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}", listener.local_addr().unwrap());
+        let (seen, report) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = Vec::new();
+            let mut chunk = [0u8; 1024];
+            while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                let Ok(n) = socket.read(&mut chunk).await else {
+                    break;
+                };
+                if n == 0 {
+                    break;
+                }
+                request.extend_from_slice(&chunk[..n]);
+            }
+            let _ = seen.send(String::from_utf8_lossy(&request).into_owned());
+            if let Some(status) = status {
+                let reason = match status {
+                    200..=299 => "OK",
+                    300..=399 => "Redirect",
+                    429 => "Too Many Requests",
+                    _ => "Error",
+                };
+                let _ = socket
+                    .write_all(format!("HTTP/1.1 {status} {reason}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes())
+                    .await;
+            } else {
+                std::future::pending::<()>().await;
+            }
+        });
+        (endpoint, report, task)
+    }
+
+    async fn probe(status: Option<u16>) -> EndpointProbe {
+        let (endpoint, _seen, task) = serve(status).await;
+        let client = probe_client(Duration::from_millis(300)).unwrap();
+        let result = probe_with(&client, "test", &endpoint).await;
+        task.abort();
+        result
+    }
+
+    fn canned(id: &'static str, endpoint: &str, reachable: bool, latency_ms: u32) -> EndpointProbe {
         EndpointProbe {
-            endpoint: endpoint.to_string(),
-            host: host.to_string(),
+            id: id.into(),
+            endpoint: endpoint.into(),
             reachable,
-            latency_ms,
+            latency_ms: Some(latency_ms),
         }
     }
 
-    #[test]
-    fn picks_faster_reachable_endpoint() {
-        let official = probe(OFFICIAL_HF_ENDPOINT, "huggingface.co", true, Some(220));
-        let mirror = probe(MIRROR_HF_ENDPOINT, "hf-mirror.com", true, Some(45));
+    #[tokio::test]
+    async fn served_routes_are_reachable_regardless_of_redirect_or_throttle() {
+        for status in [200u16, 302, 307, 429] {
+            let result = probe(Some(status)).await;
+            assert!(result.reachable, "{status} must count as reachable");
+            assert!(result.latency_ms.is_some());
+        }
+    }
+
+    #[tokio::test]
+    async fn errors_and_hanging_servers_are_not_reachable() {
+        for status in [404u16, 500] {
+            let result = probe(Some(status)).await;
+            assert!(!result.reachable, "{status} must not count as reachable");
+            assert_eq!(result.latency_ms, None);
+        }
+        // The port is open but nothing answers: the one case a TCP probe gets wrong.
+        assert!(!probe(None).await.reachable);
+    }
+
+    #[tokio::test]
+    async fn probe_is_a_head_against_the_resolve_route_and_tolerates_a_trailing_slash() {
+        let (endpoint, seen, task) = serve(Some(200)).await;
+        let client = probe_client(Duration::from_secs(2)).unwrap();
+        let result = probe_with(&client, "test", &format!("{endpoint}/")).await;
+        let request = seen.await.unwrap();
+        task.abort();
+        assert!(
+            request
+                .starts_with("HEAD /yexiyue/talechime-resources/resolve/main/README.md HTTP/1.1"),
+            "{request}"
+        );
         assert_eq!(
-            choose_recommended_endpoint(&official, &mirror).as_deref(),
+            result.endpoint,
+            format!("{endpoint}/"),
+            "the user's spelling is kept"
+        );
+        assert!(result.reachable);
+    }
+
+    #[test]
+    fn recommends_the_fastest_reachable_source_or_nothing() {
+        let up = |id, endpoint, latency| canned(id, endpoint, true, latency);
+        let down = |id, endpoint| canned(id, endpoint, false, 0);
+        let official = (OFFICIAL_HF_ENDPOINT, 220);
+        let mirror = (MIRROR_HF_ENDPOINT, 45);
+        assert_eq!(
+            choose_recommended(&[
+                up("official", official.0, official.1),
+                up("mirror", mirror.0, mirror.1)
+            ])
+            .as_deref(),
             Some(MIRROR_HF_ENDPOINT)
         );
-
-        let official_fast = probe(OFFICIAL_HF_ENDPOINT, "huggingface.co", true, Some(30));
         assert_eq!(
-            choose_recommended_endpoint(&official_fast, &mirror).as_deref(),
-            Some(OFFICIAL_HF_ENDPOINT)
+            choose_recommended(&[
+                down("official", official.0),
+                up("mirror", mirror.0, mirror.1)
+            ])
+            .as_deref(),
+            Some(MIRROR_HF_ENDPOINT)
+        );
+        assert_eq!(
+            choose_recommended(&[down("official", official.0), down("mirror", mirror.0)]),
+            None
         );
     }
 
     #[test]
-    fn falls_back_when_one_or_both_unreachable() {
-        let off_down = probe(OFFICIAL_HF_ENDPOINT, "huggingface.co", false, None);
-        let mir_up = probe(MIRROR_HF_ENDPOINT, "hf-mirror.com", true, Some(60));
+    fn fallback_prefers_official_then_the_fastest_reachable_mirror() {
+        let up = |id, endpoint, latency| canned(id, endpoint, true, latency);
+        let down = |id, endpoint| canned(id, endpoint, false, 0);
+        let official = (OFFICIAL_HF_ENDPOINT, 900);
+        let mirror = (MIRROR_HF_ENDPOINT, 40);
         assert_eq!(
-            choose_recommended_endpoint(&off_down, &mir_up).as_deref(),
+            pick_fallback(&[
+                up("official", official.0, official.1),
+                up("mirror", mirror.0, mirror.1)
+            ])
+            .as_deref(),
+            Some(OFFICIAL_HF_ENDPOINT)
+        );
+        assert_eq!(
+            pick_fallback(&[
+                down("official", official.0),
+                up("mirror", mirror.0, mirror.1)
+            ])
+            .as_deref(),
             Some(MIRROR_HF_ENDPOINT)
         );
+        assert_eq!(
+            pick_fallback(&[down("official", official.0), down("mirror", mirror.0)]),
+            None
+        );
+    }
 
-        let mir_down = probe(MIRROR_HF_ENDPOINT, "hf-mirror.com", false, None);
-        assert_eq!(choose_recommended_endpoint(&off_down, &mir_down), None);
+    #[test]
+    fn probe_rejects_endpoints_the_settings_would_reject() {
+        for endpoint in [
+            "ftp://hf-mirror.com",
+            "https://user:pw@hf-mirror.com",
+            "hf-mirror.com",
+            "",
+        ] {
+            assert!(parse_endpoint(endpoint).is_none(), "{endpoint:?}");
+        }
     }
 
     #[test]

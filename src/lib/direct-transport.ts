@@ -39,6 +39,7 @@ function directProperties(event: string, properties: unknown) {
 const pending = new Set<AbortController>();
 const MAX_IN_FLIGHT = 32;
 let platform: DesktopPlatform | undefined;
+let internal = false;
 const configured = import.meta.env.TALETWILL_UPDATE_CHANNEL;
 const channel =
   configured === "stable" || configured === "candidate"
@@ -53,8 +54,19 @@ export function observeDesktopPlatform(value: DesktopPlatform) {
     platform = value;
 }
 
+/** The host owns this flag (saved preference or TALETWILL_ANALYTICS_INTERNAL). */
+export function observeInternalInstall(value: boolean) {
+  internal = value;
+}
+
 export function desktopContext() {
-  return { surface: "desktop", channel, os: platform, app_version: version };
+  return {
+    surface: "desktop",
+    channel,
+    os: platform,
+    app_version: version,
+    is_internal: internal,
+  };
 }
 
 export function cancelDirectRequests() {

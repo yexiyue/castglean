@@ -42,19 +42,13 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
-  Field,
-  FieldContent,
   FieldDescription,
-  FieldGroup,
   FieldLabel,
   FieldLegend,
   FieldSet,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  SegmentedControl,
-  type SegmentedControlOption,
-} from "@/components/ui/segmented-control";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 
 import { useCudaRuntime } from "@/hooks/use-cuda-runtime";
 import { errorMessage, useEngineSettings } from "@/hooks/use-engine-settings";
@@ -67,6 +61,7 @@ import { useTtsRecommendation } from "@/hooks/use-tts-recommendation";
 import type {
   ComputeTier,
   DeviceProfile,
+  EndpointProbe,
   InferenceDevice,
   Language,
   PreflightReport,
@@ -114,6 +109,51 @@ function isValidEndpointUrl(value: string): boolean {
   } catch {
     return false;
   }
+}
+
+function hostOf(endpoint: string): string {
+  try {
+    return new URL(endpoint).host;
+  } catch {
+    return endpoint;
+  }
+}
+
+/** The probe the host ran for this source, in the same words wherever it appears. */
+function ProbeStatus({
+  probe,
+  loading,
+}: {
+  probe: EndpointProbe | null | undefined;
+  loading: boolean;
+}) {
+  if (loading) {
+    return (
+      <span className="text-xs text-muted-foreground">
+        <Trans>正在探测连通性…</Trans>
+      </span>
+    );
+  }
+  if (!probe) return null;
+  if (probe.reachable) {
+    return (
+      <span className="flex items-center gap-1.5 text-xs">
+        <CircleCheckIcon aria-hidden="true" className="size-3.5" />
+        <Trans>连接正常</Trans>
+        {probe.latencyMs != null && (
+          <span className="text-muted-foreground tabular-nums">
+            {probe.latencyMs} ms
+          </span>
+        )}
+      </span>
+    );
+  }
+  return (
+    <span className="flex items-center gap-1.5 text-xs text-warning-foreground">
+      <TriangleAlertIcon aria-hidden="true" className="size-3.5" />
+      <Trans>当前网络不可达</Trans>
+    </span>
+  );
 }
 
 function formatDeviceSummary(profile: DeviceProfile): string {
@@ -237,7 +277,8 @@ export function SetupWizard({
     useEngineSettings();
   const [endpointMode, setEndpointMode] = useState<EndpointMode>("official");
   const [customEndpoint, setCustomEndpoint] = useState("");
-  const [tokenDraft, setTokenDraft] = useState("");
+  // Probed on demand; known sources come from the preflight report instead.
+  const [customProbe, setCustomProbe] = useState<EndpointProbe | null>(null);
   const [cacheDirDraft, setCacheDirDraft] = useState<string | null>(null);
   const [savingEndpoint, setSavingEndpoint] = useState(false);
   const [endpointFeedback, setEndpointFeedback] = useState<
@@ -343,11 +384,41 @@ export function SetupWizard({
         ? MIRROR_ENDPOINT
         : customEndpoint.trim() || null;
 
+  // The host judges a custom source with the same request the known sources get.
+  // Only a complete, valid address is probed; an empty draft keeps the save check neutral.
+  useEffect(() => {
+    setCustomProbe(null);
+    if (endpointMode !== "custom") return;
+    const endpoint = customEndpoint.trim();
+    if (!endpoint || !isValidEndpointUrl(endpoint) || !desktop) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void commands
+        .setupProbeEndpoint(endpoint)
+        .then((probe) => {
+          if (!cancelled) setCustomProbe(probe);
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setCustomProbe({
+              id: "custom",
+              endpoint,
+              reachable: false,
+              latencyMs: null,
+            });
+          }
+        });
+    }, 500);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [endpointMode, customEndpoint]);
+
   const envDirty =
     !!engineSettings &&
     (resolvedEndpoint !== (engineSettings.download_endpoint ?? null) ||
-      cacheDirDraft !== null ||
-      tokenDraft.trim().length > 0);
+      cacheDirDraft !== null);
 
   const handlePickCacheDir = async () => {
     if (!isTauri()) return;
@@ -376,7 +447,8 @@ export function SetupWizard({
     try {
       const nextCacheDir = cacheDirDraft ?? engineSettings.cache_dir;
       const cacheChanged = nextCacheDir !== engineSettings.cache_dir;
-      const trimmedToken = tokenDraft.trim();
+      // Every pinned resource is public and credentials never reach a mirror, so the
+      // first run never asks for one; anything already saved is left untouched.
       const updated = await commands.updateEngineSettings(
         {
           expected_revision: engineSettings.revision,
@@ -384,14 +456,11 @@ export function SetupWizard({
           data_dir: engineSettings.data_dir,
           app_cache_dir: engineSettings.app_cache_dir,
           download_endpoint: resolvedEndpoint,
-          download_token: trimmedToken
-            ? { kind: "replace", value: trimmedToken }
-            : { kind: "keep" },
+          download_token: { kind: "keep" },
         },
         crypto.randomUUID(),
       );
       setEngineSettings(updated);
-      setTokenDraft("");
       setCacheDirDraft(null);
       setEndpointFeedback("saved");
       captureAnalyticsEvent("setup_endpoint_saved", {
@@ -519,10 +588,23 @@ export function SetupWizard({
   const displayedCacheDir =
     cacheDirDraft ?? engineSettings?.cache_dir ?? preflight?.cacheDir ?? "—";
 
-  const endpointOptions: readonly SegmentedControlOption<EndpointMode>[] = [
-    { value: "mirror", label: t`国内镜像` },
-    { value: "official", label: t`官方源` },
-    { value: "custom", label: t`自定义` },
+  // Each row shows the probe the host actually ran, so the choice and its status agree.
+  const sourceRows: Array<{
+    mode: EndpointMode;
+    endpoint: string | null;
+    probe: EndpointProbe | null | undefined;
+  }> = [
+    {
+      mode: "official",
+      endpoint: OFFICIAL_ENDPOINT,
+      probe: preflight?.sources.find((probe) => probe.id === "official"),
+    },
+    {
+      mode: "mirror",
+      endpoint: MIRROR_ENDPOINT,
+      probe: preflight?.sources.find((probe) => probe.id === "mirror"),
+    },
+    { mode: "custom", endpoint: null, probe: customProbe },
   ];
 
   const steps = [
@@ -740,52 +822,6 @@ export function SetupWizard({
                         ) : null
                       }
                     />
-                    <CheckRow
-                      tone={
-                        preflightLoading
-                          ? "loading"
-                          : preflight?.official.reachable
-                            ? "pass"
-                            : "warn"
-                      }
-                      label="Hugging Face (huggingface.co)"
-                      detail={
-                        preflightLoading
-                          ? t`正在探测连通性…`
-                          : preflight?.official.reachable
-                            ? t`连接正常`
-                            : t`当前网络不可达，可切换下方国内镜像`
-                      }
-                      meta={
-                        preflight?.official.reachable &&
-                        preflight.official.latencyMs != null
-                          ? `${preflight.official.latencyMs} ms`
-                          : null
-                      }
-                    />
-                    <CheckRow
-                      tone={
-                        preflightLoading
-                          ? "loading"
-                          : preflight?.mirror.reachable
-                            ? "pass"
-                            : "warn"
-                      }
-                      label={<Trans>社区镜像 (hf-mirror.com)</Trans>}
-                      detail={
-                        preflightLoading
-                          ? t`正在探测连通性…`
-                          : preflight?.mirror.reachable
-                            ? t`连接正常`
-                            : t`当前网络不可达`
-                      }
-                      meta={
-                        preflight?.mirror.reachable &&
-                        preflight.mirror.latencyMs != null
-                          ? `${preflight.mirror.latencyMs} ms`
-                          : null
-                      }
-                    />
                   </ul>
                 </section>
 
@@ -796,73 +832,98 @@ export function SetupWizard({
                   >
                     <Trans>下载源配置</Trans>
                   </FieldLegend>
-                  <FieldGroup className="gap-0 divide-y divide-border/60 border-y border-border/60">
-                    <Field orientation="responsive" className="py-3.5">
-                      <FieldContent>
-                        <FieldLabel id="setup-endpoint-label">
-                          <Trans>Hugging Face 端点</Trans>
+                  <FieldDescription className="mb-2">
+                    <Trans>所有本地模型共用此下载源和缓存目录。</Trans>
+                  </FieldDescription>
+                  <RadioGroup
+                    value={endpointMode}
+                    onValueChange={(value) => {
+                      userTouchedEndpoint.current = true;
+                      setEndpointMode(value as EndpointMode);
+                      setEndpointFeedback("idle");
+                    }}
+                    className="divide-y divide-border/60 border-y border-border/60"
+                    aria-label={t`Hugging Face 端点`}
+                  >
+                    {sourceRows.map((row) => {
+                      const selected = endpointMode === row.mode;
+                      const recommended =
+                        row.endpoint != null &&
+                        preflight?.recommendedEndpoint === row.endpoint;
+                      return (
+                        <FieldLabel
+                          key={row.mode}
+                          htmlFor={`setup-endpoint-${row.mode}`}
+                          className={cn(
+                            "flex w-full cursor-pointer items-start gap-3.5 px-1 py-3.5 text-left",
+                            selected ? "bg-muted/40" : "hover:bg-muted/20",
+                          )}
+                        >
+                          <RadioGroupItem
+                            id={`setup-endpoint-${row.mode}`}
+                            value={row.mode}
+                            className="mt-0.5"
+                          />
+                          <span className="min-w-0 flex-1 space-y-1.5">
+                            <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                              {row.mode === "official" ? (
+                                <Trans>官方源</Trans>
+                              ) : row.mode === "mirror" ? (
+                                <Trans>社区镜像</Trans>
+                              ) : (
+                                <Trans>自定义镜像</Trans>
+                              )}
+                              {row.endpoint && (
+                                <span className="font-mono text-xs font-normal text-muted-foreground">
+                                  {hostOf(row.endpoint)}
+                                </span>
+                              )}
+                              {recommended && (
+                                <Badge variant="secondary">
+                                  <Trans>推荐</Trans>
+                                </Badge>
+                              )}
+                            </span>
+                            <span className="block text-xs leading-5 text-muted-foreground">
+                              {row.mode === "official" ? (
+                                <Trans>需要能直接访问官方站点。</Trans>
+                              ) : row.mode === "mirror" ? (
+                                <Trans>
+                                  第三方公益镜像，下载请求会经过它。
+                                </Trans>
+                              ) : (
+                                <Trans>
+                                  填写兼容 Hugging Face 接口的镜像地址。
+                                </Trans>
+                              )}
+                            </span>
+                            {row.mode === "custom" && selected && (
+                              <Input
+                                id="setup-custom-endpoint"
+                                value={customEndpoint}
+                                onChange={(event) => {
+                                  userTouchedEndpoint.current = true;
+                                  setCustomEndpoint(event.target.value);
+                                  setEndpointFeedback("idle");
+                                }}
+                                placeholder="https://hf-mirror.com"
+                                aria-label={t`自定义镜像地址`}
+                                onClick={(event) => event.stopPropagation()}
+                              />
+                            )}
+                          </span>
+                          <span className="shrink-0 self-center">
+                            <ProbeStatus
+                              probe={row.probe}
+                              loading={
+                                row.mode !== "custom" && preflightLoading
+                              }
+                            />
+                          </span>
                         </FieldLabel>
-                        <FieldDescription>
-                          <Trans>所有本地模型共用此下载源和缓存目录。</Trans>
-                        </FieldDescription>
-                      </FieldContent>
-                      <div className="min-w-0 shrink-0">
-                        <SegmentedControl
-                          id="setup-endpoint"
-                          size="sm"
-                          options={endpointOptions}
-                          value={endpointMode}
-                          onValueChange={(value) => {
-                            userTouchedEndpoint.current = true;
-                            setEndpointMode(value);
-                            setEndpointFeedback("idle");
-                          }}
-                          aria-labelledby="setup-endpoint-label"
-                        />
-                      </div>
-                    </Field>
-
-                    {endpointMode === "custom" && (
-                      <Field className="py-3.5">
-                        <FieldLabel htmlFor="setup-custom-endpoint">
-                          <Trans>自定义镜像地址</Trans>
-                        </FieldLabel>
-                        <Input
-                          id="setup-custom-endpoint"
-                          value={customEndpoint}
-                          onChange={(event) => {
-                            userTouchedEndpoint.current = true;
-                            setCustomEndpoint(event.target.value);
-                            setEndpointFeedback("idle");
-                          }}
-                          placeholder="https://hf-mirror.com"
-                        />
-                      </Field>
-                    )}
-
-                    <Field className="py-3.5">
-                      <FieldLabel htmlFor="setup-hf-token">
-                        <Trans>Hugging Face Token（可选）</Trans>
-                      </FieldLabel>
-                      <Input
-                        id="setup-hf-token"
-                        type="password"
-                        value={tokenDraft}
-                        onChange={(event) => {
-                          setTokenDraft(event.target.value);
-                          setEndpointFeedback("idle");
-                        }}
-                        placeholder={
-                          engineSettings?.has_download_token
-                            ? t`已保存访问凭据（留空保持不变）`
-                            : "hf_..."
-                        }
-                      />
-                      <FieldDescription>
-                        <Trans>仅用于访问受限模型，不会发往第三方镜像。</Trans>
-                      </FieldDescription>
-                    </Field>
-                  </FieldGroup>
+                      );
+                    })}
+                  </RadioGroup>
 
                   <div className="mt-3 flex flex-wrap items-center gap-3">
                     <Button

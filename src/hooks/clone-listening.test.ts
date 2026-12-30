@@ -118,6 +118,7 @@ function consent(analyticsEnabled: boolean, disabled = false) {
       analyticsEnabled,
       errorReportingEnabled: true,
       prompted: true,
+      internalInstall: false,
       installId: "device",
     },
     disabled,

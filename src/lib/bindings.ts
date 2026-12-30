@@ -22,8 +22,15 @@ export const commands = {
 	appStateCompleteOnboarding: () => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_complete_onboarding"),
 	appStateResetOnboarding: () => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_reset_onboarding"),
 	appStateSetTelemetry: (analyticsEnabled: boolean, errorReportingEnabled: boolean) => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_set_telemetry", { analyticsEnabled, errorReportingEnabled }),
+	/**
+	 *  Marks this installation as internal. Independent of consent: no install ID is
+	 *  created, no queue is cleared and the error-reporting epoch is left alone.
+	 */
+	appStateSetInternalInstall: (internalInstall: boolean) => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_set_internal_install", { internalInstall }),
 	recordCloneListening: (span: CloneListeningSpan) => __TAURI_INVOKE<void>("record_clone_listening", { span }),
 	setupPreflight: () => __TAURI_INVOKE<PreflightReport_Serialize>("setup_preflight"),
+	/**  Probe one user-supplied endpoint with the same request the known sources get. */
+	setupProbeEndpoint: (endpoint: string) => __TAURI_INVOKE<EndpointProbe_Serialize>("setup_probe_endpoint", { endpoint }),
 	saveListeningBookmark: (bookmark: ListeningBookmark) => __TAURI_INVOKE<null>("save_listening_bookmark", { bookmark }),
 	/**  Resolve result ownership on the host; the visible chapter is never the authority. */
 	chapterAnalysisResultTarget: (projectId: string, resultId: string) => __TAURI_INVOKE<SourceBinding>("chapter_analysis_result_target", { projectId, resultId }),
@@ -468,6 +475,8 @@ export type AppStateSnapshot_Deserialize = {
 	bookmarks: { [key in string]: ListeningBookmark },
 	telemetry: TelemetryPreferences_Deserialize,
 	telemetryDisabled: boolean,
+	/**  Effective internal marking (preference or process flag) for WebView events. */
+	telemetryInternal: boolean,
 };
 
 /**  前端可见的应用状态快照。 */
@@ -478,6 +487,8 @@ export type AppStateSnapshot_Serialize = {
 	bookmarks: { [key in string]: ListeningBookmark },
 	telemetry: TelemetryPreferences_Serialize,
 	telemetryDisabled: boolean,
+	/**  Effective internal marking (preference or process flag) for WebView events. */
+	telemetryInternal: boolean,
 };
 
 export type Arrangement = {
@@ -1630,15 +1641,15 @@ export type EffectiveGender = {
 export type EndpointProbe = EndpointProbe_Serialize | EndpointProbe_Deserialize;
 
 export type EndpointProbe_Deserialize = {
+	id: string,
 	endpoint: string,
-	host: string,
 	reachable: boolean,
 	latencyMs?: number | null,
 };
 
 export type EndpointProbe_Serialize = {
+	id: string,
 	endpoint: string,
-	host: string,
 	reachable: boolean,
 	latencyMs: number | null,
 };
@@ -2573,8 +2584,8 @@ export type PreflightReport_Deserialize = {
 	deviceProfile: DeviceProfile_Deserialize,
 	cacheDir: string,
 	diskFreeGb: number | null,
-	official: EndpointProbe_Deserialize,
-	mirror: EndpointProbe_Deserialize,
+	/**  One entry per known source, in table order. */
+	sources: EndpointProbe_Deserialize[],
 	recommendedEndpoint?: string | null,
 };
 
@@ -2585,8 +2596,8 @@ export type PreflightReport_Serialize = {
 	deviceProfile: DeviceProfile_Serialize,
 	cacheDir: string,
 	diskFreeGb: number | null,
-	official: EndpointProbe_Serialize,
-	mirror: EndpointProbe_Serialize,
+	/**  One entry per known source, in table order. */
+	sources: EndpointProbe_Serialize[],
 	recommendedEndpoint: string | null,
 };
 
@@ -3563,6 +3574,11 @@ export type TelemetryPreferences = TelemetryPreferences_Serialize | TelemetryPre
 export type TelemetryPreferences_Deserialize = {
 	analyticsEnabled?: boolean,
 	errorReportingEnabled?: boolean,
+	/**
+	 *  Tags every event with `is_internal=true` so dashboards can exclude this
+	 *  installation. Never changes whether or where anything is sent.
+	 */
+	internalInstall?: boolean,
 	prompted?: boolean,
 	installId?: string | null,
 };
@@ -3571,6 +3587,11 @@ export type TelemetryPreferences_Deserialize = {
 export type TelemetryPreferences_Serialize = {
 	analyticsEnabled: boolean,
 	errorReportingEnabled: boolean,
+	/**
+	 *  Tags every event with `is_internal=true` so dashboards can exclude this
+	 *  installation. Never changes whether or where anything is sent.
+	 */
+	internalInstall: boolean,
 	prompted: boolean,
 	installId: string | null,
 };

@@ -122,7 +122,13 @@ impl Delivery {
         None
     }
 
-    pub(super) async fn deliver(&self, config: &PostHogConfig, id: &str, mut item: Pending) {
+    pub(super) async fn deliver(
+        &self,
+        config: &PostHogConfig,
+        id: &str,
+        mut item: Pending,
+        internal: bool,
+    ) {
         let Ok(client) = http_client() else { return };
         let mut body = build_payload(
             &config.api_key,
@@ -137,6 +143,7 @@ impl Delivery {
                 .into_iter()
                 .collect(),
             },
+            internal,
         );
         body["uuid"] = json!(item.uuid);
         body["properties"]["app_version"] = json!(item.app_version);

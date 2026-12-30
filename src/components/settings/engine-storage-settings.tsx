@@ -690,7 +690,9 @@ export function EngineStorageSettings({
                   />
                   <FieldDescription id="engine-token-description">
                     <Trans>
-                      凭据仅保存在本机应用配置目录，不写入工程或日志。
+                      凭据仅保存在本机应用配置目录，不写入工程或日志，且只发送至
+                      huggingface.co
+                      官方源，不会发往任何镜像。应用自带的全部模型都无需凭据。
                     </Trans>
                   </FieldDescription>
                   {settings?.has_download_token && (
