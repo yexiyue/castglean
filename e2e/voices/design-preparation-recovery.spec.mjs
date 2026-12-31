@@ -160,7 +160,7 @@ test("cache change replaces both rows and ignores late design messages", async (
   const change = await page.evaluate(() =>
     window.fixture.calls.find(c => c.command === "update_engine_settings").args.settings,
   );
-  expect(change.download_endpoint).toBeNull();
+  expect(change.download_strategy).toEqual({kind:"auto"});
   await click("退出设置");
   await tab("音色设计");
   await expect(page.locator("tbody")).toContainText("未下载");

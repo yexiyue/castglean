@@ -3,17 +3,16 @@ import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { AppState } from "@/components/app-state";
 import { LoaderCircleIcon } from "@/components/icons";
-import {
-  DownloadSourceSelect,
-  OFFICIAL_ENDPOINT,
-  useDownloadSourceDraft,
-} from "@/components/models/download-source-select";
+import { DownloadStrategyEditor } from "@/components/models/download-strategy-editor";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { FieldDescription, FieldError, FieldSet } from "@/components/ui/field";
+import { FieldSet } from "@/components/ui/field";
+import {
+  useDownloadDraft,
+  useDownloadStrategy,
+} from "@/hooks/use-download-strategy";
 import { errorMessage, useEngineSettings } from "@/hooks/use-engine-settings";
 import { invalidateModelCache } from "@/hooks/use-model-resources";
-import { useSetupPreflight } from "@/hooks/use-setup-preflight";
 import type { EngineSettingsChange, EngineSettingsView } from "@/lib/bindings";
 import { commands, type StorageLocations } from "@/lib/bindings";
 import { useDesktopSession } from "@/lib/desktop-session";
@@ -48,27 +47,20 @@ export function EngineSettingsSection({
     >
   >({});
   const hasDirectoryDraft = Object.keys(draft).length > 0;
-  const sourceDraft = useDownloadSourceDraft();
+  const sourceDraft = useDownloadDraft();
   const [pendingSave, setPendingSave] = useState<SaveOperation | null>(null);
+  const editing = sourceDraft.edited || hasDirectoryDraft || !!pendingSave;
   const {
     settings,
     error: loadError,
     setSettings,
-  } = useEngineSettings(
-    active && !sourceDraft.edited && !hasDirectoryDraft && !pendingSave,
+  } = useEngineSettings(active && !editing, !active && !editing);
+  const source = useDownloadStrategy(
+    sourceDraft,
+    settings?.download_strategy,
+    active,
   );
-  const {
-    report: preflight,
-    loading: checking,
-    failed: probeFailed,
-  } = useSetupPreflight(active);
-  const savedEndpoint = settings?.download_endpoint ?? OFFICIAL_ENDPOINT;
-  const source = sourceDraft.resolve(
-    settings ? savedEndpoint : null,
-    preflight,
-    settings?.automatic_weight_sources,
-  );
-  const [invalid, setInvalid] = useState(false);
+
   const [locations, setLocations] = useState<StorageLocations | null>(null);
   const [locationsError, setLocationsError] = useState<string | null>(null);
   useEffect(() => {
@@ -129,14 +121,7 @@ export function EngineSettingsSection({
     (current?.cache_dir !== settings.cache_dir ||
       current?.data_dir !== settings.data_dir ||
       current?.app_cache_dir !== settings.app_cache_dir);
-  const sourceDirty =
-    !!settings &&
-    sourceDraft.edited &&
-    (source.invalid || source.endpoint !== savedEndpoint);
-  const automaticDirty =
-    !!settings &&
-    source.automatic !== (settings.automatic_weight_sources ?? true);
-  const dirty = sourceDirty || automaticDirty || storageDirty;
+  const dirty = source.dirty || storageDirty;
   const unsaved = dirty || locked;
 
   // Reverted edits must not mask a later change made in the setup wizard.
@@ -212,7 +197,6 @@ export function EngineSettingsSection({
   function clearDraft() {
     setDraft({});
     sourceDraft.reset();
-    setInvalid(false);
   }
 
   function discard() {
@@ -223,8 +207,7 @@ export function EngineSettingsSection({
 
   function save() {
     if (!dirty || !current || !settings || locked || savingRef.current) return;
-    if (source.invalid) {
-      setInvalid(true);
+    if (!source.strategy || source.blocked) {
       source.input.current?.focus();
       return;
     }
@@ -236,12 +219,7 @@ export function EngineSettingsSection({
         cache_dir: current.cache_dir,
         data_dir: current.data_dir,
         app_cache_dir: current.app_cache_dir,
-        automatic_weight_sources: automaticDirty
-          ? source.automatic
-          : settings.automatic_weight_sources,
-        download_endpoint: sourceDirty
-          ? source.endpoint
-          : settings.download_endpoint,
+        download_strategy: source.strategy,
       },
     };
     setPendingSave(operation);
@@ -296,7 +274,11 @@ export function EngineSettingsSection({
                 >
                   <Trans>放弃修改</Trans>
                 </Button>
-                <Button type="submit" form={formId} disabled={locked}>
+                <Button
+                  type="submit"
+                  form={formId}
+                  disabled={locked || (source.blocked && !source.invalid)}
+                >
                   {saving ? (
                     <Trans comment="正在保存设置">保存中…</Trans>
                   ) : (
@@ -414,27 +396,11 @@ export function EngineSettingsSection({
         >
           <div className="min-w-0 space-y-2 border-b border-border/60 pt-2 pb-3">
             {active && (
-              <DownloadSourceSelect
-                report={preflight}
-                loading={checking}
-                disabled={!settings || locked}
+              <DownloadStrategyEditor
                 source={source}
-                errorId={invalid ? `${formId}-error` : undefined}
-                onChange={() => {
-                  setFeedback("idle");
-                  setInvalid(false);
-                }}
+                disabled={!settings || locked}
+                onChange={() => setFeedback("idle")}
               />
-            )}
-            {invalid && (
-              <FieldError id={`${formId}-error`}>
-                <Trans>请输入不含内嵌凭据的有效 HTTP 或 HTTPS 地址。</Trans>
-              </FieldError>
-            )}
-            {probeFailed && (
-              <FieldDescription role="alert">
-                <Trans>下载源检测失败，请稍后重试。</Trans>
-              </FieldDescription>
             )}
           </div>
           <EngineStorageSettings

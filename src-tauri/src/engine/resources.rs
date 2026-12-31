@@ -22,6 +22,7 @@ use super::{
 
 mod channel;
 mod gate;
+mod transfer;
 pub(crate) use channel::EngineThread;
 use channel::Message;
 use channel::{EngineRequest, StopAction, respond};
@@ -580,12 +581,12 @@ async fn begin_prepare(
         return Ok(PrepareOutcome::AlreadyPreparing);
     }
 
-    let (config, automatic) = state
+    let (config, strategy) = state
         .settings()
         .and_then(|settings| {
             Ok((
                 settings.download_config(&state.default_cache_dir)?,
-                settings.use_weight_sources(),
+                settings.download_strategy,
             ))
         })
         .map_err(|error| {
@@ -593,7 +594,7 @@ async fn begin_prepare(
             "无法读取资源设置"
         })?;
     let (inventory, transfer) = resolved
-        .plan_download(&registry, &config, automatic)
+        .plan_download(&registry, &config, &strategy)
         .await
         .map_err(|error| {
             report_model_failure(app, &key.0, inventory::classify_failure(&error));
@@ -654,73 +655,20 @@ async fn begin_prepare(
     let active_tasks = tasks.clone();
     let downloads = registry.downloads().clone();
     let prepare_started = std::time::Instant::now();
-    let configured = TransferSource::configured(config.endpoint);
+    let configured = TransferSource::configured(config.endpoint.clone());
     let mut source = configured.clone();
-    let approved = transfer.missing_identities();
     let handle = tokio::task::spawn_local(async move {
         let key = (task_backend.clone(), task_model.clone());
         let mut registry = registry;
-        let mut result = run_transfer(
-            &app,
+        let result = transfer::ConfirmedTransfer {
+            app: &app,
+            tasks: &active_tasks,
+            key: &key,
             task_id,
-            &key,
-            &registry,
-            transfer,
-            (ready_before, progress_total),
-            &source,
-        )
-        .await;
-        if let Err(error) = &result
-            && let Some(from) = fallback_source(
-                source.endpoint.as_deref(),
-                error,
-                registry.downloads().checkpoint_failed(),
-            )
-            && let Some(alternative) = crate::setup::fallback_endpoint(from).await
-        {
-            source = TransferSource {
-                endpoint: Some(alternative.clone()),
-                fallback_from: Some(from),
-                progress: source.progress.clone(),
-            };
-            result = async {
-                let (next_registry, next_transfer, missing) =
-                    prepare_fallback(&app, &task_backend, &task_model, alternative).await?;
-                // An external cache change must not silently expand the approved transfer.
-                anyhow::ensure!(
-                    missing <= missing_total
-                        && next_transfer.missing_identities().is_subset(&approved)
-                        && registry.root() == next_registry.root()
-                        && registry.cache() == next_registry.cache()
-                        && registry.downloads().cache_dir()
-                            == next_registry.downloads().cache_dir(),
-                    PlanChanged
-                );
-                registry = next_registry;
-                {
-                    let mut tasks = active_tasks.borrow_mut();
-                    let task = tasks
-                        .get_mut(&key)
-                        .filter(|t| source.owns(t))
-                        .ok_or(PlanChanged)?;
-                    task.kind = TaskKind::Download(registry.downloads().clone(), source.clone());
-                }
-                let ready = progress_total - missing;
-                download_baseline(&task_backend, &task_model, ready, progress_total)
-                    .publish_for(&app, task_id);
-                run_transfer(
-                    &app,
-                    task_id,
-                    &key,
-                    &registry,
-                    next_transfer,
-                    (ready, progress_total),
-                    &source,
-                )
-                .await
-            }
-            .await;
+            total: progress_total,
         }
+        .execute(&strategy, &mut registry, transfer, &mut source)
+        .await;
         let next = match result {
             Ok(status) => inventory::from_engine(status),
             Err(error) => {
@@ -906,7 +854,7 @@ fn configured_source(app: &tauri::AppHandle) -> TransferSource {
         app.state::<EngineState>()
             .settings()
             .ok()
-            .and_then(|s| s.download_endpoint),
+            .and_then(|s| s.download_strategy.endpoint().map(str::to_owned)),
     )
 }
 
@@ -926,6 +874,7 @@ fn download_baseline(backend: &str, model: &str, ready: u64, total: u64) -> Mode
             remaining_seconds: None,
             stalled: false,
             activity: Some(super::DownloadActivity {
+                switched: false,
                 platform: None,
                 phase: super::DownloadPhase::Connecting,
                 received_bytes: None,
@@ -935,68 +884,6 @@ fn download_baseline(backend: &str, model: &str, ready: u64, total: u64) -> Mode
             }),
         },
     )
-}
-
-/// One transfer to completion, forwarding progress only while it runs, then re-inventory.
-async fn run_transfer(
-    app: &tauri::AppHandle,
-    task_id: u32,
-    key: &(String, String),
-    registry: &talechime::Registry,
-    transfer: talechime::ResourcePlan,
-    (ready_before, total): (u64, u64),
-    source: &TransferSource,
-) -> anyhow::Result<talechime::ResourceStatus> {
-    let (tx, rx) = tokio::sync::watch::channel(Default::default());
-    *source.progress.borrow_mut() = Some(TransferReader {
-        ready: ready_before,
-        rx: rx.clone(),
-    });
-    let plain = super::config::allow_plain_http(source.endpoint.as_deref());
-    // Forwarding belongs to this task and drops with cancellation.
-    let forward = super::progress::forward(rx, |resource, metrics| {
-        ModelResourceUpdate::progress(
-            &key.0,
-            &key.1,
-            (ready_before + metrics.downloaded) as f64,
-            total.max(ready_before + metrics.downloaded) as f64,
-            resource,
-        )
-        .with_metrics(metrics)
-        .publish_for(app, task_id);
-    });
-    let (result, ()) = tokio::join!(transfer.prepare_observed(plain, tx), forward);
-    result?;
-    status(registry, &key.0, &key.1).await
-}
-
-/// The known mirror a rate-limited transfer may leave: never the official source,
-/// never a custom endpoint, never after a local checkpoint failure.
-fn fallback_source(
-    endpoint: Option<&str>,
-    error: &anyhow::Error,
-    checkpoint_failed: bool,
-) -> Option<&'static str> {
-    let source = crate::engine::config::known_source_id(endpoint)?;
-    (source != "official"
-        && !checkpoint_failed
-        && inventory::classify_failure(error) == super::PrepareFailure::RateLimited)
-        .then_some(source)
-}
-
-/// Rebuild the registry against another known source and plan what is still missing.
-async fn prepare_fallback(
-    app: &tauri::AppHandle,
-    backend: &str,
-    model: &str,
-    endpoint: String,
-) -> anyhow::Result<(talechime::Registry, talechime::ResourcePlan, u64)> {
-    let state = app.state::<EngineState>();
-    let (registry, config) = state.registry_at(endpoint)?;
-    let target = Target::resolve(&registry, backend, Some(model))?;
-    // A 429 fallback must not re-enter the platform race.
-    let (inventory, transfer) = target.plan_download(&registry, &config, false).await?;
-    Ok((registry, transfer, inventory.missing_bytes))
 }
 
 fn checkpoint_failure(
@@ -1111,7 +998,6 @@ mod tests {
 #[cfg(test)]
 mod fallback_tests {
     use super::*;
-    use talechime::DownloadFailure;
 
     #[tokio::test]
     async fn all_three_plans_start_with_a_frozen_subset_and_anonymous_observation()
@@ -1137,10 +1023,22 @@ mod fallback_tests {
             ("emotion", "roberta-multilabel-28-3-classes"),
         ] {
             let target = Target::resolve(&registry, backend, Some(model))?;
-            let (_, plan) = target.plan_download(&registry, &config, false).await?;
+            let (_, plan) = target
+                .plan_download(
+                    &registry,
+                    &config,
+                    &crate::download_sources::DownloadStrategy::fixed(config.endpoint.clone()),
+                )
+                .await?;
             let ids = plan.missing_identities();
             assert!(!ids.is_empty());
-            let (_, again) = target.plan_download(&registry, &config, false).await?;
+            let (_, again) = target
+                .plan_download(
+                    &registry,
+                    &config,
+                    &crate::download_sources::DownloadStrategy::fixed(config.endpoint.clone()),
+                )
+                .await?;
             assert_eq!(ids, again.missing_identities());
             let (tx, mut rx) = tokio::sync::watch::channel(talechime::TransferSnapshot::new());
             tokio::select! {
@@ -1164,7 +1062,7 @@ mod fallback_tests {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("settings.json");
         let before = crate::engine::config::EngineSettings {
-            download_endpoint: Some(crate::setup::MIRROR_HF_ENDPOINT.into()),
+            download_strategy: crate::download_sources::DownloadStrategy::Auto,
             ..Default::default()
         };
         crate::engine::config::save(&path, &before).unwrap();
@@ -1175,7 +1073,7 @@ mod fallback_tests {
             root.path().join("app-cache"),
         );
         let cache = state.download_config().unwrap().cache_dir;
-        let endpoint = crate::setup::OFFICIAL_HF_ENDPOINT;
+        let endpoint = crate::download_sources::OFFICIAL_HF_ENDPOINT;
         let (registry, config) = state.registry_at(endpoint.to_owned()).unwrap();
         assert_eq!(config.endpoint.as_deref(), Some(endpoint));
         assert!(config.token.is_none());
@@ -1187,7 +1085,7 @@ mod fallback_tests {
     #[test]
     fn completion_and_checkpoint_failure_use_the_same_source() {
         let source = TransferSource {
-            endpoint: Some(crate::setup::OFFICIAL_HF_ENDPOINT.into()),
+            endpoint: Some(crate::download_sources::OFFICIAL_HF_ENDPOINT.into()),
             fallback_from: Some("mirror"),
             progress: Default::default(),
         };
@@ -1197,7 +1095,7 @@ mod fallback_tests {
         assert!(matches!(
             source.failure("kokoro", super::super::PrepareFailure::Disk),
             crate::telemetry::Failure::Model {
-                endpoint: Some(crate::setup::OFFICIAL_HF_ENDPOINT),
+                endpoint: Some(crate::download_sources::OFFICIAL_HF_ENDPOINT),
                 fallback_from: Some("mirror"),
                 ..
             }
@@ -1207,84 +1105,5 @@ mod fallback_tests {
         assert_eq!(custom["endpoint_type"], "custom");
         assert!(custom.get("fallback_from").is_none());
         assert!(!custom.to_string().contains("private.example"));
-    }
-
-    fn limited() -> anyhow::Error {
-        anyhow::Error::new(DownloadFailure::RateLimited).context("download failed")
-    }
-
-    fn down() -> anyhow::Error {
-        anyhow::Error::new(DownloadFailure::Network("reset".into())).context("download failed")
-    }
-
-    #[test]
-    fn a_rate_limited_known_mirror_may_fall_back() {
-        let from = fallback_source(Some("https://hf-mirror.com"), &limited(), false);
-        assert_eq!(from, Some("mirror"));
-        assert_eq!(
-            fallback_source(Some("https://hf-mirror.com/"), &limited(), false),
-            Some("mirror")
-        );
-    }
-
-    #[test]
-    fn net_mirror_is_known_and_retains_anonymous_file_support() {
-        use crate::engine::config::allow_plain_http;
-        assert!(!allow_plain_http(None));
-        assert!(!allow_plain_http(Some(crate::setup::MIRROR_HF_ENDPOINT)));
-        assert!(allow_plain_http(Some("https://other.example/dir")));
-        for url in [crate::setup::NET_HF_ENDPOINT, "https://HF-MIRROR.net:443/"] {
-            assert!(allow_plain_http(Some(url)));
-            assert_eq!(
-                fallback_source(Some(url), &limited(), false),
-                Some("mirror_net")
-            );
-            assert_eq!(fallback_source(Some(url), &limited(), true), None);
-            assert_eq!(fallback_source(Some(url), &down(), false), None);
-            assert_eq!(crate::telemetry::endpoint_type(Some(url)), "mirror");
-        }
-    }
-
-    #[test]
-    fn official_and_custom_sources_never_fall_back() {
-        assert_eq!(fallback_source(None, &limited(), false), None);
-        assert_eq!(
-            fallback_source(Some("https://huggingface.co"), &limited(), false),
-            None
-        );
-        assert_eq!(
-            fallback_source(Some("https://mirror.corp.internal/hf"), &limited(), false),
-            None
-        );
-        for custom in [
-            "https://hf-mirror.net/custom",
-            "http://hf-mirror.net",
-            "https://hf-mirror.net:8443",
-            "https://hf-mirror.net.example.org",
-            "https://alpha.hf-mirror.com",
-            "https://beta.hf-mirror.com",
-            "http://hf-mirror.com",
-            "https://hf-mirror.com:8443",
-            "https://hf-mirror.com/custom",
-        ] {
-            assert_eq!(fallback_source(Some(custom), &limited(), false), None);
-        }
-        // A look-alike host is not the known mirror.
-        assert_eq!(
-            fallback_source(Some("https://hf-mirror.com.example.net"), &limited(), false),
-            None
-        );
-    }
-
-    #[test]
-    fn other_reasons_and_checkpoint_failures_never_fall_back() {
-        assert_eq!(
-            fallback_source(Some("https://hf-mirror.com"), &down(), false),
-            None
-        );
-        assert_eq!(
-            fallback_source(Some("https://hf-mirror.com"), &limited(), true),
-            None
-        );
     }
 }

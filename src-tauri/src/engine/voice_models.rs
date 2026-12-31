@@ -188,8 +188,10 @@ mod tests {
     async fn prepare_and_verify_voice_models() -> anyhow::Result<()> {
         let root = PathBuf::from(std::env::var_os("TALETWILL_TEST_MODEL_ROOT").unwrap());
         let state = host(&root);
-        state.settings.lock().unwrap().download_endpoint =
-            Some(std::env::var("TALETWILL_TEST_ENDPOINT")?);
+        state.settings.lock().unwrap().download_strategy =
+            crate::download_sources::DownloadStrategy::fixed(Some(std::env::var(
+                "TALETWILL_TEST_ENDPOINT",
+            )?));
         let registry = state.registry()?;
         for model in all().filter(|model| {
             std::env::var_os("TALETWILL_TEST_ECAPA_ONLY").is_none()
@@ -201,7 +203,7 @@ mod tests {
                 .plan_download(
                     &registry,
                     &state.download_config()?,
-                    state.settings()?.use_weight_sources(),
+                    &state.settings()?.download_strategy,
                 )
                 .await?;
             assert_eq!(preview.fingerprint, confirmed.fingerprint);

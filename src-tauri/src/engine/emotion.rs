@@ -250,8 +250,11 @@ mod tests {
         assert!(available(cache));
         assert!(load_classifier(cache).is_err());
         let listener = TcpListener::bind("127.0.0.1:0")?;
-        state.settings.lock().unwrap().download_endpoint =
-            Some(format!("http://{}", listener.local_addr()?));
+        state.settings.lock().unwrap().download_strategy =
+            crate::download_sources::DownloadStrategy::fixed(Some(format!(
+                "http://{}",
+                listener.local_addr()?
+            )));
         let registry = state.registry()?;
         let target = Target::resolve(&registry, BACKEND, Some(MODEL))?;
         let preview = preparation::plan(&state, BACKEND, Some(MODEL)).await?;
@@ -259,7 +262,7 @@ mod tests {
             .plan_download(
                 &registry,
                 &state.download_config()?,
-                state.settings()?.use_weight_sources(),
+                &state.settings()?.download_strategy,
             )
             .await?;
         assert_eq!(inventory.fingerprint, preview.fingerprint);

@@ -36,9 +36,9 @@ flowchart TD
 
 ## 传输策略与数据完整性
 
-2026-12-31，三类准备计划统一使用 `prepare_observed`。官方与 hf-mirror.com 走原 Hub 解析，hf-mirror.net 和用户自定义地址可按 `{base}/{owner}/{repo}/resolve/{commit}/{filename}` 同源提供文件。支持缺 Hub 头和 HEAD 405/501。确认范围取完整缺失身份集合，镜像限流回退只接受原集合的子集并复核全部目录。见[来源规则](../knowledge/decisions/download-sources.md)。
+2026-12-31，三类准备计划统一使用 `prepare_observed`。官方与 hf-mirror.com 走原 Hub 解析，hf-mirror.net 和用户自定义地址可按 `{base}/{owner}/{repo}/resolve/{commit}/{filename}` 同源提供文件。支持缺 Hub 头和 HEAD 405/501。确认范围取完整缺失身份集合，自动选源和限流回退只接受原集合的子集并复核全部目录。见[来源规则](../knowledge/decisions/download-sources.md)。
 
-[权重路由](../../openspec/changes/route-pinned-platform-weights/design.md)的有效开关加入确认指纹。每个已确认的首次计划显式设置 `with_automatic_weight_sources`，备用主源计划关闭。只为命中映射的缺失权重竞争样本，失败后按原文件断点接替，最后回主源。主源的 Auto 传输规则继续适用。下载活动中的 `platform` 只用于当前文件的传输提示，切回主源清空。
+[统一下载策略](../../openspec/changes/unify-download-strategy/design.md)将完整策略加入确认指纹。盘点与预览不访问网络，已确认且有缺失文件的自动任务才重新探测。首轮自动计划开启 `with_automatic_weight_sources`，其他策略和限流备用计划均关闭。只为命中映射的缺失权重竞争样本，失败后按原文件断点接替，最后回主源。下载活动中的 `platform` 表示当前平台或主源类别，`switched` 表示主源发生了临时回退。不向进度事件写入自定义地址。
 
 宿主每次尝试独立扣除恢复基线，按有效覆盖估速。五秒无增长仅撤回估算，暂停使用已同步量。传输优先于连接、校验和发布。并发校验只合并正在校验文件的读取量和大小，发布后重新盘点。
 

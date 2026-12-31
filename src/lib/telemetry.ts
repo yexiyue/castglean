@@ -9,8 +9,8 @@ import type {
 } from "@/lib/bindings";
 import { desktopPostHogConfig } from "@/lib/posthog-config";
 import {
-  type DirectEvents,
   cancelDirectRequests,
+  type DirectEvents,
   desktopContext,
   isDirectEvent,
   observeInternalInstall,
@@ -18,7 +18,7 @@ import {
 } from "./direct-transport";
 import { sanitizeRoutePath } from "./telemetry-route";
 
-export type SetupEndpointType = "official" | "mirror" | "custom";
+export type SetupEndpointType = "auto" | "official" | "mirror" | "custom";
 
 export type ListeningContext = {
   mode: ChapterAudioMode;

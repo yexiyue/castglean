@@ -19,13 +19,9 @@ import {
   CudaDetail,
 } from "@/components/models/cuda-runtime-control";
 import {
-  DownloadSourceSelect,
-  OFFICIAL_ENDPOINT,
-  sourceChoice,
-  sourceHost,
-  sourceMode,
-  useDownloadSourceDraft,
-} from "@/components/models/download-source-select";
+  DownloadStrategyEditor,
+  useStrategyLabels,
+} from "@/components/models/download-strategy-editor";
 import { ModelPreparationDialog } from "@/components/models/model-preparation-dialog";
 import { usePreparationControls } from "@/components/models/prepare-actions";
 import {
@@ -43,7 +39,11 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useCudaRuntime } from "@/hooks/use-cuda-runtime";
-import { errorMessage, useEngineSettings } from "@/hooks/use-engine-settings";
+import {
+  useDownloadDraft,
+  useDownloadStrategy,
+} from "@/hooks/use-download-strategy";
+import { useEngineSettings } from "@/hooks/use-engine-settings";
 import {
   invalidateModelCache,
   useModelResources,
@@ -82,7 +82,7 @@ const STEP_NAMES = [
 ] as const;
 
 type StepIndex = 0 | 1 | 2 | 3;
-type CheckTone = "loading" | "pass" | "warn" | "fail";
+type CheckTone = "neutral" | "loading" | "pass" | "warn" | "fail";
 
 function formatDeviceSummary(profile: DeviceProfile): string {
   const parts: string[] = [];
@@ -110,7 +110,7 @@ function CheckRow({
   action?: React.ReactNode;
 }) {
   const icon =
-    tone === "loading" ? (
+    tone === "neutral" ? null : tone === "loading" ? (
       <LoaderCircleIcon
         aria-hidden="true"
         className="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground"
@@ -196,7 +196,7 @@ export function SetupWizard({
     });
   }, [step]);
 
-  // Step 1: Preflight + HF 镜像 + 缓存目录
+  // Step 1: Preflight + 下载策略 + 缓存目录
   const {
     report: preflight,
     loading: preflightLoading,
@@ -206,11 +206,11 @@ export function SetupWizard({
   const cuda = useCudaRuntime(step === 0);
   const { settings: engineSettings, setSettings: setEngineSettings } =
     useEngineSettings();
-  const sourceDraft = useDownloadSourceDraft();
+  const sourceDraft = useDownloadDraft();
   const [cacheDirDraft, setCacheDirDraft] = useState<string | null>(null);
   const [savingEndpoint, setSavingEndpoint] = useState(false);
   const [endpointFeedback, setEndpointFeedback] = useState<
-    "idle" | "saved" | { error: string }
+    "idle" | { error: string }
   >("idle");
 
   // Step 2: 朗读模型推荐（零配置，按本机算力与内存自动挑选）
@@ -245,23 +245,17 @@ export function SetupWizard({
     if (contentRef.current) contentRef.current.scrollTop = 0;
   };
 
-  const source = sourceDraft.resolve(
-    engineSettings?.download_endpoint ?? preflight?.recommendedEndpoint,
-    preflight,
-    engineSettings?.automatic_weight_sources,
+  const source = useDownloadStrategy(
+    sourceDraft,
+    engineSettings?.download_strategy,
+    step === 0,
   );
-  const {
-    selected: selectedSource,
-    invalid: customInvalid,
-    endpoint: resolvedEndpoint,
-  } = source;
-  const endpointMode = sourceMode(sourceChoice(resolvedEndpoint, preflight));
-
+  const { summary } = useStrategyLabels();
+  const savedStrategy = summary(engineSettings?.download_strategy);
   const envDirty =
-    !!engineSettings &&
-    (resolvedEndpoint !== (engineSettings.download_endpoint ?? null) ||
-      source.automatic !== (engineSettings.automatic_weight_sources ?? true) ||
-      cacheDirDraft !== null);
+    source.dirty ||
+    (cacheDirDraft !== null && cacheDirDraft !== engineSettings?.cache_dir);
+  const cannotContinue = envDirty && source.blocked;
 
   const handlePickCacheDir = async () => {
     if (!isTauri()) return;
@@ -278,14 +272,7 @@ export function SetupWizard({
   };
 
   const handleSaveEnvironment = async (): Promise<boolean> => {
-    if (!engineSettings) return true;
-    if (customInvalid) {
-      source.input.current?.focus();
-      setEndpointFeedback({
-        error: t`请输入有效的 HTTP/HTTPS 镜像地址。`,
-      });
-      return false;
-    }
+    if (!engineSettings || !source.strategy || source.blocked) return false;
     setSavingEndpoint(true);
     setEndpointFeedback("idle");
     try {
@@ -297,17 +284,16 @@ export function SetupWizard({
           cache_dir: nextCacheDir,
           data_dir: engineSettings.data_dir,
           app_cache_dir: engineSettings.app_cache_dir,
-          download_endpoint: resolvedEndpoint,
-          automatic_weight_sources: source.automatic,
+          download_strategy: source.strategy,
         },
         crypto.randomUUID(),
       );
       setEngineSettings(updated);
       setCacheDirDraft(null);
-      setEndpointFeedback("saved");
-      if (endpointMode) {
+      sourceDraft.reset();
+      if (source.dirty) {
         captureAnalyticsEvent("setup_endpoint_saved", {
-          endpoint_type: endpointMode,
+          endpoint_type: source.strategy.kind,
         });
       }
       if (cacheChanged) {
@@ -317,7 +303,12 @@ export function SetupWizard({
       }
       return true;
     } catch (cause) {
-      setEndpointFeedback({ error: errorMessage(cause) });
+      setEndpointFeedback({
+        error:
+          cause === "Conflict"
+            ? t`设置已变化，请重新打开向导后再试。`
+            : t`未能确认保存结果，请检查下载地址和缓存目录后重试。`,
+      });
       return false;
     } finally {
       setSavingEndpoint(false);
@@ -438,11 +429,8 @@ export function SetupWizard({
 
   const steps = [
     {
-      label: t`环境与镜像`,
-      hint:
-        selectedSource === "custom"
-          ? t`自定义镜像`
-          : sourceHost(selectedSource),
+      label: t`环境与下载`,
+      hint: savedStrategy,
     },
     {
       label: t`本地模型`,
@@ -463,7 +451,7 @@ export function SetupWizard({
 
   const advanceTo = async (next: StepIndex) => {
     if (savingEndpoint || next === step) return;
-    if (step === 0 && (envDirty || customInvalid)) {
+    if (step === 0 && envDirty) {
       const ok = await handleSaveEnvironment();
       if (!ok) return;
     }
@@ -488,6 +476,9 @@ export function SetupWizard({
               type="button"
               variant={active ? "secondary" : "ghost"}
               aria-current={active ? "step" : undefined}
+              disabled={
+                savingEndpoint || (step === 0 && cannotContinue && idx !== 0)
+              }
               onClick={() => void advanceTo(idx as StepIndex)}
               className="h-auto min-h-11 w-full min-w-0 justify-start gap-2.5 px-2.5 py-2 text-left"
             >
@@ -521,15 +512,15 @@ export function SetupWizard({
         <main ref={contentRef} className="min-h-0 flex-1 overflow-y-auto p-6">
           <div className="mx-auto w-full max-w-2xl">
             {step === 0 && (
-              <div className="space-y-8">
+              <div className="space-y-6">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1">
                     <h2 className="text-lg font-semibold">
-                      <Trans>环境检测与 Hugging Face 镜像</Trans>
+                      <Trans>环境与下载</Trans>
                     </h2>
                     <p className="text-sm text-muted-foreground">
                       <Trans>
-                        检测本机环境、缓存空间与下载源连通性，默认推荐使用更快的端点。
+                        确认设备和存储空间。下一步可选择要下载的模型。
                       </Trans>
                     </p>
                   </div>
@@ -544,7 +535,7 @@ export function SetupWizard({
                     }}
                   >
                     <RotateCcwIcon data-icon="inline-start" />
-                    <Trans>重新检测</Trans>
+                    <Trans>重新检测设备</Trans>
                   </Button>
                 </div>
 
@@ -562,7 +553,13 @@ export function SetupWizard({
                   </h3>
                   <ul className="divide-y divide-border/60 border-y border-border/60">
                     <CheckRow
-                      tone={preflightLoading ? "loading" : "pass"}
+                      tone={
+                        preflightLoading
+                          ? "loading"
+                          : preflightError
+                            ? "fail"
+                            : "pass"
+                      }
                       label={<Trans>运行环境</Trans>}
                       detail={
                         preflight
@@ -572,7 +569,9 @@ export function SetupWizard({
                             ]
                               .filter(Boolean)
                               .join(" · ")
-                          : t`正在读取设备信息…`
+                          : preflightError
+                            ? t`未读取`
+                            : t`正在读取设备信息…`
                       }
                       meta={
                         preflight &&
@@ -609,7 +608,13 @@ export function SetupWizard({
                     )}
                     <CheckRow
                       tone={
-                        preflightLoading ? "loading" : lowDisk ? "warn" : "pass"
+                        preflightLoading
+                          ? "loading"
+                          : preflightError
+                            ? "fail"
+                            : lowDisk
+                              ? "warn"
+                              : "pass"
                       }
                       label={<Trans>模型缓存目录</Trans>}
                       detail={
@@ -643,6 +648,7 @@ export function SetupWizard({
                             type="button"
                             size="xs"
                             variant="outline"
+                            disabled={savingEndpoint}
                             onClick={() => void handlePickCacheDir()}
                           >
                             <FolderIcon data-icon="inline-start" />
@@ -655,33 +661,12 @@ export function SetupWizard({
                 </section>
 
                 <div className="space-y-2">
-                  <DownloadSourceSelect
-                    report={preflight}
-                    loading={preflightLoading}
+                  <DownloadStrategyEditor
+                    compact
                     source={source}
-                    disabled={savingEndpoint}
+                    disabled={!engineSettings || savingEndpoint}
                     onChange={() => setEndpointFeedback("idle")}
                   />
-                  {(envDirty || savingEndpoint) && (
-                    <div className="flex justify-end">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={
-                          savingEndpoint || !engineSettings || !envDirty
-                        }
-                        onClick={() => void handleSaveEnvironment()}
-                      >
-                        {savingEndpoint ? t`保存中…` : t`应用配置`}
-                      </Button>
-                    </div>
-                  )}
-                  {endpointFeedback === "saved" && (
-                    <span className="text-xs text-muted-foreground">
-                      <Trans>已保存，后续下载立即生效。</Trans>
-                    </span>
-                  )}
                   {typeof endpointFeedback === "object" && (
                     <span role="alert" className="text-xs text-destructive">
                       {endpointFeedback.error}
@@ -949,13 +934,9 @@ export function SetupWizard({
 
                 <ul className="divide-y divide-border/60 border-y border-border/60">
                   <CheckRow
-                    tone="pass"
-                    label={<Trans>HF 下载源</Trans>}
-                    detail={
-                      <span className="font-mono">
-                        {engineSettings?.download_endpoint || OFFICIAL_ENDPOINT}
-                      </span>
-                    }
+                    tone="neutral"
+                    label={<Trans>下载策略</Trans>}
+                    detail={savedStrategy}
                     action={
                       <Button
                         type="button"
@@ -1110,6 +1091,11 @@ export function SetupWizard({
                 disabled={savingEndpoint}
                 className="text-muted-foreground"
                 onClick={() => {
+                  if (step === 0) {
+                    sourceDraft.reset();
+                    setCacheDirDraft(null);
+                    setEndpointFeedback("idle");
+                  }
                   captureAnalyticsEvent("setup_skipped", {
                     first_run: firstRun,
                     step: step + 1,
@@ -1118,14 +1104,14 @@ export function SetupWizard({
                   goToStep(Math.min(3, step + 1) as StepIndex);
                 }}
               >
-                <Trans>跳过此步</Trans>
+                {step === 0 ? t`暂时跳过` : t`跳过此步`}
               </Button>
               <Button
                 type="button"
-                disabled={savingEndpoint}
+                disabled={savingEndpoint || (step === 0 && cannotContinue)}
                 onClick={() => void advanceTo((step + 1) as StepIndex)}
               >
-                <Trans>下一步</Trans>
+                {step === 0 && envDirty ? t`保存并继续` : t`下一步`}
               </Button>
             </div>
           ) : (

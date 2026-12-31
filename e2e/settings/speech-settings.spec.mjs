@@ -366,6 +366,10 @@ test("tone model shows one transfer and follows readiness without rewriting pref
   await expect(prompt).toContainText("当前文件本次已接收 12 MB");
   await expect(prompt).toContainText("67.2%");
   await expect(prompt).not.toContainText("/s");
+  await publish({ Downloading: { ...transfer, activity: { ...activity, switched: true, platform: "MirrorNet" }, stalled: false } });
+  await expect(prompt).toContainText("已换源 · hf-mirror.net");
+  await expect(prompt).not.toContainText("魔搭");
+  await expect(prompt).toContainText("67.2%");
   await publish({ Downloading: { ...transfer, total_bytes: null, stalled: false } });
   await expect(prompt).not.toContainText("魔搭");
   await expect(prompt).not.toContainText("本次已接收");

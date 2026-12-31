@@ -30,8 +30,7 @@ export const commands = {
 	appStateSetInternalInstall: (internalInstall: boolean) => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_set_internal_install", { internalInstall }),
 	recordCloneListening: (span: CloneListeningSpan) => __TAURI_INVOKE<void>("record_clone_listening", { span }),
 	setupPreflight: () => __TAURI_INVOKE<PreflightReport_Serialize>("setup_preflight"),
-	/**  Probe one user-supplied endpoint without assuming Hub support. */
-	setupProbeEndpoint: (endpoint: string) => __TAURI_INVOKE<EndpointProbe_Serialize>("setup_probe_endpoint", { endpoint }),
+	probeDownloadStrategy: (strategy: DownloadStrategy) => __TAURI_INVOKE<SourceReport_Serialize>("probe_download_strategy", { strategy }),
 	saveListeningBookmark: (bookmark: ListeningBookmark) => __TAURI_INVOKE<null>("save_listening_bookmark", { bookmark }),
 	/**  Resolve result ownership on the host; the visible chapter is never the authority. */
 	chapterAnalysisResultTarget: (projectId: string, resultId: string) => __TAURI_INVOKE<SourceBinding>("chapter_analysis_result_target", { projectId, resultId }),
@@ -1631,7 +1630,8 @@ export type DownloadActivity = DownloadActivity_Serialize | DownloadActivity_Des
 /**  Transient observations. Only the durable byte count enters the pause journal. */
 export type DownloadActivity_Deserialize = {
 	phase: DownloadPhase,
-	platform?: WeightPlatform | null,
+	platform?: DownloadProvider | null,
+	switched?: boolean,
 	/**  Payload for the displayed file and attempt only. Never a resume offset. */
 	received_bytes?: number | null,
 	durable_bytes: number | null,
@@ -1642,7 +1642,8 @@ export type DownloadActivity_Deserialize = {
 /**  Transient observations. Only the durable byte count enters the pause journal. */
 export type DownloadActivity_Serialize = {
 	phase: DownloadPhase,
-	platform?: WeightPlatform,
+	platform?: DownloadProvider,
+	switched: boolean,
 	/**  Payload for the displayed file and attempt only. Never a resume offset. */
 	received_bytes?: number | null,
 	durable_bytes: number | null,
@@ -1651,6 +1652,10 @@ export type DownloadActivity_Serialize = {
 };
 
 export type DownloadPhase = "Connecting" | "Transferring" | "Verifying" | "Publishing";
+
+export type DownloadProvider = "HuggingFace" | "MirrorCom" | "MirrorNet" | "Other" | "ModelScope" | "GitCode" | "Modelers";
+
+export type DownloadStrategy = { kind: "auto" } | { kind: "official" } | { kind: "mirror"; mirror: Mirror } | { kind: "custom"; endpoint: string };
 
 export type DuplicateChapterNumber = DuplicateChapterNumber_Serialize | DuplicateChapterNumber_Deserialize;
 
@@ -1711,9 +1716,7 @@ export type EngineSettingsChange_Deserialize = {
 	cache_dir?: string | null,
 	data_dir?: string | null,
 	app_cache_dir?: string | null,
-	download_endpoint?: string | null,
-	/**  Missing on older settings. Only built-in primary sources may opt in. */
-	automatic_weight_sources?: boolean | null,
+	download_strategy: DownloadStrategy,
 };
 
 export type EngineSettingsChange_Serialize = {
@@ -1721,9 +1724,7 @@ export type EngineSettingsChange_Serialize = {
 	cache_dir: string | null,
 	data_dir: string | null,
 	app_cache_dir: string | null,
-	download_endpoint: string | null,
-	/**  Missing on older settings. Only built-in primary sources may opt in. */
-	automatic_weight_sources: boolean | null,
+	download_strategy: DownloadStrategy,
 };
 
 export type EngineSettingsView = EngineSettingsView_Serialize | EngineSettingsView_Deserialize;
@@ -1734,9 +1735,7 @@ export type EngineSettingsView_Deserialize = {
 	cache_dir?: string | null,
 	data_dir?: string | null,
 	app_cache_dir?: string | null,
-	download_endpoint?: string | null,
-	/**  Missing on older settings. Only built-in primary sources may opt in. */
-	automatic_weight_sources?: boolean | null,
+	download_strategy: DownloadStrategy,
 };
 
 export type EngineSettingsView_Serialize = {
@@ -1745,9 +1744,7 @@ export type EngineSettingsView_Serialize = {
 	cache_dir: string | null,
 	data_dir: string | null,
 	app_cache_dir: string | null,
-	download_endpoint: string | null,
-	/**  Missing on older settings. Only built-in primary sources may opt in. */
-	automatic_weight_sources: boolean | null,
+	download_strategy: DownloadStrategy,
 };
 
 export type Entry = Entry_Serialize | Entry_Deserialize;
@@ -2377,6 +2374,8 @@ export type MessageQueue_Serialize = {
 	lastStarted: string | null,
 };
 
+export type Mirror = "com" | "net" | "beta";
+
 export type ModelCapabilities = {
 	/**  模型自带可用音色。 */
 	preset: boolean,
@@ -2658,9 +2657,6 @@ export type PreflightReport_Deserialize = {
 	deviceProfile: DeviceProfile_Deserialize,
 	cacheDir: string,
 	diskFreeGb: number | null,
-	/**  One entry per known source, in table order. */
-	sources: EndpointProbe_Deserialize[],
-	recommendedEndpoint?: string | null,
 };
 
 export type PreflightReport_Serialize = {
@@ -2670,9 +2666,6 @@ export type PreflightReport_Serialize = {
 	deviceProfile: DeviceProfile_Serialize,
 	cacheDir: string,
 	diskFreeGb: number | null,
-	/**  One entry per known source, in table order. */
-	sources: EndpointProbe_Serialize[],
-	recommendedEndpoint: string | null,
 };
 
 /**  应用阶段；转换进度与网络字节分开。 */
@@ -3319,6 +3312,18 @@ export type SourceInfo = {
 	sha256: string,
 	bytes: number,
 	lines: number,
+};
+
+export type SourceReport = SourceReport_Serialize | SourceReport_Deserialize;
+
+export type SourceReport_Deserialize = {
+	sources: EndpointProbe_Deserialize[],
+	recommendedEndpoint?: string | null,
+};
+
+export type SourceReport_Serialize = {
+	sources: EndpointProbe_Serialize[],
+	recommendedEndpoint: string | null,
 };
 
 export type SpeechModelBlocker = "not_ready" | "device" | "language" | "memory";
@@ -4082,8 +4087,6 @@ export type Volume = {
 	line: number,
 	manual: boolean,
 };
-
-export type WeightPlatform = "ModelScope" | "GitCode" | "Modelers";
 
 export type WindowCloseContext = {
 	active_tasks: number,

@@ -131,10 +131,11 @@ impl Aggregate {
         }
         metrics.downloaded = covered;
         metrics.activity = Some(DownloadActivity {
+            switched: false,
             platform: match current.platform {
-                Some("ModelScope") => Some(super::WeightPlatform::ModelScope),
-                Some("GitCode") => Some(super::WeightPlatform::GitCode),
-                Some("Modelers") => Some(super::WeightPlatform::Modelers),
+                Some("ModelScope") => Some(super::DownloadProvider::ModelScope),
+                Some("GitCode") => Some(super::DownloadProvider::GitCode),
+                Some("Modelers") => Some(super::DownloadProvider::Modelers),
                 _ => None,
             },
             phase,
@@ -281,12 +282,15 @@ mod tests {
         for (i, (platform, expected)) in [
             (
                 Some("ModelScope"),
-                Some(super::super::WeightPlatform::ModelScope),
+                Some(super::super::DownloadProvider::ModelScope),
             ),
-            (Some("GitCode"), Some(super::super::WeightPlatform::GitCode)),
+            (
+                Some("GitCode"),
+                Some(super::super::DownloadProvider::GitCode),
+            ),
             (
                 Some("Modelers"),
-                Some(super::super::WeightPlatform::Modelers),
+                Some(super::super::DownloadProvider::Modelers),
             ),
             (None, None),
         ]

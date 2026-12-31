@@ -1,6 +1,6 @@
 # TaleTwill 桌面有声书工作台企划
 
-开发版的[下载源设计](../knowledge/decisions/download-sources.md)要求启动向导与「设置 → 存储管理」共用下拉框。向导未配置时在官方、hf-mirror.com 和通过样本校验的 hf-mirror.net 中按入口延迟推荐。Beta 手选后才探测。存储管理显示当前来源，空值显示官方源。下载源与目录一起保存或放弃。内置主源默认开启「自动选择权重来源」，匹配的权重按文件选择魔搭、GitCode 或魔乐，传输时显示平台名。其他文件沿用主源。自定义可用同路径 HTTP 文件源，向导会区分入口与样本验证。下载和校验分别显示进度，详见[实测边界](model-progress-validation.md)。[内部测试安装标记](../knowledge/decisions/internal-install-marking.md)只在「设置 → 通用设置」显示。
+开发版的[下载策略](../knowledge/decisions/download-sources.md)由启动向导与「设置 → 存储管理」共用。新安装默认自动，下载时重新检测，限流最多切换一次。匹配的文件允许从魔搭、GitCode 或魔乐下载并校验。用户可改为仅官方、指定镜像或自定义地址，三者均不自动换源。向导继续时保存修改，跳过放弃草稿。存储管理将策略与目录一起保存或放弃。自定义可用同路径 HTTP 文件源，向导会区分入口与样本验证。下载和校验分别显示进度，详见[实测边界](model-progress-validation.md)。[内部测试安装标记](../knowledge/decisions/internal-install-marking.md)只在「设置 → 通用设置」显示。
 
 v0.3.9 [首次设置](../../openspec/changes/group-local-setup-models/design.md)按设备推荐朗读模型，同时列出音色克隆、声线比对和朗读辅助资源。每项单独确认下载，共享模型中心的准备计划和进度。声线比对需同时准备特征提取模型和真人声线特征库。下载可在后台继续，所有模型均可跳过。
 

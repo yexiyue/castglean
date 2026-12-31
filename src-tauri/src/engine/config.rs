@@ -7,7 +7,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 
-const VERSION: u32 = 1;
+use crate::download_sources::{DownloadStrategy, known_source_id, stored_endpoint};
+const VERSION: u32 = 2;
 
 // Ignore unrecognized settings so removing a field cannot reset the storage roots.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -19,10 +20,7 @@ pub(crate) struct EngineSettings {
     pub data_dir: Option<PathBuf>,
     /// 引擎可再生缓存根；`None` 使用宿主默认目录。
     pub app_cache_dir: Option<PathBuf>,
-    /// 下载源端点（如镜像 `https://hf-mirror.com`）；`None` 为官方端点。
-    pub download_endpoint: Option<String>,
-    /// Missing on older settings. Only built-in primary sources may opt in.
-    pub automatic_weight_sources: Option<bool>,
+    pub download_strategy: DownloadStrategy,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
@@ -32,9 +30,7 @@ pub(crate) struct EngineSettingsView {
     pub cache_dir: Option<PathBuf>,
     pub data_dir: Option<PathBuf>,
     pub app_cache_dir: Option<PathBuf>,
-    pub download_endpoint: Option<String>,
-    /// Missing on older settings. Only built-in primary sources may opt in.
-    pub automatic_weight_sources: Option<bool>,
+    pub download_strategy: DownloadStrategy,
 }
 
 #[derive(Clone, Serialize, Deserialize, specta::Type)]
@@ -44,9 +40,7 @@ pub(crate) struct EngineSettingsChange {
     pub cache_dir: Option<PathBuf>,
     pub data_dir: Option<PathBuf>,
     pub app_cache_dir: Option<PathBuf>,
-    pub download_endpoint: Option<String>,
-    /// Missing on older settings. Only built-in primary sources may opt in.
-    pub automatic_weight_sources: Option<bool>,
+    pub download_strategy: DownloadStrategy,
 }
 
 /// A fresh process starts a new version domain; versions are never persisted.
@@ -130,8 +124,7 @@ impl EngineSettingsView {
             cache_dir: settings.cache_dir,
             data_dir: settings.data_dir,
             app_cache_dir: settings.app_cache_dir,
-            download_endpoint: settings.download_endpoint,
-            automatic_weight_sources: settings.automatic_weight_sources,
+            download_strategy: settings.download_strategy,
         }
     }
 }
@@ -142,8 +135,7 @@ impl From<&EngineSettingsChange> for EngineSettings {
             cache_dir: change.cache_dir.clone(),
             data_dir: change.data_dir.clone(),
             app_cache_dir: change.app_cache_dir.clone(),
-            download_endpoint: change.download_endpoint.clone(),
-            automatic_weight_sources: change.automatic_weight_sources,
+            download_strategy: change.download_strategy.clone(),
         }
     }
 }
@@ -157,22 +149,9 @@ struct StoredSettings {
 }
 
 impl EngineSettings {
-    pub(super) fn use_weight_sources(&self) -> bool {
-        self.automatic_weight_sources.unwrap_or(true)
-            && known_source_id(self.download_endpoint.as_deref()).is_some()
-    }
-
-    /// 校验用户输入：缓存目录必须绝对路径；端点必须是 http(s) URL。
     pub(crate) fn validate(&self) -> Result<(), String> {
         self.validate_stored()?;
-        if self
-            .download_endpoint
-            .as_deref()
-            .is_some_and(|v| parse_endpoint(v).is_none())
-        {
-            return Err("下载源不能包含查询参数或片段".into());
-        }
-        Ok(())
+        self.download_strategy.validate()
     }
 
     // Reading old settings must not reset three independent storage roots or
@@ -193,7 +172,7 @@ impl EngineSettings {
                 ));
             }
         }
-        if let Some(endpoint) = &self.download_endpoint
+        if let Some(endpoint) = self.download_strategy.endpoint()
             && stored_endpoint(endpoint).is_none()
         {
             return Err("下载源必须是无内嵌凭据的有效 http(s) URL".into());
@@ -214,7 +193,7 @@ impl EngineSettings {
         );
         Ok(talechime::DownloadConfig {
             cache_dir: cache_dir.to_path_buf(),
-            endpoint: self.download_endpoint.clone(),
+            endpoint: self.download_strategy.endpoint().map(str::to_owned),
             // TaleChime passes this to HFClient::maybe_token, disabling ambient discovery.
             token: None,
         })
@@ -238,42 +217,12 @@ impl SourceKind {
     }
 }
 
-/// An absolute http(s) endpoint without embedded credentials, or `None`.
-pub(crate) fn parse_endpoint(endpoint: &str) -> Option<tauri::Url> {
-    stored_endpoint(endpoint).filter(|url| url.query().is_none() && url.fragment().is_none())
-}
-fn stored_endpoint(endpoint: &str) -> Option<tauri::Url> {
-    let url = tauri::Url::parse(endpoint.trim()).ok()?;
-    (matches!(url.scheme(), "http" | "https")
-        && url.host_str().is_some()
-        && url.username().is_empty()
-        && url.password().is_none())
-    .then_some(url)
-}
-
 pub(crate) fn source_kind(endpoint: Option<&str>) -> SourceKind {
     match known_source_id(endpoint) {
         Some("official") => SourceKind::Official,
         Some(_) => SourceKind::Mirror,
         None => SourceKind::Custom,
     }
-}
-
-/// Match the complete normalized base URL. A different scheme, port or path
-/// is a custom endpoint even if the hostname matches a known source.
-fn known_source(endpoint: Option<&str>) -> Option<&'static crate::setup::KnownSource> {
-    let url = parse_endpoint(endpoint.unwrap_or(crate::setup::OFFICIAL_HF_ENDPOINT))?;
-    crate::setup::KNOWN_SOURCES
-        .iter()
-        .find(|source| url.as_str().strip_suffix('/') == Some(source.endpoint))
-}
-
-pub(crate) fn known_source_id(endpoint: Option<&str>) -> Option<&'static str> {
-    known_source(endpoint).map(|source| source.id)
-}
-
-pub(crate) fn allow_plain_http(endpoint: Option<&str>) -> bool {
-    known_source(endpoint).is_none_or(|source| source.allow_plain_http)
 }
 
 impl super::EngineState {
@@ -289,7 +238,19 @@ pub(crate) fn load(path: &Path) -> EngineSettings {
     let Ok(raw) = std::fs::read_to_string(path) else {
         return EngineSettings::default();
     };
-    match serde_json::from_str::<StoredSettings>(&raw) {
+    let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return EngineSettings::default();
+    };
+    // v1 did not distinguish an explicit choice from a recommendation.
+    if value["version"] == 1 && value["settings"].is_object() {
+        let endpoint = value["settings"]["download_endpoint"]
+            .as_str()
+            .map(str::to_owned);
+        value["settings"]["download_strategy"] =
+            serde_json::json!(DownloadStrategy::fixed(endpoint));
+        value["version"] = VERSION.into();
+    }
+    match serde_json::from_value::<StoredSettings>(value) {
         Ok(stored) if stored.version == VERSION && stored.settings.validate_stored().is_ok() => {
             stored.settings
         }
@@ -333,8 +294,9 @@ mod tests {
             cache_dir: None,
             data_dir: None,
             app_cache_dir: None,
-            download_endpoint: Some("https://example.org".into()),
-            automatic_weight_sources: None,
+            download_strategy: DownloadStrategy::Custom {
+                endpoint: "https://example.org".into(),
+            },
         };
         let first = uuid::Uuid::new_v4().to_string();
         receipts
@@ -370,15 +332,16 @@ mod tests {
             cache_dir: None,
             data_dir: None,
             app_cache_dir: None,
-            download_endpoint: Some("https://example.org".into()),
-            automatic_weight_sources: None,
+            download_strategy: DownloadStrategy::Custom {
+                endpoint: "https://example.org".into(),
+            },
         };
         receipts.execute(&id, &change, || Ok(())).unwrap();
         receipts
             .execute(&id, &change, || panic!("replayed write"))
             .unwrap();
         let mut other = change.clone();
-        other.download_endpoint = None;
+        other.download_strategy = DownloadStrategy::Auto;
         assert!(
             receipts
                 .execute(&id, &other, || panic!("changed input"))
@@ -407,8 +370,9 @@ mod tests {
             cache_dir: None,
             data_dir: None,
             app_cache_dir: None,
-            download_endpoint: Some("https://first.example.org".into()),
-            automatic_weight_sources: None,
+            download_strategy: DownloadStrategy::Custom {
+                endpoint: "https://first.example.org".into(),
+            },
         };
         for fail_after_save in [false, true] {
             let id = uuid::Uuid::new_v4().to_string();
@@ -422,7 +386,9 @@ mod tests {
             });
             assert_eq!(result.is_err(), fail_after_save);
             let later = EngineSettings {
-                download_endpoint: Some("https://later.example.org".into()),
+                download_strategy: DownloadStrategy::Custom {
+                    endpoint: "https://later.example.org".into(),
+                },
                 ..EngineSettings::default()
             };
             save(&path, &later).unwrap();
@@ -435,45 +401,41 @@ mod tests {
     }
 
     #[test]
-    fn weight_sources_follow_the_primary_and_survive_settings_roundtrip() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("engine.json");
-        std::fs::write(
-            &path,
-            r#"{"version":1,"settings":{"download_endpoint":"https://hf-mirror.net"}}"#,
-        )
-        .unwrap();
-        let mut settings = load(&path);
-        assert_eq!(
-            settings.download_endpoint.as_deref(),
-            Some("https://hf-mirror.net")
-        );
-        assert!(settings.use_weight_sources());
-        settings.automatic_weight_sources = Some(false);
-        save(&path, &settings).unwrap();
-        assert!(!load(&path).use_weight_sources());
-        assert_eq!(
-            EngineSettingsView::new(load(&path), "test").automatic_weight_sources,
-            Some(false)
-        );
-        settings.automatic_weight_sources = Some(true);
+    fn only_auto_enables_platforms_and_old_choices_remain_fixed() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("settings.json");
+        assert!(load(&path).download_strategy.automatic());
         for endpoint in [
             None,
             Some("https://huggingface.co"),
-            Some("https://hf-mirror.com/"),
+            Some("https://hf-mirror.com"),
             Some("https://hf-mirror.net"),
+            Some("https://beta.hf-mirror.com"),
+            Some("https://example.org/hf"),
         ] {
-            settings.download_endpoint = endpoint.map(str::to_owned);
-            assert!(settings.use_weight_sources());
+            let old = serde_json::json!({"version":1,"settings":{"cache_dir":root.path(),"download_endpoint":endpoint,"automatic_weight_sources":true}});
+            std::fs::write(&path, old.to_string()).unwrap();
+            let settings = load(&path);
+            assert_eq!(settings.cache_dir.as_deref(), Some(root.path()));
+            assert_eq!(
+                settings.download_strategy.endpoint(),
+                Some(endpoint.unwrap_or("https://huggingface.co"))
+            );
+            assert!(!settings.download_strategy.automatic());
+            save(&path, &settings).unwrap();
+            assert_eq!(settings, load(&path));
+            assert!(
+                !std::fs::read_to_string(&path)
+                    .unwrap()
+                    .contains("download_endpoint")
+            );
         }
-        for endpoint in [
-            "https://beta.hf-mirror.com",
-            "https://hf-mirror.net/private",
-            "https://private.example",
-        ] {
-            settings.download_endpoint = Some(endpoint.to_owned());
-            assert!(!settings.use_weight_sources());
-        }
+        assert!(
+            !DownloadStrategy::Custom {
+                endpoint: "https://hf-mirror.com".into()
+            }
+            .automatic()
+        );
     }
 
     #[test]
@@ -485,8 +447,9 @@ mod tests {
             cache_dir: Some(dir.path().join("hub")),
             data_dir: Some(dir.path().join("data")),
             app_cache_dir: Some(dir.path().join("app-cache")),
-            download_endpoint: Some("https://hf-mirror.com".into()),
-            automatic_weight_sources: None,
+            download_strategy: DownloadStrategy::Custom {
+                endpoint: "https://hf-mirror.com".into(),
+            },
         };
         save(&path, &settings).unwrap();
         assert_eq!(load(&path), settings);
@@ -524,7 +487,9 @@ mod tests {
             assert!(settings.validate().is_err());
         }
         EngineSettings {
-            download_endpoint: Some("hf-mirror.com".into()),
+            download_strategy: DownloadStrategy::Custom {
+                endpoint: "hf-mirror.com".into(),
+            },
             ..Default::default()
         }
         .validate()
@@ -536,7 +501,9 @@ mod tests {
         ] {
             assert!(
                 EngineSettings {
-                    download_endpoint: Some(endpoint.into()),
+                    download_strategy: DownloadStrategy::Custom {
+                        endpoint: endpoint.into()
+                    },
                     ..Default::default()
                 }
                 .validate()
@@ -553,7 +520,9 @@ mod tests {
         for suffix in ["?legacy", "#fragment"] {
             let settings = EngineSettings {
                 cache_dir: Some(root.path().join("hub")),
-                download_endpoint: Some(format!("https://mirror.example/hf{suffix}")),
+                download_strategy: DownloadStrategy::Custom {
+                    endpoint: format!("https://mirror.example/hf{suffix}"),
+                },
                 ..Default::default()
             };
             save(&path, &settings).unwrap();
@@ -584,12 +553,14 @@ mod tests {
         let shared = root.path().join("hub");
         for endpoint in [
             None,
-            Some(crate::setup::OFFICIAL_HF_ENDPOINT),
+            Some(crate::download_sources::OFFICIAL_HF_ENDPOINT),
             Some("https://hf-mirror.com"),
             Some("https://mirror.corp.internal/hf"),
         ] {
             let settings = EngineSettings {
-                download_endpoint: endpoint.map(str::to_owned),
+                download_strategy: endpoint
+                    .map(|url| DownloadStrategy::fixed(Some(url.into())))
+                    .unwrap_or_default(),
                 ..Default::default()
             };
             let config = settings.download_config(&shared).unwrap();
@@ -637,8 +608,9 @@ mod tests {
             cache_dir: Some(dir.path().join("hub")),
             data_dir: Some(dir.path().join("data")),
             app_cache_dir: Some(dir.path().join("cache")),
-            download_endpoint: Some("https://hf-mirror.com".into()),
-            automatic_weight_sources: None,
+            download_strategy: DownloadStrategy::Custom {
+                endpoint: "https://hf-mirror.com".into(),
+            },
         };
         let mut stored = serde_json::json!({"version": VERSION, "settings": expected});
         stored["settings"]["obsolete_field"] = "discarded".into();

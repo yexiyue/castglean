@@ -11,26 +11,28 @@ try {
   const dialog = page.locator('[data-slot="settings-layout"]');
   const general = dialog.getByRole("link", { name: "通用设置", exact: true });
   const storage = dialog.getByRole("link", { name: "存储管理", exact: true });
-  const source = dialog.getByRole("combobox", { name: "下载源" });
-  const endpoint = dialog.getByRole("textbox", { name: "自定义镜像地址" });
+  const source = dialog.getByRole("combobox", { name: "下载策略" });
+  const endpoint = dialog.getByRole("textbox", { name: "下载地址" });
   const choose = async (name) => {
     await source.click();
     await page.getByRole("option", { name }).click();
   };
   await dialog.getByRole("button", { name: "选择应用数据目录" }).waitFor();
-  await source.getByText("官方源").waitFor();
+  await source.getByText("自动选择").waitFor();
   assert.equal(await dialog.locator('input[type="password"]:visible').count(), 0);
   const header = dialog.locator('[data-slot="settings-page-header"]:visible');
   const save = header.getByRole("button", { name: "保存设置" });
   const discard = header.getByRole("button", { name: "放弃修改" });
   await save.waitFor({ state: "hidden" });
   await discard.waitFor({ state: "hidden" });
-  await choose(/HF Mirror Net/);
+  await choose(/指定镜像/);
+  await dialog.getByRole("combobox", {name:"镜像源"}).click();
+  await page.getByRole("option",{name:"hf-mirror.net"}).click();
   await dialog.getByText("样本已验证", {exact: false}).first().waitFor();
   assert.equal(await endpoint.count(), 0);
   await discard.click();
-  await source.getByText("官方源").waitFor();
-  await choose(/自定义镜像/);
+  await source.getByText("自动选择").waitFor();
+  await choose(/自定义地址/);
   const endpointPosition = () => endpoint.evaluate((input) => {
     const pane = input.closest("main");
     return input.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop;
@@ -40,7 +42,7 @@ try {
   await save.waitFor();
   assert.equal(await endpointPosition(), cleanPosition);
   await save.click();
-  await dialog.getByText("请输入不含内嵌凭据的有效 HTTP 或 HTTPS 地址。").waitFor();
+  await dialog.getByText("请输入有效的 HTTP 或 HTTPS 地址，不能包含凭据、查询参数或片段。").waitFor();
   assert.equal(await endpoint.evaluate(el => el === document.activeElement), true);
   assert.equal(await page.evaluate(() => window.fixture.calls.filter(c => c.command === "update_engine_settings").length), 0);
   await dialog.getByRole("button", { name: "选择应用数据目录" }).click();
@@ -57,8 +59,8 @@ try {
   await discard.waitFor({ state: "hidden" });
   const lastChange = () => page.evaluate(() => window.fixture.calls.filter(c => c.command === "update_engine_settings").at(-1).args.settings);
   assert.deepEqual(await lastChange(), {
-    automatic_weight_sources: null, expected_revision: "0", cache_dir: null, data_dir: "/synthetic/new-data",
-    app_cache_dir: null, download_endpoint: "https://mirror.example.com",
+    expected_revision: "0", cache_dir: null, data_dir: "/synthetic/new-data",
+    app_cache_dir: null, download_strategy: {kind:"custom",endpoint:"https://mirror.example.com"},
   });
   await dialog.getByRole("button", { name: "恢复默认应用数据目录" }).click();
   await endpoint.fill("https://draft.example.org");
@@ -90,7 +92,7 @@ try {
   await save.click();
   await save.waitFor({ state: "hidden" });
   assert.equal((await lastChange()).data_dir, null);
-  assert.equal((await lastChange()).download_endpoint, "https://mirror.example.com");
+  assert.equal((await lastChange()).download_strategy.endpoint, "https://mirror.example.com");
   await endpoint.fill("https://first.example.org");
   await page.evaluate(() => { window.fixture.loseEngineReply = true; });
   await save.click();
@@ -118,6 +120,8 @@ try {
   assert.equal(calls.at(-1).args.operationId, calls.at(-2).args.operationId);
   await endpoint.fill("https://draft.example.org");
   await page.evaluate(() => window.fixture.changeEngineEndpoint("https://external.example.org"));
+  await save.waitFor();
+  await page.waitForFunction(() => !!document.querySelector('button[type="submit"][form]:not(:disabled)'));
   await endpoint.press("Enter");
   await dialog.getByText("设置已变化，请重新读取并核对草稿后再保存。").waitFor();
   const recovery = dialog.getByRole("alert").filter({ hasText: "本次保存因设置已变化而被拒绝" });

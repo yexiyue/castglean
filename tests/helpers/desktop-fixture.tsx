@@ -400,13 +400,13 @@ if (params.get("fixture") === "desktop") {
   const voiceEditReceipts = new Map();
   window.fixture.voiceEditWrites = 0;
   window.fixture.removeVoice = (id) => { const index = libraryVoices.findIndex(voice => voice.id === id); if (index >= 0) libraryVoices.splice(index, 1); };
-  let engineSettings = { automatic_weight_sources: null, cache_dir: null, data_dir: null, app_cache_dir: null, download_endpoint: params.has("savedAlpha") ? "https://alpha.hf-mirror.com" : null };
+  let engineSettings = { cache_dir: null, data_dir: null, app_cache_dir: null, download_strategy: params.has("savedAlpha") ? {kind:"custom",endpoint:"https://alpha.hf-mirror.com"} : {kind:"auto"} };
   let engineRevision = 0;
   const engineSettingsView = () => ({ ...engineSettings, revision: String(engineRevision) });
   const engineReceipts = new Map();
   const readerEditReceipts = new Map();
   window.fixture.engineWrites = 0;
-  window.fixture.changeEngineEndpoint = value => { engineSettings.download_endpoint = value; engineRevision++; };
+  window.fixture.changeEngineEndpoint = value => { engineSettings.download_strategy = {kind:"custom",endpoint:value}; engineRevision++; };
   if (params.has("interruptedRemoval")) entries[0].resource = { Interrupted: { phase: "Downloading", component: "weights" } };
   if (params.has("pausedRemoval")) entries[0].resource = { Paused: { downloaded_bytes: 1, total_bytes: 100 } };
   let hasResidue = params.has("residue");
@@ -722,13 +722,25 @@ if (params.get("fixture") === "desktop") {
       if (!params.has("internalForced")) telemetry.internalInstall = args.internalInstall;
       return telemetrySnapshot();
     }
-    if (command === "setup_probe_endpoint") {
-      return { id: "custom", endpoint: args.endpoint, reachable: true, rateLimited: false, sampleVerified: args.endpoint === "https://example.org", latencyMs: 86 };
-    }
-    if (command === "setup_preflight") {
+    if (command === "probe_download_strategy") {
       const offline = params.has("offlineSources");
       const throttled = params.has("throttledMirror");
       const preferNet = params.has("preferNet");
+      const report = {
+        sources: [
+          { id: "official", endpoint: "https://huggingface.co", reachable: !offline, rateLimited: false, latencyMs: offline ? null : 180 },
+          { id: "mirror", endpoint: "https://hf-mirror.com", reachable: !offline, rateLimited: throttled, latencyMs: offline ? null : 42 },
+          { id: "mirror_net", endpoint: "https://hf-mirror.net", reachable: !offline, rateLimited: false, latencyMs: offline ? null : preferNet ? 25 : 220, sampleVerified: offline ? undefined : true },
+        ],
+        recommendedEndpoint: offline ? null : preferNet ? "https://hf-mirror.net" : throttled ? "https://huggingface.co" : "https://hf-mirror.com",
+      };
+      const {kind,mirror,endpoint} = args.strategy;
+      if (kind==="auto") return report;
+      if (kind==="custom" || mirror==="beta") return {recommendedEndpoint:null,sources:[{ id:"custom",endpoint:endpoint ?? "https://beta.hf-mirror.com",reachable:!offline,rateLimited:false,sampleVerified:endpoint==="https://example.org",latencyMs:86 }]};
+      const id=kind==="official"?"official":mirror==="net"?"mirror_net":"mirror";
+      return {recommendedEndpoint:null,sources:report.sources.filter(source=>source.id===id)};
+    }
+    if (command === "setup_preflight") {
       const tier = params.get("tier") ?? "standard";
       const isUltra = tier === "ultra";
       const isHigh = tier === "high";
@@ -765,12 +777,6 @@ if (params.get("fixture") === "desktop") {
         deviceProfile,
         cacheDir: engineSettings.cache_dir ?? "/synthetic/cache",
         diskFreeGb: 120.5,
-        sources: [
-          { id: "official", endpoint: "https://huggingface.co", reachable: !offline, rateLimited: false, latencyMs: offline ? null : 180 },
-          { id: "mirror", endpoint: "https://hf-mirror.com", reachable: !offline, rateLimited: throttled, latencyMs: offline ? null : 42 },
-          { id: "mirror_net", endpoint: "https://hf-mirror.net", reachable: !offline, rateLimited: false, latencyMs: offline ? null : preferNet ? 25 : 220, sampleVerified: offline ? undefined : true },
-        ],
-        recommendedEndpoint: offline ? null : preferNet ? "https://hf-mirror.net" : throttled ? "https://huggingface.co" : "https://hf-mirror.com",
       };
     }
     if (command === "local_project_delete") { if (window.fixture.blockBookDeletion) throw "busy"; createdBooks.delete(args.id); if (created?.id === args.id) created = null; return null; }

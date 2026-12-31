@@ -14,6 +14,7 @@ mod database;
 mod desktop_updates;
 mod desktop_window;
 mod diagnostics;
+mod download_sources;
 mod engine;
 mod generation;
 mod jobs;
@@ -117,7 +118,7 @@ desktop_commands![
     app_state::app_state_set_internal_install,
     telemetry::cloning::record_clone_listening,
     setup::setup_preflight,
-    setup::setup_probe_endpoint,
+    download_sources::probe_download_strategy,
     app_state::save_listening_bookmark,
     chapter_analysis::commands::chapter_analysis_result_target,
     chapter_analysis::commands::chapter_analysis_versions,

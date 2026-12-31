@@ -29,10 +29,19 @@ export type EngineSettingsState = {
  * 读取宿主保存的引擎设置：本地目录与下载源。
  * 设置页在重新打开时刷新，编辑期间保持草稿基于的修订。
  */
-export function useEngineSettings(enabled = true): EngineSettingsState {
+export function useEngineSettings(
+  enabled = true,
+  clear = false,
+): EngineSettingsState {
   const [settings, setSettings] = useState<EngineSettingsView | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
+    // A hidden clean settings page must not probe a stale strategy on the next visit.
+    if (clear) {
+      setSettings(null);
+      setError(null);
+      return;
+    }
     if (!enabled || !isTauri()) return;
     let active = true;
     void commands
@@ -48,6 +57,6 @@ export function useEngineSettings(enabled = true): EngineSettingsState {
     return () => {
       active = false;
     };
-  }, [enabled]);
+  }, [enabled, clear]);
   return { settings, error, setSettings };
 }

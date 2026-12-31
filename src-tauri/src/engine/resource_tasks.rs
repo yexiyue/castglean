@@ -269,6 +269,7 @@ mod tests {
             remaining_seconds: None,
             stalled: false,
             activity: Some(crate::engine::DownloadActivity {
+                switched: false,
                 platform: None,
                 phase: crate::engine::DownloadPhase::Transferring,
                 received_bytes: None,

@@ -85,7 +85,7 @@ v0.3.9 增加[听声克隆和本地转写](.github/release-notes/v0.3.9.md)。�
 
 | 进度 | 功能 |
 | --- | --- |
-| 开发版 | 首次设置显示[下载源连通性与限流状态](docs/knowledge/decisions/download-sources.md)，hf-mirror.com 与 hf-mirror.net 参与推荐，镜像限流时可自动换源一次。Beta 只供手选。内置主源默认[自动选择权重来源](docs/knowledge/decisions/download-sources.md)，支持魔搭、GitCode、魔乐之间续传，可在向导或存储管理中关闭。[本轮改动](openspec/changes/harden-download-sources/tasks.md)让向导与「设置 → 存储管理」共用下载源下拉框，所有来源均匿名访问。自定义源支持[同路径 HTTP 文件](docs/desktop-studio/download-task-design.md)，Xet 接收量和文件进度分开显示，校验独立计数，五秒无新进度只隐藏速度和剩余时间。开发与测试设备可在「设置 → 通用设置」开启[内部安装标记](docs/knowledge/decisions/internal-install-marking.md)。 |
+| 开发版 | 首次设置和「设置 → 存储管理」共用[下载策略](docs/knowledge/decisions/download-sources.md)。默认自动，每次下载前检查官方、hf-mirror.com 与 hf-mirror.net，限流最多换源一次。匹配的文件可在魔搭、GitCode、魔乐间续传并校验。仅官方、指定镜像和自定义地址均固定来源。所有请求匿名。自定义源支持[同路径 HTTP 文件](docs/desktop-studio/download-task-design.md)，Xet 接收量和文件进度分开显示，校验独立计数，五秒无新进度只隐藏速度和剩余时间。开发与测试设备可在「设置 → 通用设置」开启[内部安装标记](docs/knowledge/decisions/internal-install-marking.md)。 |
 | 已发布 | [单章制作、重录与导出](.github/release-notes/v0.1.0.md)、[连播队列、收听记录和睡眠定时](.github/release-notes/v0.2.0.md)、[录音克隆、全书旁白与应用内更新](.github/release-notes/v0.3.0.md)、[Linux 版、Kokoro CUDA 加速与新版音色许可](.github/release-notes/v0.3.1.md) |
 | v0.3.9 | [听声克隆](openspec/changes/add-listen-and-clone/validation.md)从音色中心直接进入「音色克隆」，与「文字设计」独立。小窗统一录制电脑声音和麦克风，支持与导入文件混合追加，在工作室核对并按需选择试听模型，保存后打开对应音色详情。可选本机 Bandit v2 提取人声。各平台采集和实际克隆听感待验收。 |
 | v0.3.8 | [首听准备、自动配音与分析失败恢复](.github/release-notes/v0.3.8.md) |

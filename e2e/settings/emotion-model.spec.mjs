@@ -116,8 +116,8 @@ test("a cache change supersedes a pending scan of the previous Hub directory", a
   await analysis.click();
   await expect(page.locator("tbody")).toContainText("已就绪");
   await button("存储管理").click();
-  await page.getByRole("combobox", { name: "下载源" }).click();
-  await page.getByRole("option", { name: /社区镜像/ }).click();
+  await page.getByRole("combobox", { name: "下载策略" }).click();
+  await page.getByRole("option", { name: /指定镜像/ }).click();
   await button("保存设置").click();
   await expect(page.getByText("已保存，对后续任务生效。")).toBeVisible();
   expect(await subscriptions()).toBe(1);

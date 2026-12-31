@@ -98,7 +98,7 @@ test("settings use one centered content column and preferences stack in tight sp
 
   const language = pane.getByRole("combobox", { name: "Interface language" });
   await expect(language).toHaveAttribute("aria-describedby", "settings-language-description");
-  const source = pane.getByRole("combobox", { name: "Download source" });
+  const source = pane.getByRole("combobox", { name: "Download strategy" });
   await expect(source).toHaveCount(0);
   const languageBox = await language.boundingBox();
   await categories.getByRole("link", { name: "Storage" }).click();
@@ -156,12 +156,12 @@ test("settings sidebar resizes with pointer and keyboard and adapts to the avail
   await page.setViewportSize({ width: 620, height: 680 });
   await expect.poll(async () => Number(await splitter.getAttribute("aria-valuenow"))).toBeLessThan(344);
   expect((await pane.boundingBox()).width).toBeGreaterThanOrEqual(360);
-  const endpoint = pane.getByRole("combobox", { name: "Download source" });
+  const endpoint = pane.getByRole("combobox", { name: "Download strategy" });
   await expect(endpoint).toBeEnabled();
   const header = pane.locator('[data-slot="settings-page-header"]:visible');
   const cleanHeight = (await header.boundingBox()).height;
   await endpoint.click();
-  await page.getByRole("option", { name: /Community mirror/ }).click();
+  await page.getByRole("option", { name: /Specific mirror/ }).click();
   expect(await endpoint.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await expect(header.getByRole("button", { name: "Save settings" })).toBeVisible();
   expect((await header.boundingBox()).height).toBe(cleanHeight);

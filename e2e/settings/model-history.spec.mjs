@@ -37,6 +37,8 @@ test("Back from preset voices restores the open model until dismissed", async ({
 
 for (const [failure, action] of [
   ["Auth", "检查下载源"],
+  ["Network", "检查下载源"],
+  ["RateLimited", "检查下载源"],
   ["Cache", "检查存储目录"],
 ]) {
   test(`model failure ${failure} opens the matching settings page`, async ({ page }) => {
@@ -56,7 +58,16 @@ for (const [failure, action] of [
     await expect(link).toBeVisible();
     await link.click();
     await expect(page).toHaveURL(url => url.pathname === "/settings" && url.searchParams.get("section") === "storage");
-    await expect(page.getByRole("combobox", { name: "下载源" })).toBeEnabled();
+    await expect(page.getByRole("combobox", { name: "下载策略" })).toBeEnabled();
     await expect(page.getByRole("button", { name: "选择模型缓存目录" })).toBeEnabled();
+    if (failure === "RateLimited") {
+      await page.getByRole("combobox", { name: "下载策略" }).click();
+      await page.getByRole("option", { name: "仅官方" }).click();
+      await page.getByRole("button", { name: "保存设置" }).click();
+      await expect(page.getByText("已保存，对后续任务生效。")).toBeVisible();
+      await page.getByRole("button", { name: "退出设置", exact: true }).click();
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole("button", { name: /重试/ })).toBeEnabled();
+    }
   });
 }

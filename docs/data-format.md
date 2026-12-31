@@ -147,28 +147,27 @@ SQLite `chapter_emotions` 的主键为 `(project_id, chapter_id)`。工程删除
 
 `llm-connections.json` v1 属于应用配置，不进入工程；保存多连接、多模型、默认引用、修订与分项探测结果。完整配置序列化后最多 4 MiB，读取和原子写入均使用此上限。超限更新保留上一次有效文件。密钥仅存系统凭据库，JSON 使用不透明引用和待清理引用日志。换密钥先登记新引用，再写凭据、原子发布配置，最后清理旧引用；失败保留旧配置。活动任务固定配置，不因默认模型改变而切换服务。浏览器仅保留示例预览，不读取或导出真实工程，不实现正文校验或模型执行。
 
-## 引擎设置 engine.json v1
+## 引擎设置 engine.json v2
 
-应用配置目录下的 `engine.json` 使用 UTF-8 JSON 和 snake_case 字段。以下为[匿名下载规格](../openspec/specs/native-model-preparation/spec.md)约定的 v1 格式。
+应用配置目录下的 `engine.json` 使用 UTF-8 JSON 和 snake_case 字段。[下载策略规格](../openspec/changes/unify-download-strategy/specs/native-model-preparation/spec.md)约定以下格式。
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "settings": {
     "cache_dir": null,
     "data_dir": null,
     "app_cache_dir": null,
-    "download_endpoint": null,
-    "automatic_weight_sources": null
+    "download_strategy": { "kind": "auto" }
   }
 }
 ```
 
-`settings` 的五个字段均可空。`cache_dir` 为共享 Hugging Face Hub 缓存，`data_dir` 为应用持久数据根，`app_cache_dir` 为应用可再生缓存根。空值使用各自默认路径，非空值必须为绝对路径，三个根目录不得重叠。`download_endpoint` 为空使用官方源，新保存的非空值为不含内嵌凭据、查询参数或片段的 HTTP/HTTPS 基地址，可带目录前缀。旧版含查询或片段的配置读入时保留原目录和来源，需修正地址才能通过新校验。手选镜像与自定义地址都只保存基地址。探测的入口状态、样本结果与协议选择均不写入设置。
+`cache_dir` 为共享 Hugging Face Hub 缓存，`data_dir` 为应用持久数据根，`app_cache_dir` 为应用可再生缓存根。空值使用各自默认路径，非空值必须为绝对路径，三个根目录不得重叠。
 
-`automatic_weight_sources` 为可选布尔值。缺失或 null 沿用默认开启，false 表示关闭。官方、hf-mirror.com、hf-mirror.net 可启用。Beta 和自定义地址始终禁用，保留切回内置主源时的偏好。下载任务只记录可恢复进度，实际平台、样本和临时地址均不写入设置或暂停记录。
+`download_strategy` 只能保存一种选择。`{"kind":"auto"}` 允许自动探测、匹配平台及一次限流回退。`{"kind":"official"}` 只使用官方源。`{"kind":"mirror","mirror":"net"}` 固定镜像，枚举为 `com`、`net` 或 `beta`。`{"kind":"custom","endpoint":"https://example.org/hf"}` 固定自定义地址，允许 HTTP/HTTPS 和子目录，禁止内嵌凭据、查询及片段。探测结果、实际传输来源和凭据不写入设置。
 
-所有来源匿名访问，设置不保存下载凭据。读取时忽略 `settings` 的多余字段，包括旧下载凭据，不为旧字段保留别名，不主动迁移或改写文件。下次正常保存只写上述五个字段，通过同目录临时文件原子替换。版本或已知字段值无效时按默认值处理。
+新安装默认自动。读取有效 v1 时保留目录，将原主源解释为固定选择，原地址为空时为仅官方。旧版没有记录地址是用户主动指定还是接受推荐，不能据此扩大第三方访问。仅在下次保存时原子写入 v2，丢弃旧开关及多余字段。版本或已知字段损坏时沿用默认配置。
 
 Hub 目录与下载源在没有模型任务时保存生效；应用数据和应用缓存目录在重启后整体切换，当前进程继续使用启动时的目录。切换不迁移或删除旧数据。数据库、工程来源、音色库和章节音频属于应用数据；引擎校准和试听临时文件属于应用缓存。设置可清理设备校准记录及失去租约的旧试听临时文件，不删除共享 Hub 资源或持久音色。模型中心的独立删除流程仅使用进程内的一次性确认，十分钟后过期，不保存文件清单或新增工程字段。再次盘点以 Hub 文件为准。旧 Hub 缓存下的 `castglean/` 原样保留，不自动迁移或读取。
 

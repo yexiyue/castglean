@@ -6,7 +6,7 @@
 
 [模型下载进度与选择器排查清单](decisions/model-resource-feedback.md)记录设置、向导、模型中心、试听、设计、听声克隆和工程制作的资源状态显示规则与验证范围。[下载进度误报等待数据](lessons/download-progress-stall.md)记录 2026-12-31 对共享缓存乱序流的复核、误报条件与已修复的界面误报。新版已通过 xet-data 会话取得文件尝试的传输载荷。
 
-[匿名下载与限流回退](decisions/download-sources.md)记录全源匿名访问的依据、旧设置的读取与保存、向导和存储管理的选择差异、下载源与目录共用的草稿，以及 hf-mirror.net 的自动选择、限流回退、国内候选镜像实测与 Sufy 权重跨源续传验证。
+[匿名下载与限流回退](decisions/download-sources.md)说明四种互斥策略、旧配置的处理、探测与实际传输范围，以及 hf-mirror.net、国内镜像和 Sufy 的验证边界。
 
 [内部安装标记](decisions/internal-install-marking.md)记录 `is_internal` 属性、设置开关与环境变量的设计，以及看板用 `is_internal != true` 过滤的原因。
 

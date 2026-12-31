@@ -305,8 +305,10 @@ mod tests {
         use crate::prosody::{BACKEND, MODEL};
         let dir = tempfile::tempdir()?;
         let state = prosody_host(dir.path());
-        state.settings.lock().unwrap().download_endpoint =
-            std::env::var("TALETWILL_TEST_ENDPOINT").ok();
+        state.settings.lock().unwrap().download_strategy =
+            crate::download_sources::DownloadStrategy::fixed(
+                std::env::var("TALETWILL_TEST_ENDPOINT").ok(),
+            );
         let registry = state.registry()?;
         let model = preparation::Target::resolve(&registry, BACKEND, Some(MODEL))?;
         let preview = preparation::plan(&state, BACKEND, Some(MODEL)).await?;
@@ -314,7 +316,7 @@ mod tests {
             .plan_download(
                 &registry,
                 &state.download_config()?,
-                state.settings()?.use_weight_sources(),
+                &state.settings()?.download_strategy,
             )
             .await?;
         assert_eq!(confirmed.fingerprint, preview.fingerprint);

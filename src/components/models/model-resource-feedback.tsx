@@ -27,8 +27,8 @@ const failureGuidance = {
   },
   RateLimited: {
     title: msg`下载请求过于频繁`,
-    description: msg`下载源暂时限制了请求，请稍后重试。`,
-    action: null,
+    description: msg`下载源暂时限制了请求，请稍后重试或检查下载源。`,
+    action: msg`检查下载源`,
   },
   NotFound: {
     title: msg`下载源中未找到模型文件`,
@@ -196,12 +196,19 @@ export function ResourceProgressPanel({
   const activity = resource.Downloading?.activity;
   const platform =
     !paused && activity?.phase === "Transferring" ? activity.platform : null;
+  const provider =
+    platform &&
+    {
+      ModelScope: t`魔搭`,
+      Modelers: t`魔乐`,
+      GitCode: "GitCode",
+      HuggingFace: "Hugging Face",
+      MirrorCom: "hf-mirror.com",
+      MirrorNet: "hf-mirror.net",
+      Other: t`指定来源`,
+    }[platform];
   const platformName =
-    platform === "ModelScope"
-      ? t`魔搭`
-      : platform === "Modelers"
-        ? t`魔乐`
-        : platform;
+    activity?.switched && provider ? t`已换源 · ${provider}` : provider;
   const received =
     activity?.phase === "Transferring" ? activity.received_bytes : null;
   const detail =

@@ -1,5 +1,6 @@
 //! Application-owned preparation contract; SDK types never cross IPC.
 use super::{EngineState, asr, designs, dialogue, emotion, voice_models};
+use crate::download_sources::DownloadStrategy;
 use crate::prosody;
 use serde::Serialize;
 use talechime::{Registry, ResourceInventory, ResourcePlan, ResourceStatus};
@@ -115,14 +116,10 @@ impl Target {
         }
     }
 
-    /// Preview and execution use the same inventory. Only the confirmed plan
-    /// holds the files eligible for transfer, even if the cache changes later.
-    pub(super) async fn plan_download(
+    pub(super) async fn resource_plan(
         &self,
         registry: &Registry,
-        config: &talechime::DownloadConfig,
-        automatic: bool,
-    ) -> anyhow::Result<(ResourceInventory, ResourcePlan)> {
+    ) -> anyhow::Result<(&str, ResourcePlan)> {
         let (backend, plan) = match self {
             Self::Design(engine) => (designs::BACKEND, registry.design_plan(engine).await?),
             Self::Speech(model) => (
@@ -134,10 +131,22 @@ impl Target {
                 (backend, manifest.plan(downloads).await?)
             }
         };
+        Ok((backend, plan))
+    }
+
+    /// Preview and execution use the same inventory. Only the confirmed plan
+    /// holds the files eligible for transfer, even if the cache changes later.
+    pub(super) async fn plan_download(
+        &self,
+        registry: &Registry,
+        config: &talechime::DownloadConfig,
+        strategy: &DownloadStrategy,
+    ) -> anyhow::Result<(ResourceInventory, ResourcePlan)> {
+        let (backend, plan) = self.resource_plan(registry).await?;
         let inventory = plan.inventory();
         let fingerprint = download_fingerprint(
             config,
-            automatic,
+            strategy,
             (backend, self.id()),
             inventory.missing_bytes,
             &inventory.fingerprint,
@@ -149,7 +158,7 @@ impl Target {
                 fingerprint,
                 missing_bytes: inventory.missing_bytes,
             },
-            plan.with_automatic_weight_sources(automatic),
+            plan.with_automatic_weight_sources(strategy.automatic()),
         ))
     }
 
@@ -229,7 +238,7 @@ pub(crate) async fn plan(
     let registry = state.registry_for(&settings)?;
     let resolved = Target::resolve(&registry, backend, model)?;
     let (inventory, _) = resolved
-        .plan_download(&registry, &config, settings.use_weight_sources())
+        .plan_download(&registry, &config, &settings.download_strategy)
         .await?;
     let missing = inventory.missing_bytes;
     Ok(ModelPreparationPlan {
@@ -245,7 +254,7 @@ pub(crate) async fn plan(
 /// Bind confirmation to the selected source, storage roots and resource inventory.
 fn download_fingerprint(
     config: &talechime::DownloadConfig,
-    automatic: bool,
+    strategy: &DownloadStrategy,
     (backend, model): (&str, &str),
     missing: u64,
     inventory: &str,
@@ -261,7 +270,7 @@ fn download_fingerprint(
         config
             .endpoint
             .as_deref()
-            .unwrap_or(crate::setup::OFFICIAL_HF_ENDPOINT),
+            .unwrap_or(crate::download_sources::OFFICIAL_HF_ENDPOINT),
         backend,
         model,
         inventory,
@@ -269,7 +278,14 @@ fn download_fingerprint(
         hash.update((value.len() as u64).to_le_bytes());
         hash.update(value.as_bytes());
     }
-    hash.update([u8::from(automatic)]);
+    // The normalized client endpoint above binds the mirror or custom base URL.
+    // Also bind intent, even when two strategies resolve to the same URL.
+    hash.update(match strategy {
+        DownloadStrategy::Auto => "auto",
+        DownloadStrategy::Official => "official",
+        DownloadStrategy::Mirror { .. } => "mirror",
+        DownloadStrategy::Custom { .. } => "custom",
+    });
     hash.update(missing.to_le_bytes());
     format!("{:x}", hash.finalize())
 }
@@ -290,7 +306,7 @@ mod tests {
         let fingerprint = |config: &talechime::DownloadConfig, missing| {
             download_fingerprint(
                 config,
-                true,
+                &DownloadStrategy::Auto,
                 ("moss", "nano"),
                 missing,
                 "inventory-a",
@@ -299,12 +315,29 @@ mod tests {
             )
         };
         let original = fingerprint(&config, 100);
+        let fixed = |strategy| {
+            download_fingerprint(
+                &config,
+                &strategy,
+                ("moss", "nano"),
+                100,
+                "inventory-a",
+                &data,
+                &app_cache,
+            )
+        };
+        assert_ne!(
+            fixed(DownloadStrategy::Official),
+            fixed(DownloadStrategy::Custom {
+                endpoint: crate::download_sources::OFFICIAL_HF_ENDPOINT.into()
+            })
+        );
         assert_ne!(original, fingerprint(&config, 99));
         assert_ne!(
             original,
             download_fingerprint(
                 &config,
-                false,
+                &DownloadStrategy::Official,
                 ("moss", "nano"),
                 100,
                 "inventory-a",
@@ -316,7 +349,7 @@ mod tests {
             original,
             download_fingerprint(
                 &config,
-                true,
+                &DownloadStrategy::Auto,
                 ("moss", "nano"),
                 100,
                 "inventory-b",
@@ -328,7 +361,7 @@ mod tests {
             original,
             download_fingerprint(
                 &config,
-                true,
+                &DownloadStrategy::Auto,
                 ("moss", "nano"),
                 100,
                 "inventory-a",
@@ -340,7 +373,7 @@ mod tests {
             original,
             download_fingerprint(
                 &config,
-                true,
+                &DownloadStrategy::Auto,
                 ("moss", "nano"),
                 100,
                 "inventory-a",

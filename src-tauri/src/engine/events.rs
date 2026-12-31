@@ -396,9 +396,9 @@ mod tests {
     async fn real_single_file_model_verifies_and_reopens_offline() -> anyhow::Result<()> {
         let root = tempfile::tempdir()?;
         let endpoint = std::env::var("TALETWILL_PROBE_ENDPOINT")?;
-        let plain = crate::engine::config::allow_plain_http(Some(&endpoint));
+        let plain = crate::download_sources::allow_plain_http(Some(&endpoint));
         assert!(
-            crate::engine::config::known_source_id(Some(&endpoint)).is_some()
+            crate::download_sources::known_source_id(Some(&endpoint)).is_some()
                 || endpoint == "https://beta.hf-mirror.com"
         );
         let config = talechime::DownloadConfig {
@@ -536,7 +536,7 @@ mod tests {
                 .with_metrics(metrics);
                 stream.publish(update, Some(task), &state).unwrap();
             });
-            let plain = crate::engine::config::allow_plain_http(
+            let plain = crate::download_sources::allow_plain_http(
                 std::env::var("TALETWILL_PROBE_ENDPOINT").ok().as_deref(),
             );
             tokio::join!(plan.prepare_observed(plain, tx), forward)

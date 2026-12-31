@@ -290,7 +290,9 @@ pub(crate) enum ResourceState {
 pub(crate) struct DownloadActivity {
     pub phase: DownloadPhase,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub platform: Option<WeightPlatform>,
+    pub platform: Option<DownloadProvider>,
+    #[serde(default)]
+    pub switched: bool,
     /// Payload for the displayed file and attempt only. Never a resume offset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub received_bytes: Option<f64>,
@@ -300,7 +302,11 @@ pub(crate) struct DownloadActivity {
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
-pub(crate) enum WeightPlatform {
+pub(crate) enum DownloadProvider {
+    HuggingFace,
+    MirrorCom,
+    MirrorNet,
+    Other,
     ModelScope,
     GitCode,
     Modelers,
@@ -557,7 +563,7 @@ impl EngineState {
         let source_changed = cache_changed
             || data_changed
             || app_cache_changed
-            || current.download_endpoint != settings.download_endpoint;
+            || current.download_strategy != settings.download_strategy;
         anyhow::ensure!(
             !source_changed || self.active_preparations().map_err(anyhow::Error::msg)? == 0,
             "请先完成或取消资源准备，再更改设置"
