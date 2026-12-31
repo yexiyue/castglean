@@ -41,20 +41,7 @@ import { useLlmConnectionManager } from "@/components/settings/use-llm-connectio
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-  FieldLegend,
-  FieldSet,
-} from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import {
-  SegmentedControl,
-  type SegmentedControlOption,
-} from "@/components/ui/segmented-control";
+import { FieldDescription, FieldLegend, FieldSet } from "@/components/ui/field";
 
 import { useCudaRuntime } from "@/hooks/use-cuda-runtime";
 import { errorMessage, useEngineSettings } from "@/hooks/use-engine-settings";
@@ -85,10 +72,15 @@ import {
   auxiliaryPreparationReporter,
   useSetupAuxiliaryModels,
 } from "./setup-auxiliary-models";
+import {
+  OFFICIAL_ENDPOINT,
+  SetupDownloadSources,
+  sourceChoice,
+  sourceHost,
+  sourceMode,
+} from "./setup-download-sources";
 import { SetupModelRow } from "./setup-model-row";
 
-const OFFICIAL_ENDPOINT = "https://huggingface.co";
-const MIRROR_ENDPOINT = "https://hf-mirror.com";
 const LOW_DISK_GB = 10;
 const STEP_NAMES = [
   "environment",
@@ -98,11 +90,10 @@ const STEP_NAMES = [
 ] as const;
 
 type StepIndex = 0 | 1 | 2 | 3;
-type EndpointMode = "mirror" | "official" | "custom";
 type CheckTone = "loading" | "pass" | "warn" | "fail";
 
 function isValidEndpointUrl(value: string): boolean {
-  if (!value.trim()) return true;
+  if (!value.trim()) return false;
   try {
     const url = new URL(value.trim());
     return (
@@ -235,16 +226,13 @@ export function SetupWizard({
   const cuda = useCudaRuntime(step === 0);
   const { settings: engineSettings, setSettings: setEngineSettings } =
     useEngineSettings();
-  const [endpointMode, setEndpointMode] = useState<EndpointMode>("official");
-  const [customEndpoint, setCustomEndpoint] = useState("");
-  const [tokenDraft, setTokenDraft] = useState("");
+  const [selection, setSelection] = useState<string | null>(null);
+  const [customDraft, setCustomDraft] = useState<string | null>(null);
   const [cacheDirDraft, setCacheDirDraft] = useState<string | null>(null);
   const [savingEndpoint, setSavingEndpoint] = useState(false);
   const [endpointFeedback, setEndpointFeedback] = useState<
     "idle" | "saved" | { error: string }
   >("idle");
-  const userTouchedEndpoint = useRef(false);
-  const settingsSynced = useRef(false);
 
   // Step 2: 朗读模型推荐（零配置，按本机算力与内存自动挑选）
   const uiLanguage: Language = i18n.locale.startsWith("en")
@@ -306,48 +294,22 @@ export function SetupWizard({
     void runPreflight();
   }, [runPreflight]);
 
-  useEffect(() => {
-    if (!engineSettings || settingsSynced.current) return;
-    settingsSynced.current = true;
-    const saved = engineSettings.download_endpoint;
-    if (saved === MIRROR_ENDPOINT) {
-      setEndpointMode("mirror");
-    } else if (!saved || saved === OFFICIAL_ENDPOINT) {
-      setEndpointMode("official");
-    } else {
-      setEndpointMode("custom");
-      setCustomEndpoint(saved);
-    }
-  }, [engineSettings]);
-
-  useEffect(() => {
-    if (
-      !preflight ||
-      !engineSettings ||
-      userTouchedEndpoint.current ||
-      engineSettings.download_endpoint != null
-    ) {
-      return;
-    }
-    if (preflight.recommendedEndpoint === MIRROR_ENDPOINT) {
-      setEndpointMode("mirror");
-    } else if (preflight.recommendedEndpoint === OFFICIAL_ENDPOINT) {
-      setEndpointMode("official");
-    }
-  }, [preflight, engineSettings]);
-
+  const savedEndpoint = engineSettings?.download_endpoint;
+  const defaultEndpoint = savedEndpoint ?? preflight?.recommendedEndpoint;
+  const selectedSource = selection ?? sourceChoice(defaultEndpoint, preflight);
+  const savedCustom =
+    sourceChoice(savedEndpoint, preflight) === "custom" ? savedEndpoint : null;
+  const customEndpoint = customDraft ?? savedCustom ?? "";
+  const customInvalid =
+    selectedSource === "custom" && !isValidEndpointUrl(customEndpoint);
   const resolvedEndpoint =
-    endpointMode === "official"
-      ? null
-      : endpointMode === "mirror"
-        ? MIRROR_ENDPOINT
-        : customEndpoint.trim() || null;
+    selectedSource === "custom" ? customEndpoint.trim() : selectedSource;
+  const endpointMode = sourceMode(sourceChoice(resolvedEndpoint, preflight));
 
   const envDirty =
     !!engineSettings &&
     (resolvedEndpoint !== (engineSettings.download_endpoint ?? null) ||
-      cacheDirDraft !== null ||
-      tokenDraft.trim().length > 0);
+      cacheDirDraft !== null);
 
   const handlePickCacheDir = async () => {
     if (!isTauri()) return;
@@ -365,7 +327,7 @@ export function SetupWizard({
 
   const handleSaveEnvironment = async (): Promise<boolean> => {
     if (!engineSettings) return true;
-    if (endpointMode === "custom" && !isValidEndpointUrl(customEndpoint)) {
+    if (customInvalid) {
       setEndpointFeedback({
         error: t`请输入有效的 HTTP/HTTPS 镜像地址。`,
       });
@@ -376,7 +338,8 @@ export function SetupWizard({
     try {
       const nextCacheDir = cacheDirDraft ?? engineSettings.cache_dir;
       const cacheChanged = nextCacheDir !== engineSettings.cache_dir;
-      const trimmedToken = tokenDraft.trim();
+      // Every pinned resource is public and credentials never reach a mirror, so the
+      // first run never asks for one; anything already saved is left untouched.
       const updated = await commands.updateEngineSettings(
         {
           expected_revision: engineSettings.revision,
@@ -384,19 +347,18 @@ export function SetupWizard({
           data_dir: engineSettings.data_dir,
           app_cache_dir: engineSettings.app_cache_dir,
           download_endpoint: resolvedEndpoint,
-          download_token: trimmedToken
-            ? { kind: "replace", value: trimmedToken }
-            : { kind: "keep" },
+          download_token: { kind: "keep" },
         },
         crypto.randomUUID(),
       );
       setEngineSettings(updated);
-      setTokenDraft("");
       setCacheDirDraft(null);
       setEndpointFeedback("saved");
-      captureAnalyticsEvent("setup_endpoint_saved", {
-        endpoint_type: endpointMode,
-      });
+      if (endpointMode) {
+        captureAnalyticsEvent("setup_endpoint_saved", {
+          endpoint_type: endpointMode,
+        });
+      }
       if (cacheChanged) {
         invalidateModelCache();
 
@@ -519,21 +481,13 @@ export function SetupWizard({
   const displayedCacheDir =
     cacheDirDraft ?? engineSettings?.cache_dir ?? preflight?.cacheDir ?? "—";
 
-  const endpointOptions: readonly SegmentedControlOption<EndpointMode>[] = [
-    { value: "mirror", label: t`国内镜像` },
-    { value: "official", label: t`官方源` },
-    { value: "custom", label: t`自定义` },
-  ];
-
   const steps = [
     {
       label: t`环境与镜像`,
       hint:
-        endpointMode === "mirror"
-          ? "hf-mirror.com"
-          : endpointMode === "official"
-            ? "huggingface.co"
-            : t`自定义镜像`,
+        selectedSource === "custom"
+          ? t`自定义镜像`
+          : sourceHost(selectedSource),
     },
     {
       label: t`本地模型`,
@@ -554,7 +508,7 @@ export function SetupWizard({
 
   const advanceTo = async (next: StepIndex) => {
     if (savingEndpoint || next === step) return;
-    if (step === 0 && envDirty) {
+    if (step === 0 && (envDirty || customInvalid)) {
       const ok = await handleSaveEnvironment();
       if (!ok) return;
     }
@@ -740,52 +694,6 @@ export function SetupWizard({
                         ) : null
                       }
                     />
-                    <CheckRow
-                      tone={
-                        preflightLoading
-                          ? "loading"
-                          : preflight?.official.reachable
-                            ? "pass"
-                            : "warn"
-                      }
-                      label="Hugging Face (huggingface.co)"
-                      detail={
-                        preflightLoading
-                          ? t`正在探测连通性…`
-                          : preflight?.official.reachable
-                            ? t`连接正常`
-                            : t`当前网络不可达，可切换下方国内镜像`
-                      }
-                      meta={
-                        preflight?.official.reachable &&
-                        preflight.official.latencyMs != null
-                          ? `${preflight.official.latencyMs} ms`
-                          : null
-                      }
-                    />
-                    <CheckRow
-                      tone={
-                        preflightLoading
-                          ? "loading"
-                          : preflight?.mirror.reachable
-                            ? "pass"
-                            : "warn"
-                      }
-                      label={<Trans>社区镜像 (hf-mirror.com)</Trans>}
-                      detail={
-                        preflightLoading
-                          ? t`正在探测连通性…`
-                          : preflight?.mirror.reachable
-                            ? t`连接正常`
-                            : t`当前网络不可达`
-                      }
-                      meta={
-                        preflight?.mirror.reachable &&
-                        preflight.mirror.latencyMs != null
-                          ? `${preflight.mirror.latencyMs} ms`
-                          : null
-                      }
-                    />
                   </ul>
                 </section>
 
@@ -796,73 +704,24 @@ export function SetupWizard({
                   >
                     <Trans>下载源配置</Trans>
                   </FieldLegend>
-                  <FieldGroup className="gap-0 divide-y divide-border/60 border-y border-border/60">
-                    <Field orientation="responsive" className="py-3.5">
-                      <FieldContent>
-                        <FieldLabel id="setup-endpoint-label">
-                          <Trans>Hugging Face 端点</Trans>
-                        </FieldLabel>
-                        <FieldDescription>
-                          <Trans>所有本地模型共用此下载源和缓存目录。</Trans>
-                        </FieldDescription>
-                      </FieldContent>
-                      <div className="min-w-0 shrink-0">
-                        <SegmentedControl
-                          id="setup-endpoint"
-                          size="sm"
-                          options={endpointOptions}
-                          value={endpointMode}
-                          onValueChange={(value) => {
-                            userTouchedEndpoint.current = true;
-                            setEndpointMode(value);
-                            setEndpointFeedback("idle");
-                          }}
-                          aria-labelledby="setup-endpoint-label"
-                        />
-                      </div>
-                    </Field>
-
-                    {endpointMode === "custom" && (
-                      <Field className="py-3.5">
-                        <FieldLabel htmlFor="setup-custom-endpoint">
-                          <Trans>自定义镜像地址</Trans>
-                        </FieldLabel>
-                        <Input
-                          id="setup-custom-endpoint"
-                          value={customEndpoint}
-                          onChange={(event) => {
-                            userTouchedEndpoint.current = true;
-                            setCustomEndpoint(event.target.value);
-                            setEndpointFeedback("idle");
-                          }}
-                          placeholder="https://hf-mirror.com"
-                        />
-                      </Field>
-                    )}
-
-                    <Field className="py-3.5">
-                      <FieldLabel htmlFor="setup-hf-token">
-                        <Trans>Hugging Face Token（可选）</Trans>
-                      </FieldLabel>
-                      <Input
-                        id="setup-hf-token"
-                        type="password"
-                        value={tokenDraft}
-                        onChange={(event) => {
-                          setTokenDraft(event.target.value);
-                          setEndpointFeedback("idle");
-                        }}
-                        placeholder={
-                          engineSettings?.has_download_token
-                            ? t`已保存访问凭据（留空保持不变）`
-                            : "hf_..."
-                        }
-                      />
-                      <FieldDescription>
-                        <Trans>仅用于访问受限模型，不会发往第三方镜像。</Trans>
-                      </FieldDescription>
-                    </Field>
-                  </FieldGroup>
+                  <FieldDescription className="mb-2">
+                    <Trans>所有本地模型共用此下载源和缓存目录。</Trans>
+                  </FieldDescription>
+                  <SetupDownloadSources
+                    report={preflight}
+                    loading={preflightLoading}
+                    selected={selectedSource}
+                    custom={customEndpoint}
+                    invalid={customInvalid}
+                    onSelect={(source) => {
+                      setSelection(source);
+                      setEndpointFeedback("idle");
+                    }}
+                    onEdit={(value) => {
+                      setCustomDraft(value);
+                      setEndpointFeedback("idle");
+                    }}
+                  />
 
                   <div className="mt-3 flex flex-wrap items-center gap-3">
                     <Button

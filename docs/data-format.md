@@ -164,7 +164,7 @@ SQLite `chapter_emotions` 的主键为 `(project_id, chapter_id)`。工程删除
 }
 ```
 
-`settings` 的五个字段均可空。`cache_dir` 为共享 Hugging Face Hub 缓存，`data_dir` 为应用持久数据根，`app_cache_dir` 为应用可再生缓存根；空值使用各自默认路径，非空值必须为绝对路径，三个根目录不得重叠。`download_endpoint` 为空使用官方端点，非空必须是无内嵌凭据的 http(s) URL；`download_token` 仅保存在本机应用配置目录。设置通过同目录临时文件原子替换；版本、字段或值无效时按默认值处理。
+`settings` 的五个字段均可空。`cache_dir` 为共享 Hugging Face Hub 缓存，`data_dir` 为应用持久数据根，`app_cache_dir` 为应用可再生缓存根；空值使用各自默认路径，非空值必须为绝对路径，三个根目录不得重叠。`download_endpoint` 为空使用官方端点，非空必须是无内嵌凭据的 http(s) URL；`download_token` 仅保存在本机应用配置目录，读取时也接受旧字段 `downloadToken`。只有默认源与规范化后等于 `https://huggingface.co/` 的地址可以使用凭据。切换至镜像不会删除本地凭据。设置通过同目录临时文件原子替换；版本、字段或值无效时按默认值处理。
 
 Hub 目录与下载源在没有模型任务时保存生效；应用数据和应用缓存目录在重启后整体切换，当前进程继续使用启动时的目录。切换不迁移或删除旧数据。数据库、工程来源、音色库和章节音频属于应用数据；引擎校准和试听临时文件属于应用缓存。设置可清理设备校准记录及失去租约的旧试听临时文件，不删除共享 Hub 资源或持久音色。模型中心的独立删除流程仅使用进程内的一次性确认，十分钟后过期，不保存文件清单或新增工程字段。再次盘点以 Hub 文件为准。旧 Hub 缓存下的 `castglean/` 原样保留，不自动迁移或读取。
 
@@ -410,7 +410,7 @@ LLM模型增加缺省可读的 `reasoning`（缺省 `lowest`）：宿主根据�
 
 ## 应用状态中的采集偏好
 
-`app-state.json` v1 的 `telemetry` 保存 `analyticsEnabled`、`errorReportingEnabled`、`prompted` 和 `installId`。仅在文件不存在且未通过环境禁用时，宿主首次启动生成并保存随机安装 ID，默认开启两项采集。`prompted` 初始为 false，修改偏好或完成引导后为 true。旧文件缺失的开关按关闭处理，重置引导保留选择。读取失败时不启用采集。
+`app-state.json` v1 的 `telemetry` 保存 `analyticsEnabled`、`errorReportingEnabled`、`internalInstall`、`prompted` 和 `installId`。`internalInstall` 缺省为 false，仅标记事件。宿主快照的 `telemetryInternal` 为偏好与环境变量的逻辑或，`telemetryInternalForced` 表示环境变量强制生效。两项快照值均不写入状态文件。仅在文件不存在且未通过环境禁用时，宿主首次启动生成并保存随机安装 ID，默认开启两项采集。`prompted` 初始为 false，修改偏好或完成引导后为 true。旧文件缺失的开关按关闭处理，重置引导保留选择。读取失败时不启用采集。
 
 开发版另存可选的本地字段 `telemetry.errorEpoch`。从关闭切换为开启错误报告时生成随机 UUID，与偏好原子写入。关闭时移除。它只用于区分同一安装的多次授权，不进入前端快照、日志或网络。即使旧回执删除失败，重新授权后也不会匹配。
 

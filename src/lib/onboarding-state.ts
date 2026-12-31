@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { commands, type TelemetryPreferences_Serialize } from "@/lib/bindings";
+import {
+  commands,
+  type AppStateSnapshot_Serialize,
+  type TelemetryPreferences_Serialize,
+} from "@/lib/bindings";
+import { observeInternalInstall } from "@/lib/direct-transport";
 import { desktop } from "@/lib/local-projects";
 import { syncTelemetryState } from "@/lib/telemetry";
 
 const DEFAULT_TELEMETRY: TelemetryPreferences_Serialize = {
   analyticsEnabled: false,
   errorReportingEnabled: false,
+  internalInstall: false,
   prompted: false,
   installId: null,
 };
@@ -18,6 +24,7 @@ type OnboardingSnapshot = {
   completionFailed: boolean;
   telemetry: TelemetryPreferences_Serialize;
   telemetryDisabled: boolean;
+  telemetryInternalForced: boolean;
   telemetrySaving: boolean;
 };
 
@@ -31,6 +38,7 @@ let state: OnboardingSnapshot = {
   completionFailed: false,
   telemetry: DEFAULT_TELEMETRY,
   telemetryDisabled: false,
+  telemetryInternalForced: false,
   telemetrySaving: false,
 };
 
@@ -46,20 +54,50 @@ function subscribe(listener: () => void) {
   };
 }
 
+function telemetryFields(snapshot: AppStateSnapshot_Serialize) {
+  const { telemetry, telemetryDisabled, telemetryInternalForced } = snapshot;
+  return { telemetry, telemetryDisabled, telemetryInternalForced };
+}
+
+async function saveTelemetry(
+  draft: Partial<TelemetryPreferences_Serialize>,
+  save: () => Promise<AppStateSnapshot_Serialize>,
+) {
+  if (!desktop || state.telemetryDisabled || state.telemetrySaving) return;
+  const previous = state.telemetry;
+  publish({ telemetrySaving: true, telemetry: { ...previous, ...draft } });
+  try {
+    const result = await save();
+    if ("internalInstall" in draft) {
+      observeInternalInstall(result.telemetryInternal);
+    } else {
+      syncTelemetryState(
+        result.telemetry,
+        result.telemetryDisabled,
+        result.telemetryInternal,
+      );
+    }
+    publish({ ...telemetryFields(result), telemetrySaving: false });
+  } catch {
+    publish({ telemetry: previous, telemetrySaving: false });
+  }
+}
+
 function ensureLoaded() {
   if (!desktop || initialized) return;
   initialized = true;
   commands
     .appStateSnapshot()
     .then((snapshot) => {
-      const telemetry = snapshot.telemetry ?? DEFAULT_TELEMETRY;
-      const telemetryDisabled = snapshot.telemetryDisabled ?? false;
-      syncTelemetryState(telemetry, telemetryDisabled);
+      syncTelemetryState(
+        snapshot.telemetry,
+        snapshot.telemetryDisabled,
+        snapshot.telemetryInternal,
+      );
       publish({
         onboardingCompleted: snapshot.onboardingCompleted,
         reopened: !!snapshot.onboardingReopened,
-        telemetry,
-        telemetryDisabled,
+        ...telemetryFields(snapshot),
         loading: false,
       });
     })
@@ -90,12 +128,15 @@ export function useOnboardingState() {
     try {
       const result = await commands.appStateCompleteOnboarding();
       if (!result.onboardingCompleted) throw new Error("setup_incomplete");
-      syncTelemetryState(result.telemetry, result.telemetryDisabled);
+      syncTelemetryState(
+        result.telemetry,
+        result.telemetryDisabled,
+        result.telemetryInternal,
+      );
       publish({
         onboardingCompleted: true,
         completing: false,
-        telemetry: result.telemetry,
-        telemetryDisabled: result.telemetryDisabled,
+        ...telemetryFields(result),
       });
       return true;
     } catch {
@@ -120,39 +161,24 @@ export function useOnboardingState() {
   }, []);
 
   const setTelemetry = useCallback(
-    async (analyticsEnabled: boolean, errorReportingEnabled: boolean) => {
-      if (!desktop || state.telemetryDisabled) return;
-      const previous = state.telemetry;
-      publish({
-        telemetrySaving: true,
-        telemetry: {
-          ...previous,
-          analyticsEnabled,
-          errorReportingEnabled,
-          prompted: true,
-        },
-      });
-      try {
-        const snapshot = await commands.appStateSetTelemetry(
-          analyticsEnabled,
-          errorReportingEnabled,
-        );
-        syncTelemetryState(snapshot.telemetry, snapshot.telemetryDisabled);
-        publish({
-          telemetry: snapshot.telemetry,
-          telemetryDisabled: snapshot.telemetryDisabled,
-          telemetrySaving: false,
-        });
-      } catch {
-        syncTelemetryState(previous, state.telemetryDisabled);
-        publish({
-          telemetry: previous,
-          telemetrySaving: false,
-        });
-      }
-    },
+    (analyticsEnabled: boolean, errorReportingEnabled: boolean) =>
+      saveTelemetry(
+        { analyticsEnabled, errorReportingEnabled, prompted: true },
+        () =>
+          commands.appStateSetTelemetry(
+            analyticsEnabled,
+            errorReportingEnabled,
+          ),
+      ),
     [],
   );
+
+  const setInternalInstall = useCallback(async (internalInstall: boolean) => {
+    if (state.telemetryInternalForced) return;
+    await saveTelemetry({ internalInstall }, () =>
+      commands.appStateSetInternalInstall(internalInstall),
+    );
+  }, []);
 
   return {
     loading: snapshot.loading,
@@ -162,9 +188,11 @@ export function useOnboardingState() {
     onboardingCompleted: snapshot.onboardingCompleted,
     telemetry: snapshot.telemetry,
     telemetryDisabled: snapshot.telemetryDisabled,
+    telemetryInternalForced: snapshot.telemetryInternalForced,
     telemetrySaving: snapshot.telemetrySaving,
     completeOnboarding,
     resetOnboarding,
     setTelemetry,
+    setInternalInstall,
   };
 }

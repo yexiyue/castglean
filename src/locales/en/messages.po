@@ -699,10 +699,10 @@ msgid "HF 下载源"
 msgstr "HF download source"
 
 #: src/components/onboarding/setup-wizard.tsx
-msgid "Hugging Face Token（可选）"
-msgstr "Hugging Face token (optional)"
+#~ msgid "Hugging Face Token（可选）"
+#~ msgstr "Hugging Face token (optional)"
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "Hugging Face 端点"
 msgstr "Hugging Face endpoint"
 
@@ -1294,6 +1294,10 @@ msgstr "Add a note to your decision"
 msgid "为标点较少的中文长句寻找停顿位置。"
 msgstr "Find natural pauses in long Chinese sentences with little punctuation."
 
+#: src/components/settings/telemetry-privacy-fields.tsx
+msgid "为此安装的使用数据加上内部标记，便于在看板中排除开发与测试流量。不改变是否上报。"
+msgstr "Tag this installation's usage data as internal so dashboards can exclude development and test traffic. Nothing changes about what is sent."
+
 #: src/components/projects/workspace-assistant-composer.tsx
 #~ msgid "主助手"
 #~ msgstr "Main assistant"
@@ -1458,8 +1462,8 @@ msgid "仅用于新的多角色分析。单音色旁白只用本地 Liudev，未
 msgstr "Applies to new multi-character analyses. Single narration uses local Liudev if installed, otherwise the original delivery."
 
 #: src/components/onboarding/setup-wizard.tsx
-msgid "仅用于访问受限模型，不会发往第三方镜像。"
-msgstr "Only used for restricted models. Never sent to third-party mirrors."
+#~ msgid "仅用于访问受限模型，不会发往第三方镜像。"
+#~ msgstr "Only used for restricted models. Never sent to third-party mirrors."
 
 #: src/components/projects/split-proposal.tsx
 msgid "仅看变化"
@@ -2722,8 +2726,12 @@ msgid "减弱参考录音中的背景音乐。"
 msgstr "Reduce background music in reference recordings."
 
 #: src/components/settings/engine-storage-settings.tsx
-msgid "凭据仅保存在本机应用配置目录，不写入工程或日志。"
-msgstr "Credentials are stored only in this app's local configuration directory, never in projects or logs."
+msgid "凭据仅保存在本机应用配置目录，不写入工程或日志，且只发送至 huggingface.co 官方源，不会发往任何镜像。应用自带的全部模型都无需凭据。"
+msgstr "The credential stays in this app's local configuration directory, is never written to projects or logs, and is only sent to the official huggingface.co source, never to any mirror. None of the bundled models need one."
+
+#: src/components/settings/engine-storage-settings.tsx
+#~ msgid "凭据仅保存在本机应用配置目录，不写入工程或日志。"
+#~ msgstr "Credentials are stored only in this app's local configuration directory, never in projects or logs."
 
 #: src/components/projects/character-target-detail.tsx
 msgid "出现记录"
@@ -4287,8 +4295,8 @@ msgstr "Answer the question"
 #~ msgstr "Confusion"
 
 #: src/components/onboarding/setup-wizard.tsx
-msgid "国内镜像"
-msgstr "China mirror"
+#~ msgid "国内镜像"
+#~ msgstr "China mirror"
 
 #: src/components/models/model-center.tsx
 msgid "在「本书音频设置」中开启「自动朗读风格」，让支持的预置音色按情绪朗读旁白和台词。分析角色归属时，大语言模型也可按需查询情绪。"
@@ -4429,6 +4437,10 @@ msgstr "Basic checks passed"
 #: src/components/settings/llm-settings.tsx
 #~ msgid "填入服务商提供的模型 ID；显示名称可留空，留空时以 ID 显示。"
 #~ msgstr "Enter the model ID from your provider. The display name is optional and falls back to the ID."
+
+#: src/components/onboarding/setup-download-sources.tsx
+msgid "填写兼容 Hugging Face 接口的镜像地址。"
+msgstr "Enter the address of a mirror that speaks the Hugging Face API."
 
 #: src/components/voices/voice-analysis.tsx
 msgid "声线倾向不明显"
@@ -4833,7 +4845,7 @@ msgstr "Official source"
 msgid "官方标识"
 msgstr "Official ID"
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "官方源"
 msgstr "Official"
 
@@ -5637,8 +5649,8 @@ msgid "已保存的画像发生变化，草稿仍保留；请先核对或采用�
 msgstr "The saved profile changed. Your draft is kept; review it or use the current profile."
 
 #: src/components/onboarding/setup-wizard.tsx
-msgid "已保存访问凭据（留空保持不变）"
-msgstr "Token saved (leave blank to keep)"
+#~ msgid "已保存访问凭据（留空保持不变）"
+#~ msgstr "Token saved (leave blank to keep)"
 
 #. placeholder {0}: run.completedUnits
 #. placeholder {1}: run.unitCount
@@ -6281,6 +6293,10 @@ msgid "已选音色需要的模型尚未就绪。"
 msgstr "The model for the selected voice is not ready."
 
 #: src/components/settings/telemetry-privacy-fields.tsx
+msgid "已通过环境变量 TALETWILL_ANALYTICS_INTERNAL 标记为内部测试安装。"
+msgstr "Marked as an internal test installation through the TALETWILL_ANALYTICS_INTERNAL environment variable."
+
+#: src/components/settings/telemetry-privacy-fields.tsx
 msgid "已通过环境变量 TALETWILL_TELEMETRY_DISABLED 强制关闭全部上报。"
 msgstr "TALETWILL_TELEMETRY_DISABLED has disabled all reporting."
 
@@ -6767,6 +6783,10 @@ msgstr "This model needs 1 to {limit} seconds of reference audio. Switch models 
 #~ msgid "当前步骤尚无可用进度。"
 #~ msgstr "Progress is not yet available for this step."
 
+#: src/components/onboarding/setup-download-sources.tsx
+msgid "当前没有可用的下载源，模型下载会失败。请检查网络或使用自定义镜像。"
+msgstr "No download source is available. Model downloads will fail. Check your connection or use a custom mirror."
+
 #: src/components/projects/project-library.tsx
 #~ msgid "当前没有已采用的音频。先回到章节制作，生成并采用满意的候选。"
 #~ msgstr "No audio has been adopted yet. Return to chapter production to generate and choose a candidate."
@@ -6862,13 +6882,13 @@ msgstr "Current assignment · Default"
 msgid "当前绑定的音色不可用。"
 msgstr "The assigned voice is unavailable."
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "当前网络不可达"
 msgstr "Network unavailable"
 
 #: src/components/onboarding/setup-wizard.tsx
-msgid "当前网络不可达，可切换下方国内镜像"
-msgstr "Network unavailable. Try the China mirror below."
+#~ msgid "当前网络不可达，可切换下方国内镜像"
+#~ msgstr "Network unavailable. Try the China mirror below."
 
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "当前范围暂无待检查项"
@@ -7728,9 +7748,9 @@ msgstr "Exclude"
 msgid "推开窗，清晨的阳光正好落在桌上。我翻开昨天没读完的书，慢慢读了起来。"
 msgstr "I opened the window. The morning sun fell across the desk. I picked up the book I had started yesterday and settled down to read."
 
-#: src/components/voices/listen/clip-editor.tsx
-#~ msgid "推荐"
-#~ msgstr "Recommended"
+#: src/components/onboarding/setup-download-sources.tsx
+msgid "推荐"
+msgstr "Recommended"
 
 #: src/components/projects/book-mode-guide-dialog.tsx
 msgid "推荐体验"
@@ -10629,6 +10649,10 @@ msgstr "Read the chapter directory"
 msgid "查阅 {0} 次"
 msgstr "{0, plural, one {# lookup} other {# lookups}}"
 
+#: src/components/settings/telemetry-privacy-fields.tsx
+msgid "标记为内部测试安装"
+msgstr "Mark as internal test installation"
+
 #: src/components/projects/chapter-directory-actions.tsx
 msgid "标记为已听完"
 msgstr "Mark as finished"
@@ -11483,7 +11507,7 @@ msgstr "Running tool"
 #~ msgid "正在拼接整章"
 #~ msgstr "Joining chapter audio"
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "正在探测连通性…"
 msgstr "Checking connectivity…"
 
@@ -13323,9 +13347,13 @@ msgstr "The sample has no audio"
 msgid "示例工程仅供阅读；在真实工程中可管理角色与声音。"
 msgstr "The sample is read-only. Manage characters and voices in a real project."
 
+#: src/components/onboarding/setup-download-sources.tsx
+msgid "社区镜像"
+msgstr "Community mirror"
+
 #: src/components/onboarding/setup-wizard.tsx
-msgid "社区镜像 (hf-mirror.com)"
-msgstr "Community mirror (hf-mirror.com)"
+#~ msgid "社区镜像 (hf-mirror.com)"
+#~ msgstr "Community mirror (hf-mirror.com)"
 
 #. 表格与卡片视图切换控件的无障碍名称
 #: src/components/resource-list.tsx
@@ -13560,6 +13588,10 @@ msgstr "Segment {number}"
 #: src/components/projects/chapter-audio-bar.tsx
 #~ msgid "第 {position} 个单元的音频格式与前面不一致"
 #~ msgstr "Unit {position} produced a different audio format from earlier units"
+
+#: src/components/onboarding/setup-download-sources.tsx
+msgid "第三方公益镜像，下载请求会经过它。"
+msgstr "A third-party community mirror; download requests pass through it."
 
 #. placeholder {0}: waiting.title
 #: src/components/projects/playback-queue.tsx
@@ -14221,7 +14253,6 @@ msgstr "Assign voices and play"
 msgid "自动错误报告"
 msgstr "Automatic error reports"
 
-#: src/components/onboarding/setup-wizard.tsx
 #: src/components/projects/listening-ahead-setting.tsx
 msgid "自定义"
 msgstr "Custom"
@@ -14241,11 +14272,12 @@ msgstr "Custom rules"
 msgid "自定义连接"
 msgstr "Custom connection"
 
+#: src/components/onboarding/setup-download-sources.tsx
 #: src/components/onboarding/setup-wizard.tsx
 msgid "自定义镜像"
 msgstr "Custom mirror"
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "自定义镜像地址"
 msgstr "Custom mirror URL"
 
@@ -14347,6 +14379,7 @@ msgid "表现力好"
 msgstr "Expressive"
 
 #. 下载源限流
+#: src/components/onboarding/setup-download-sources.tsx
 #: src/lib/models.ts
 msgid "被限流"
 msgstr "Rate limited"
@@ -16183,7 +16216,7 @@ msgstr "Connect a model to suggest or design voices."
 msgid "连接正在使用中，请等待任务结束后再试。"
 msgstr "Connection in use. Wait for the task to finish, then try again."
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "连接正常"
 msgstr "Connected"
 
@@ -17511,6 +17544,10 @@ msgstr "Needs attention"
 #: src/components/ai-elements/agent-workspace.tsx
 #~ msgid "需要回答"
 #~ msgstr "Answer needed"
+
+#: src/components/onboarding/setup-download-sources.tsx
+msgid "需要能直接访问官方站点。"
+msgstr "Requires direct access to the official site."
 
 #: src/components/projects/character-casting-suggestions.tsx
 msgid "需重新选声"

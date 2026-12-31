@@ -11,6 +11,7 @@ impl StoredState {
     }
 
     fn snapshot(&self) -> AppStateSnapshot {
+        let telemetry_internal_forced = crate::telemetry::is_internal_by_env();
         AppStateSnapshot {
             onboarding_completed: self.onboarding_completed,
             onboarding_reopened: self.onboarding_reopened,
@@ -21,6 +22,8 @@ impl StoredState {
                 ..self.telemetry.clone()
             },
             telemetry_disabled: crate::telemetry::is_disabled_by_env(),
+            telemetry_internal: self.telemetry.internal_install || telemetry_internal_forced,
+            telemetry_internal_forced,
         }
     }
 }
@@ -133,6 +136,25 @@ impl AppState {
             }
         })?;
         // Publish in commit order, even if the IPC caller disconnects.
+        sync(&inner.telemetry);
+        Ok(inner.snapshot())
+    }
+
+    pub(super) fn set_internal_install(
+        &self,
+        internal_install: bool,
+        sync: impl FnOnce(&TelemetryPreferences),
+    ) -> Result<AppStateSnapshot, AppStateError> {
+        let mut inner = self.inner.lock().map_err(|_| AppStateError::Unavailable)?;
+        let inner = inner.load(&self.path)?;
+        if crate::telemetry::is_internal_by_env() {
+            return Ok(inner.snapshot());
+        }
+        if inner.telemetry.internal_install != internal_install {
+            inner.commit(&self.path, |next| {
+                next.telemetry.internal_install = internal_install;
+            })?;
+        }
         sync(&inner.telemetry);
         Ok(inner.snapshot())
     }

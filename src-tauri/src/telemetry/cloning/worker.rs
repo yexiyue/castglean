@@ -298,7 +298,7 @@ mod tests {
             api_key: "example".into(),
             host: "https://invalid.test".into(),
         };
-        let state = Arc::new(TelemetryState::new(false, Some(config), &prefs));
+        let state = Arc::new(TelemetryState::new(false, false, Some(config), &prefs));
 
         // A directory forces remove_file to fail even when running as root.
         std::fs::create_dir(&path).unwrap();

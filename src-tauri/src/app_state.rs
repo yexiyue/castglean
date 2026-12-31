@@ -26,6 +26,9 @@ pub(crate) struct AppStateSnapshot {
     pub bookmarks: std::collections::BTreeMap<String, ListeningBookmark>,
     pub telemetry: TelemetryPreferences,
     pub telemetry_disabled: bool,
+    /// Effective internal marking (preference or process flag) for WebView events.
+    pub telemetry_internal: bool,
+    pub telemetry_internal_forced: bool,
 }
 
 /// 宿主持久化的遥测隐私偏好，旧状态缺失的选项保持关闭。
@@ -36,6 +39,10 @@ pub(crate) struct TelemetryPreferences {
     pub analytics_enabled: bool,
     #[serde(default)]
     pub error_reporting_enabled: bool,
+    /// Tags every event with `is_internal=true` so dashboards can exclude this
+    /// installation. Never changes whether or where anything is sent.
+    #[serde(default)]
+    pub internal_install: bool,
     #[serde(default)]
     pub prompted: bool,
     #[serde(default)]
@@ -184,6 +191,25 @@ pub(crate) async fn app_state_set_telemetry(
     .map_err(|_| AppStateError::Unavailable)?
 }
 
+/// Marks this installation as internal. Independent of consent: no install ID is
+/// created, no queue is cleared and the error-reporting epoch is left alone.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn app_state_set_internal_install(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Arc<AppState>>,
+    internal_install: bool,
+) -> Result<AppStateSnapshot, AppStateError> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        state.set_internal_install(internal_install, |prefs| {
+            crate::telemetry::set_internal_install(&app, prefs.internal_install)
+        })
+    })
+    .await
+    .map_err(|_| AppStateError::Unavailable)?
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn save_listening_bookmark(
@@ -314,6 +340,53 @@ mod tests {
         assert!(!reopened.telemetry.analytics_enabled);
         assert!(reopened.telemetry.error_reporting_enabled);
         assert_eq!(reopened.telemetry.install_id, Some(install_id));
+    }
+
+    #[test]
+    fn internal_marking_persists_without_touching_consent() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app-state.json");
+        // A file written before the field existed reads as not internal.
+        std::fs::write(&path, r#"{"version":1,"onboardingCompleted":true}"#).unwrap();
+        let state = AppState::open(path.clone());
+        let initial = state.snapshot().unwrap();
+        assert!(!initial.telemetry.internal_install);
+        assert_eq!(
+            initial.telemetry_internal,
+            initial.telemetry_internal_forced
+        );
+        if initial.telemetry_internal_forced {
+            let before = std::fs::read(&path).unwrap();
+            let unchanged = state
+                .set_internal_install(true, |_| unreachable!())
+                .unwrap();
+            assert!(unchanged.telemetry_internal);
+            assert!(!unchanged.telemetry.internal_install);
+            assert_eq!(std::fs::read(&path).unwrap(), before);
+            return;
+        }
+
+        let flagged = state.set_internal_install(true, |_| {}).unwrap();
+        assert!(flagged.telemetry.internal_install && flagged.telemetry_internal);
+        // Marking is not consent: no install ID appears and nothing is opted in.
+        assert_eq!(
+            flagged.telemetry,
+            TelemetryPreferences {
+                internal_install: true,
+                ..Default::default()
+            }
+        );
+        assert_eq!(flagged.telemetry.install_id, None);
+        assert!(!flagged.telemetry.analytics_enabled && !flagged.telemetry.error_reporting_enabled);
+
+        let reopened = AppState::open(path.clone());
+        assert!(reopened.snapshot().unwrap().telemetry_internal);
+        let synced = reopened
+            .set_internal_install(false, |prefs| assert!(!prefs.internal_install))
+            .unwrap();
+        assert!(!synced.telemetry_internal);
+        let persisted = AppState::open(path).snapshot().unwrap();
+        assert!(!persisted.telemetry.internal_install);
     }
 
     #[test]

@@ -420,10 +420,27 @@ impl EngineState {
         &self,
         settings: &config::EngineSettings,
     ) -> anyhow::Result<talechime::Registry> {
+        self.registry_with_config(&settings.download_config(&self.default_cache_dir)?)
+    }
+
+    fn registry_at(
+        &self,
+        endpoint: String,
+    ) -> anyhow::Result<(talechime::Registry, talechime::DownloadConfig)> {
+        let mut settings = self.settings()?;
+        settings.download_endpoint = Some(endpoint);
+        let config = settings.download_config(&self.default_cache_dir)?;
+        Ok((self.registry_with_config(&config)?, config))
+    }
+
+    fn registry_with_config(
+        &self,
+        config: &talechime::DownloadConfig,
+    ) -> anyhow::Result<talechime::Registry> {
         talechime::Registry::with_storage_paths(
             self.active_data_dir.clone(),
             self.active_app_cache_dir.clone(),
-            &settings.download_config(&self.default_cache_dir)?,
+            config,
             Default::default(),
         )
     }

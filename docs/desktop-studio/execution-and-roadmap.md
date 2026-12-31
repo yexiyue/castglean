@@ -1,5 +1,7 @@
 # 执行边界与实施路线
 
+2026-12-31，开发版实现[下载源探测与镜像限流回退](../../openspec/changes/harden-download-sources/tasks.md)和[内部测试安装标记](../../openspec/changes/tag-internal-installs/tasks.md)。正式包的实际限流续传和线上事件字段待验证。
+
 2026-12-30，v0.3.9 [首次设置](../../openspec/changes/group-local-setup-models/tasks.md)保留设备适配的朗读推荐，新增五项可提前准备的辅助功能。语音与辅助资源分别统计。语音转写提供[两种离线模型](../knowledge/decisions/reference-transcription.md)，首启只推荐一项，原生窗口真实下载待验。
 
 2026-12-30，v0.3.8 按[收听恢复规格](../../openspec/changes/streamline-listening-recovery/specs/personal-listening/spec.md)拆分分析、选角与设备故障。真实服务、Windows GPU 和桌面安装验收单独记录。

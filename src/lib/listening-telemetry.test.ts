@@ -21,6 +21,7 @@ const prefs = {
   analyticsEnabled: true,
   errorReportingEnabled: true,
   prompted: true,
+  internalInstall: false,
   installId: "inst_example",
 };
 function sample(seconds: number) {

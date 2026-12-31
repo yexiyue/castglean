@@ -24,8 +24,14 @@ interface TelemetryPrivacyFieldsProps {
 export function TelemetryPrivacyFields({
   variant,
 }: TelemetryPrivacyFieldsProps) {
-  const { telemetry, telemetryDisabled, telemetrySaving, setTelemetry } =
-    useOnboardingState();
+  const {
+    telemetry,
+    telemetryDisabled,
+    telemetryInternalForced: internalForced,
+    telemetrySaving,
+    setTelemetry,
+    setInternalInstall,
+  } = useOnboardingState();
   const interactive = desktop && !telemetryDisabled && !telemetrySaving;
   const idPrefix =
     variant === "wizard" ? "setup-telemetry" : "settings-telemetry";
@@ -81,11 +87,43 @@ export function TelemetryPrivacyFields({
         </div>
       </Field>
 
+      {variant === "settings" && (
+        <Field orientation="responsive" className={rowPadding}>
+          <FieldContent>
+            <FieldLabel htmlFor={`${idPrefix}-internal`}>
+              <Trans>标记为内部测试安装</Trans>
+            </FieldLabel>
+            <FieldDescription>
+              <Trans>
+                为此安装的使用数据加上内部标记，便于在看板中排除开发与测试流量。不改变是否上报。
+              </Trans>
+            </FieldDescription>
+          </FieldContent>
+          <div className="flex shrink-0 items-center">
+            <Switch
+              id={`${idPrefix}-internal`}
+              checked={telemetry.internalInstall || internalForced}
+              disabled={!interactive || internalForced}
+              onCheckedChange={(checked) => {
+                void setInternalInstall(checked);
+              }}
+            />
+          </div>
+        </Field>
+      )}
+
       <div className={variant === "wizard" ? "py-3" : "pt-3 pb-1"}>
         {telemetryDisabled && (
           <p className="mb-2 text-xs text-muted-foreground">
             <Trans>
               已通过环境变量 TALETWILL_TELEMETRY_DISABLED 强制关闭全部上报。
+            </Trans>
+          </p>
+        )}
+        {variant === "settings" && internalForced && (
+          <p className="mb-2 text-xs text-muted-foreground">
+            <Trans>
+              已通过环境变量 TALETWILL_ANALYTICS_INTERNAL 标记为内部测试安装。
             </Trans>
           </p>
         )}

@@ -28,6 +28,7 @@ impl Report {
         &self,
         config: &PostHogConfig,
         owner: &str,
+        internal: bool,
         mut fields: Map<String, Value>,
     ) -> Value {
         // JS exceptions already carry a validated stack with release chunk IDs.
@@ -61,11 +62,19 @@ impl Report {
                 event: "$exception",
                 properties: fields,
             },
+            internal,
         )
     }
 
-    pub(super) async fn send(&self, client: &reqwest::Client, config: &PostHogConfig, owner: &str) {
-        let fields = self.attributes();
+    pub(super) async fn send(
+        &self,
+        client: &reqwest::Client,
+        config: &PostHogConfig,
+        owner: &str,
+        internal: bool,
+    ) {
+        let mut fields = self.attributes();
+        fields.insert("is_internal".into(), json!(internal));
         let log = client
             .post(format!("{}/i/v1/logs", config.host))
             .bearer_auth(&config.api_key)
@@ -84,7 +93,7 @@ impl Report {
                 };
                 post(
                     "named",
-                    capture(build_payload(&config.api_key, owner, event)),
+                    capture(build_payload(&config.api_key, owner, event, internal)),
                 )
                 .await;
             }
@@ -93,7 +102,7 @@ impl Report {
             if self.is_error() {
                 post(
                     "exception",
-                    capture(self.exception(config, owner, fields.clone())),
+                    capture(self.exception(config, owner, internal, fields.clone())),
                 )
                 .await;
             }
@@ -120,10 +129,11 @@ pub(in crate::telemetry) async fn run(state: Arc<TelemetryState>, client: reqwes
     };
     loop {
         while let Some((report, owner, revoked)) = state.next_report() {
+            let internal = state.is_internal();
             tokio::select! {
                 biased;
                 () = revoked.cancelled() => {},
-                () = report.send(&client, config, &owner) => {},
+                () = report.send(&client, config, &owner, internal) => {},
             }
         }
         state.diagnostics_ready.notified().await;

@@ -122,24 +122,14 @@ impl Delivery {
         None
     }
 
-    pub(super) async fn deliver(&self, config: &PostHogConfig, id: &str, mut item: Pending) {
+    pub(super) async fn deliver(
+        &self,
+        config: &PostHogConfig,
+        id: &str,
+        mut item: Pending,
+        internal: impl Fn() -> bool,
+    ) {
         let Ok(client) = http_client() else { return };
-        let mut body = build_payload(
-            &config.api_key,
-            id,
-            QueuedEvent {
-                occurred_at: item.timestamp,
-                event: "app_launched",
-                properties: [
-                    ("cold_start_ms".into(), json!(item.cold_start_ms)),
-                    ("first_launch".into(), json!(true)),
-                ]
-                .into_iter()
-                .collect(),
-            },
-        );
-        body["uuid"] = json!(item.uuid);
-        body["properties"]["app_version"] = json!(item.app_version);
         let expires = item.timestamp + TTL;
         while item.attempts < DELAYS.len() {
             let wait = item.retry_at.min(expires).saturating_sub(now_ms());
@@ -161,6 +151,23 @@ impl Delivery {
                 item.retry_at = (now_ms() + delay * 1000).min(expires);
                 self.persist(&item);
             }
+            let mut body = build_payload(
+                &config.api_key,
+                id,
+                QueuedEvent {
+                    occurred_at: item.timestamp,
+                    event: "app_launched",
+                    properties: [
+                        ("cold_start_ms".into(), json!(item.cold_start_ms)),
+                        ("first_launch".into(), json!(true)),
+                    ]
+                    .into_iter()
+                    .collect(),
+                },
+                internal(),
+            );
+            body["uuid"] = json!(item.uuid);
+            body["properties"]["app_version"] = json!(item.app_version);
             let response = tokio::select! {
                 biased;
                 _ = self.cancelled.cancelled() => return,

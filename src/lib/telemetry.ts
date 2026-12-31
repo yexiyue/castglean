@@ -10,9 +10,10 @@ import type {
 import { desktopPostHogConfig } from "@/lib/posthog-config";
 import {
   type DirectEvents,
-  isDirectEvent,
   cancelDirectRequests,
   desktopContext,
+  isDirectEvent,
+  observeInternalInstall,
   sendDirectEvent,
 } from "./direct-transport";
 import { sanitizeRoutePath } from "./telemetry-route";
@@ -143,15 +144,6 @@ const runtime: RuntimeState = {
   installId: null,
 };
 
-export function classifyEndpointType(
-  endpoint: string | null | undefined,
-): SetupEndpointType {
-  const trimmed = endpoint?.trim() ?? "";
-  if (!trimmed || trimmed.includes("huggingface.co")) return "official";
-  if (trimmed.includes("hf-mirror.com")) return "mirror";
-  return "custom";
-}
-
 function canSend(event: string) {
   if (!runtime.installId) return false;
   return (
@@ -229,7 +221,10 @@ export function currentCloneEpoch() {
 export function syncTelemetryState(
   prefs: TelemetryPreferences_Serialize,
   disabled: boolean,
+  internal = prefs.internalInstall,
 ): void {
+  // Tagging only: never re-identifies, never touches consent or queues.
+  observeInternalInstall(internal);
   const id = disabled ? null : prefs.installId?.trim() || null;
   const analytics = !!id && prefs.analyticsEnabled;
   if (!analytics || id !== runtime.installId)
@@ -343,4 +338,5 @@ export function _resetTelemetryRuntimeForTest(): void {
   runtime.initialized = false;
   runtime.analyticsEnabled = false;
   runtime.installId = null;
+  observeInternalInstall(false);
 }

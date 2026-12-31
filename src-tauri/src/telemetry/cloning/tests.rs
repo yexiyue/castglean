@@ -334,6 +334,7 @@ async fn real_consent_gate_excludes_disabled_periods_and_never_replays_pending_e
     let path = tmp.path().join("local.json");
     let mut prefs = TelemetryPreferences {
         analytics_enabled: true,
+        internal_install: false,
         error_reporting_enabled: true,
         install_id: Some("installation".into()),
         prompted: true,
@@ -355,15 +356,15 @@ async fn real_consent_gate_excludes_disabled_periods_and_never_replays_pending_e
         },
     };
     for state in [
-        TelemetryState::new(false, None, &prefs),
-        TelemetryState::new(true, Some(config.clone()), &prefs),
+        TelemetryState::new(false, false, None, &prefs),
+        TelemetryState::new(true, false, Some(config.clone()), &prefs),
     ] {
         let state = Arc::new(state);
         service.configure(&state, &prefs, false);
         service.submit(created(A));
         assert!(state.pop_next().is_none() && !path.exists());
     }
-    let state = Arc::new(TelemetryState::new(false, Some(config), &prefs));
+    let state = Arc::new(TelemetryState::new(false, false, Some(config), &prefs));
     service.configure(&state, &prefs, false);
     service.submit(created(A));
     wait(&state, 1).await;
@@ -387,7 +388,7 @@ async fn real_consent_gate_excludes_disabled_periods_and_never_replays_pending_e
     service.submit(created(B));
     wait(&state, 1).await;
     let (message, installation, _) = state.pop_next().unwrap();
-    let payload = build_payload("example", &installation, message);
+    let payload = build_payload("example", &installation, message, false);
     assert_eq!(payload["event"], "voice_created");
     assert_eq!(payload["properties"]["first_in_cohort"], true);
     assert_eq!(payload["properties"]["cohort_reopened"], true);
@@ -468,7 +469,7 @@ pub(crate) async fn assert_played_version(
         api_key: "example".into(),
         host: "https://invalid.test".into(),
     };
-    let telemetry = Arc::new(TelemetryState::new(false, Some(config), &prefs));
+    let telemetry = Arc::new(TelemetryState::new(false, false, Some(config), &prefs));
     let service = Service::new(db.clone(), path.clone());
     service.configure(&telemetry, &prefs, false);
     let version = |c: &str| Voice::new("voice-a", &c.repeat(64));
@@ -518,7 +519,7 @@ pub(crate) async fn assert_played_version(
     wait(&telemetry, 7).await;
     let mut events = Vec::new();
     while let Some((item, id, _)) = telemetry.pop_next() {
-        let payload = build_payload("example", &id, item);
+        let payload = build_payload("example", &id, item, false);
         for private in [media, "voice-a", "cccccccccccc", S] {
             assert!(!payload.to_string().contains(private));
         }

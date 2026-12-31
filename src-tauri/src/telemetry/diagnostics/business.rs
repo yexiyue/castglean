@@ -17,6 +17,9 @@ pub(crate) enum Failure<'a> {
         backend: &'a str,
         endpoint: Option<&'a str>,
         error: PrepareFailure,
+        /// Set when this failure followed an automatic switch away from a rate-limited
+        /// mirror; `endpoint` is then the source that was actually tried last.
+        fallback_from: Option<&'static str>,
     },
     Load(&'a str, InferenceDevice, &'a anyhow::Error),
     Synthesis(&'a str, InferenceDevice, &'a anyhow::Error),
@@ -55,6 +58,7 @@ impl Failure<'_> {
                 backend,
                 endpoint,
                 error,
+                fallback_from,
             } => {
                 let mut report = Report::failure(
                     "model_prepare_failed",
@@ -66,6 +70,9 @@ impl Failure<'_> {
                     "endpoint_type".into(),
                     json!(crate::telemetry::endpoint_type(endpoint)),
                 );
+                if let Some(from) = fallback_from {
+                    report.fields.insert("fallback_from".into(), json!(from));
+                }
                 report
             }
             Self::Load(backend, device, error) | Self::Synthesis(backend, device, error) => {

@@ -21,6 +21,7 @@ use tracing_subscriber::prelude::*;
 fn prefs() -> TelemetryPreferences {
     TelemetryPreferences {
         analytics_enabled: false,
+        internal_install: false,
         error_reporting_enabled: true,
         prompted: true,
         error_epoch: None,
@@ -38,7 +39,7 @@ fn config() -> PostHogConfig {
 #[test]
 fn isolation_and_revocation_cover_buffered_and_dequeued_reports() {
     let mut settings = prefs();
-    let state = TelemetryState::new(false, Some(config()), &settings);
+    let state = TelemetryState::new(false, false, Some(config()), &settings);
     let submit = || state.capture(Failure::Assistant(RunFailure::Timeout));
     submit();
     let (_, owner, epoch) = state.next_report().unwrap();
@@ -61,8 +62,8 @@ fn isolation_and_revocation_cover_buffered_and_dequeued_reports() {
     state.capture_analytics("cuda_preference_result", json!({"success":false}));
     assert_eq!(state.pop_next().unwrap().0.event, "cuda_preference_result");
     for off in [
-        TelemetryState::new(true, Some(config()), &prefs()),
-        TelemetryState::new(false, None, &prefs()),
+        TelemetryState::new(true, false, Some(config()), &prefs()),
+        TelemetryState::new(false, false, None, &prefs()),
     ] {
         off.capture(Failure::Assistant(RunFailure::Timeout));
         assert!(off.next_report().is_none());
@@ -71,7 +72,7 @@ fn isolation_and_revocation_cover_buffered_and_dequeued_reports() {
 
 #[test]
 fn tracing_never_reads_private_fields_and_skips_duplicates() {
-    let state = Arc::new(TelemetryState::new(false, Some(config()), &prefs()));
+    let state = Arc::new(TelemetryState::new(false, false, Some(config()), &prefs()));
     let layer = HostLayer::default();
     layer.bind(&state);
     let sub = tracing_subscriber::registry().with(layer);
@@ -96,7 +97,7 @@ fn tracing_never_reads_private_fields_and_skips_duplicates() {
 
 #[test]
 fn transport_projection_only_accepts_the_named_bounded_schema() {
-    let state = Arc::new(TelemetryState::new(false, Some(config()), &prefs()));
+    let state = Arc::new(TelemetryState::new(false, false, Some(config()), &prefs()));
     let layer = HostLayer::default();
     layer.bind(&state);
     tracing::subscriber::with_default(
@@ -122,11 +123,12 @@ fn transport_projection_only_accepts_the_named_bounded_schema() {
 
 #[test]
 fn warnings_do_not_crowd_out_errors_and_unknown_values_are_discarded() {
-    let state = TelemetryState::new(false, Some(config()), &prefs());
+    let state = TelemetryState::new(false, false, Some(config()), &prefs());
     state.capture(Failure::Model {
         backend: "SECRET",
         endpoint: Some("https://SECRET"),
         error: PrepareFailure::Network,
+        fallback_from: None,
     });
     assert!(state.pop_next().is_none());
     for _ in 0..CAPACITY * 2 {
@@ -179,7 +181,7 @@ async fn loopback_correlates_exception_and_protobuf_and_only_logs_warnings() {
         host: format!("http://{}", listener.local_addr().unwrap()),
         ..config()
     };
-    let state = Arc::new(TelemetryState::new(false, Some(config), &prefs()));
+    let state = Arc::new(TelemetryState::new(false, false, Some(config), &prefs()));
     let worker = tokio::spawn(run(state.clone(), http_client().unwrap()));
     state.report(cuda(
         "worker",
@@ -255,7 +257,7 @@ async fn loopback_correlates_exception_and_protobuf_and_only_logs_warnings() {
 #[test]
 fn panic_recovery_is_once_per_occurrence_and_bound_to_consent_and_identity() {
     let dir = tempfile::tempdir().unwrap();
-    let mut state = TelemetryState::new(false, Some(config()), &prefs());
+    let mut state = TelemetryState::new(false, false, Some(config()), &prefs());
     state.recover_panics(dir.path());
     state.save_panic(42);
     state.save_panic(42);
@@ -268,6 +270,7 @@ fn panic_recovery_is_once_per_occurrence_and_bound_to_consent_and_identity() {
     assert!(state.next_report().is_none());
     state.save_panic(42);
     let mut other = TelemetryState::new(
+        false,
         false,
         Some(config()),
         &TelemetryPreferences {
@@ -291,6 +294,7 @@ fn panic_recovery_is_once_per_occurrence_and_bound_to_consent_and_identity() {
 #[test]
 fn diagnostics_survive_synthesis_backpressure_and_ignore_cancellation() {
     let state = TelemetryState::new(
+        false,
         false,
         Some(config()),
         &TelemetryPreferences {
@@ -328,7 +332,7 @@ async fn named_error_log_and_exception_share_one_classified_failure() {
         host: format!("http://{}", listener.local_addr().unwrap()),
         ..config()
     };
-    let state = Arc::new(TelemetryState::new(false, Some(config), &prefs()));
+    let state = Arc::new(TelemetryState::new(false, false, Some(config), &prefs()));
     let worker = tokio::spawn(run(state.clone(), http_client().unwrap()));
     let error = anyhow::anyhow!("SECRET").context(Fault {
         exit_code: Some(-1073741515),
@@ -374,7 +378,7 @@ async fn named_error_log_and_exception_share_one_classified_failure() {
 #[test]
 fn panic_receipts_are_bounded_nonblocking_and_tolerate_an_unwritable_directory() {
     let dir = tempfile::tempdir().unwrap();
-    let mut state = TelemetryState::new(false, Some(config()), &prefs());
+    let mut state = TelemetryState::new(false, false, Some(config()), &prefs());
     state.recover_panics(dir.path());
     {
         let _busy = state.inner.lock().unwrap();
@@ -430,6 +434,7 @@ fn named_terminal_failures_have_distinct_codes_and_exclude_raw_messages() {
                 backend: "kokoro",
                 endpoint: None,
                 error: PrepareFailure::Disk,
+                fallback_from: None,
             },
             "model_prepare_failed",
             "disk",
@@ -448,8 +453,38 @@ fn named_terminal_failures_have_distinct_codes_and_exclude_raw_messages() {
 }
 
 #[test]
+fn model_failure_names_the_source_actually_tried_and_whence_it_fell_back() {
+    let report = Failure::Model {
+        backend: "kokoro",
+        endpoint: Some("https://huggingface.co"),
+        error: PrepareFailure::Network,
+        fallback_from: Some("mirror"),
+    }
+    .project()
+    .unwrap();
+    let fields = report.attributes();
+    assert_eq!(fields.get("endpoint_type"), Some(&json!("official")));
+    assert_eq!(fields.get("fallback_from"), Some(&json!("mirror")));
+    assert_eq!(report.reason, "network");
+
+    // Without a switch there is no key at all, so existing groupings stay unchanged.
+    let plain = Failure::Model {
+        backend: "kokoro",
+        endpoint: Some("https://hf-mirror.com"),
+        error: PrepareFailure::RateLimited,
+        fallback_from: None,
+    }
+    .project()
+    .unwrap();
+    let fields = plain.attributes();
+    assert_eq!(fields.get("endpoint_type"), Some(&json!("mirror")));
+    assert!(!fields.contains_key("fallback_from"));
+    assert_eq!(plain.reason, "ratelimited");
+}
+
+#[test]
 fn playback_reports_once_per_load_across_protocol_retries_and_webview() {
-    let state = TelemetryState::new(false, Some(config()), &prefs());
+    let state = TelemetryState::new(false, false, Some(config()), &prefs());
     let id = Uuid::new_v4();
     let failed = |id: Uuid| {
         let fault: FrontendFault = serde_json::from_value(json!({
@@ -497,7 +532,7 @@ fn paths_containing_cancel_or_room_do_not_suppress_or_reclassify_engine_failures
 
 #[test]
 fn ipc_validates_registered_names_and_finite_reasons_before_local_logging() {
-    let state = TelemetryState::new(false, Some(config()), &prefs());
+    let state = TelemetryState::new(false, false, Some(config()), &prefs());
     let (_guard, bytes) = crate::logging::capture();
     for command in [
         "SECRET/path",
@@ -537,7 +572,12 @@ async fn webview_delivers_one_correlated_pair_and_preserves_only_bundle_frames()
         host: format!("http://{}", listener.local_addr().unwrap()),
         ..config()
     };
-    let state = Arc::new(TelemetryState::new(false, Some(config.clone()), &prefs()));
+    let state = Arc::new(TelemetryState::new(
+        false,
+        false,
+        Some(config.clone()),
+        &prefs(),
+    ));
     let chunk = Uuid::new_v4().to_string();
     let fault = || {
         serde_json::from_value::<FrontendFault>(json!({
@@ -552,7 +592,9 @@ async fn webview_delivers_one_correlated_pair_and_preserves_only_bundle_frames()
     let (report, owner, _) = state.next_report().unwrap();
     assert!(state.next_report().is_none());
     let worker = tokio::spawn(async move {
-        report.send(&http_client().unwrap(), &config, &owner).await;
+        report
+            .send(&http_client().unwrap(), &config, &owner, true)
+            .await;
     });
     let mut log_id = None;
     let mut capture_id = None;
@@ -566,6 +608,7 @@ async fn webview_delivers_one_correlated_pair_and_preserves_only_bundle_frames()
             let payload: Value = serde_json::from_slice(&body).unwrap();
             let props = &payload["properties"];
             assert_eq!(payload["event"], "$exception");
+            assert_eq!(props["is_internal"], true);
             assert_eq!(props["source"], "web_frontend");
             assert_eq!(props["$process_person_profile"], false);
             assert!(props.get("$exception_fingerprint").is_none());
@@ -581,6 +624,13 @@ async fn webview_delivers_one_correlated_pair_and_preserves_only_bundle_frames()
             let msg = ExportLogsServiceRequest::decode(&body[..]).unwrap();
             let record = &msg.resource_logs[0].scope_logs[0].log_records[0];
             assert_eq!(record.severity_text, "ERROR");
+            assert!(
+                record
+                    .attributes
+                    .iter()
+                    .any(|attr| attr.key == "is_internal"
+                        && attr.value.as_ref().unwrap().value == Some(Attr::BoolValue(true)))
+            );
             for attr in &record.attributes {
                 if attr.key == "report_id"
                     && let Some(Attr::StringValue(id)) = &attr.value.as_ref().unwrap().value
