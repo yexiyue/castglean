@@ -22,6 +22,8 @@
 - [相关先例调研](research/related-work.md)：小说角色分析与多角色听书的开源与学术先例。
 - [有声漫画调研](research/audio-comics.md)：漫画转多角色配音收听的需求、供给与管线成熟度快照，未排期。
 - [桌面漫画阅读生态调研](research/desktop-comic-readers.md)：桌面端开源漫画软件稀少的成因与伴读播放器的边界，未排期。
+- [漫画伴读的视觉模型调研](research/manga-vision-models.md)：2026-12 的视觉模型盘点——视觉已并入各家主力模型，文本识别可用、说话人归属仍是瓶颈（本机开源约 72%、云端 Flash 档 87%、旗舰 92%），附定价与 spike 建议，未实测、未排期。
+- [漫画伴读的同类开源项目与市场前景](research/manga-companion-oss-and-market.md)：2026-12 盘点约 25 个同类开源项目（无一成型）、三个独立商业竞品与漫剧市场数据（2026 年 400 亿元、红果免费漫剧月活近 4000 万）；判断为「需求在爆发但爆发的是内容，个人伴读工具是小众利基，作为 TaleTwill 延伸功能值得做」，未排期。
 - [小模型训练规划](research/training-plan.md)：本地小模型承接部分分析任务的长期计划，未实现。
 - [AG-UI 协议调研与 agent 线接入方案](research/ag-ui-adoption.md)：agent 线（Stitchwork/rig）与 CastGlean 桌面前后端切换 AG-UI + assistant-ui 的调研与方案，含 Rust types-only 选型；桌面已切换，验收进度见 OpenSpec。
 - [选角试听预览与审批闸门](research/casting-preview-approval.md)：选角子代理试听生成工具、HITL 审批模式调研与已拍板方案（审批处挂起等待），未实现。
