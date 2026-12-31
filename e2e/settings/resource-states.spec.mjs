@@ -241,7 +241,7 @@ test("model preparation explains a space failure inside the active dialog", asyn
     await confirmation.getByRole("button", { name: "开始准备" }).click();
     await confirmation.getByRole("alert").filter({ hasText: "可用空间不足" }).waitFor();
     assert.equal(await page.getByText("模型操作未完成", { exact: true }).count(), 0);
-    assert.equal(await confirmation.getByRole("button", { name: "存储设置", exact: true }).count(), 1);
+    assert.equal(await confirmation.getByRole("button", { name: "存储管理", exact: true }).count(), 1);
     await confirmation.getByRole("button", { name: "取消", exact: true }).click();
     await confirmation.waitFor({ state: "hidden" });
     assert.equal(await page.getByText(/可用空间不足/).count(), 0);

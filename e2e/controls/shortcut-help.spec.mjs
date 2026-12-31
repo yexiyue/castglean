@@ -12,7 +12,7 @@ try {
     await directory.waitFor();
     const expanded = await directory.getAttribute("aria-expanded");
     await page.getByRole("button", { name: locale === "zh" ? "设置" : "Settings", exact: true }).click();
-    await page.getByRole("link", { name: locale === "zh" ? "快捷键" : "Keyboard shortcuts", exact: true }).click();
+    await page.getByRole("link", { name: locale === "zh" ? "快捷按键" : "Keyboard shortcuts", exact: true }).click();
     const dialog = page.locator('[data-slot="settings-page"]');
     const rows = dialog.locator("dl > div");
     await rows.first().waitFor();
@@ -22,11 +22,9 @@ try {
     assert.ok((await rows.allTextContents()).every((text) => text.trim().length > 8));
     await page.keyboard.press(platform === "mac" ? "Meta+B" : "Control+B");
     assert.equal(await dialog.isVisible(), true, "workspace shortcuts leave settings active");
-    const search = dialog.getByRole("searchbox");
-    await search.fill("xxx");
-    await search.press("Escape");
-    assert.equal(await search.inputValue(), "");
-    assert.equal(await dialog.isVisible(), true);
+    const title = dialog.getByRole("heading", { name: locale === "zh" ? "快捷按键" : "Keyboard shortcuts", exact: true });
+    assert.equal(await title.isVisible(), true);
+    assert.equal(await dialog.getByRole("searchbox").count(), 0);
     await page.getByRole("button", { name: locale === "zh" ? "退出设置" : "Exit settings", exact: true }).click();
     await dialog.waitFor({ state: "hidden" });
     assert.equal(await directory.getAttribute("aria-expanded"), expanded, "background shortcuts do not alter the workspace");
@@ -54,6 +52,6 @@ try {
   await dialog.waitFor({ state: "hidden" });
   await page.waitForFunction((el) => el === document.activeElement, await go.elementHandle());
   await mac.close();
-  console.log("PASS shortcut descriptions, platform keys and search Escape priority");
+  console.log("PASS shortcut descriptions, platform keys and workspace shortcut isolation");
 } finally { await browser.close(); }
 });

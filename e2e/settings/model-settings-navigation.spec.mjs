@@ -22,8 +22,8 @@ try {
     assert.equal(new URL(page.url()).searchParams.get("section"), "models");
     await dialog.getByRole("region", { name: "文本模型连接", exact: true }).waitFor();
     if (activation === "mouse") {
-      await dialog.getByRole("link", { name: "通用", exact: true }).click();
-      await expect(dialog.getByRole("heading", { name: "通用", exact: true })).toBeFocused();
+      await dialog.getByRole("link", { name: "通用设置", exact: true }).click();
+      await expect(dialog.getByRole("heading", { name: "通用设置", exact: true })).toBeFocused();
     }
     await page.getByRole("button", { name: "退出设置", exact: true }).click();
     await dialog.waitFor({ state: "hidden" });
@@ -33,11 +33,11 @@ try {
     assert.equal(new URL(page.url()).searchParams.get("section") ?? "chapters", "chapters");
     if (activation === "mouse") {
       await page.getByRole("button", { name: "前进", exact: true }).click();
-      await expect(dialog.getByRole("heading", { name: "通用", exact: true })).toBeFocused();
+      await expect(dialog.getByRole("heading", { name: "通用设置", exact: true })).toBeFocused();
       await page.goBack();
       await expect(trigger).toBeFocused();
       await page.getByRole("button", { name: "设置", exact: true }).click();
-      await expect(dialog.getByRole("heading", { name: "通用", exact: true })).toBeFocused();
+      await expect(dialog.getByRole("heading", { name: "通用设置", exact: true })).toBeFocused();
     }
     assert.deepEqual(await page.evaluate(() => window.fixture.unexpected), []);
     await page.close();
@@ -51,12 +51,12 @@ test("direct settings exit replaces its entry and categories reset only the cont
   await page.goto("/settings?fixture=desktop&storageFixture=1&section=guide");
   const content = page.locator('[data-slot="settings-content"]');
   const categories = page.getByRole("navigation", { name: "设置分类" });
-  const general = content.getByRole("heading", { name: "通用", exact: true });
-  const storage = categories.getByRole("link", { name: "存储位置" });
+  const general = content.getByRole("heading", { name: "通用设置", exact: true });
+  const storage = categories.getByRole("link", { name: "存储管理" });
   await expect(general).toBeFocused();
   await expect(categories.getByRole("link", { name: "使用指南" })).toHaveCount(0);
   await storage.press("Enter");
-  const storageTitle = content.getByRole("heading", { name: "存储位置", exact: true });
+  const storageTitle = content.getByRole("heading", { name: "存储管理", exact: true });
   await expect(storageTitle).toBeFocused();
   await expect(storage).toHaveAttribute("aria-current", "page");
   const header = page.locator('[data-slot="settings-page-header"]:visible');
@@ -66,7 +66,7 @@ test("direct settings exit replaces its entry and categories reset only the cont
   await content.evaluate((element) => { element.scrollTop = element.scrollHeight; });
   await expect.poll(() => content.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   await expect.poll(() => header.evaluate((element) => element.getBoundingClientRect().top)).toBe(scrollTopEdge);
-  await categories.getByRole("link", { name: "通用" }).click();
+  await categories.getByRole("link", { name: "通用设置" }).click();
   await expect(general).toBeFocused();
   await expect.poll(() => content.evaluate((element) => element.scrollTop)).toBe(0);
   await expect.poll(() => header.evaluate((element) => element.getBoundingClientRect().top)).toBe(top);
@@ -105,9 +105,9 @@ test("leaving a connection editor closes its model dialog but keeps the draft", 
 test("return from Storage to the Model Center after changing language", async ({ flowBrowser }) => {
   const page = await flowBrowser.newPage();
   await page.goto("/models?fixture=desktop&storageFixture=1");
-  await page.getByRole("button", { name: "存储设置", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "存储位置", exact: true })).toBeFocused();
-  await page.getByRole("navigation", { name: "设置分类" }).getByRole("link", { name: "通用" }).click();
+  await page.getByRole("button", { name: "存储管理", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "存储管理", exact: true })).toBeFocused();
+  await page.getByRole("navigation", { name: "设置分类" }).getByRole("link", { name: "通用设置" }).click();
   await page.getByRole("combobox", { name: "界面语言" }).click();
   await page.getByRole("option", { name: "English" }).click();
   await page.getByRole("button", { name: "Exit settings", exact: true }).click();

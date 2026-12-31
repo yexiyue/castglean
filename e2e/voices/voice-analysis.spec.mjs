@@ -44,7 +44,10 @@ test("measurements work without models and optional classifiers open in the mode
   await expect(page.getByText(/182 Hz/).first()).toBeVisible();
   await expect(page.getByText(/30–39/)).toHaveCount(0);
   expect(await page.evaluate(()=>window.fixture.calls.some(c=>c.command==="prepare_model"))).toBe(false);
-  await page.getByRole("link",{name:"获取年龄模型"}).click();
+  await button("分析模型").click();
+  await expect(page.getByRole("menuitem")).toHaveCount(2);
+  await expect(page.getByRole("menuitem",{name:"声音性别 · 未下载"})).toBeVisible();
+  await page.getByRole("menuitem",{name:"听感年龄 · 未下载"}).click();
   const dialog=page.getByRole("dialog",{name:"Speaker Age"});
   await expect(dialog).toContainText("听感年龄");
   await expect(dialog).not.toContainText("情绪分类");
@@ -62,7 +65,7 @@ test("encoder alone links to the separately downloadable reference library",asyn
   await page.setViewportSize({width:760,height:720});
   await page.goto(base+"&ecapa&encoderOnly");
   for(const name of ["选择","全选"]) await page.getByRole("button",{name,exact:true}).click();
-  await page.getByRole("link",{name:"获取真人特征库"}).click();
+  await page.getByRole("link",{name:"真人声线特征库 · 未下载"}).click();
   const dialog=page.getByRole("dialog",{name:"AISHELL-3"});
   await expect(dialog).toContainText("真人声线特征库");
   await expect(dialog).toContainText("ECAPA-TDNN");

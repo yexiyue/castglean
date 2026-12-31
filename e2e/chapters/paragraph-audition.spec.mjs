@@ -19,6 +19,15 @@ test("a long narrator segment uses only the paragraph that was clicked", async (
   await expect.poll(() => jobs(page)).toEqual([second]);
   await expect(card).toHaveCount(1);
   await expect(card).toContainText(second);
+  const book = await page.evaluate(()=>window.fixture.calls.find(c=>c.command==="start_voice_job").args.request.book);
+  expect(book).toMatchObject({projectId:"fixture-project",mode:"multi_role"});
+  expect(book.range.end).toBeGreaterThan(book.range.start);
+  await card.getByRole("button",{name:"生成详情"}).click();
+  const details=page.getByRole("dialog",{name:"生成详情"});
+  await expect(details).toContainText("无需预测");
+  await expect(details).toContainText("模型不支持语气指令");
+  await expect(details).toContainText("合成耗时");
+  await page.keyboard.press("Escape");
   await expect(lines.and(page.locator("[data-selected=true]"))).toHaveCount(1);
   await lines.nth(1).click();
   await expect(card).toHaveCount(0);
@@ -137,6 +146,7 @@ test("book narrator auditions use the chosen paragraph without changing the bind
   const { lines } = await openParagraphs(page, "&audio=1&auditionForm=1");
   await inspectSegment(page, lines.nth(2));
   await auditionBookNarrator(page);
+  expect(await page.evaluate(()=>window.fixture.calls.find(c=>c.command==="start_voice_job").args.request.book.mode)).toBe("narrator");
   expect(
     await page.evaluate(() =>
       window.fixture.calls.filter((c) => c.command === "voice_binding_edit"),

@@ -1,3 +1,4 @@
+import { expect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { test } from "../managed-browser.mjs";
 
@@ -35,4 +36,14 @@ try {
   assert.equal(await page.evaluate(() => window.fixture.calls.filter(call => call.command === "start_voice_job").length), 0);
   console.log("PASS design engine and device selection survives availability changes without implicit generation");
 } finally { await browser.close(); }
+});
+
+test("design defaults to a ready engine and respects manual selection", async ({ page }) => {
+  await page.goto("/voices/design?fixture=desktop&designAvailability&unready");
+  const engine = page.getByLabel("设计引擎", { exact: true });
+  await expect(engine).toHaveValue("other-design");
+  await expect(engine.locator("option")).toHaveText([/Qwen Voice Design.*未下载/, /Other Design.*已就绪/]);
+  await engine.selectOption("qwen-design");
+  await expect(engine).toHaveValue("qwen-design");
+  expect(await page.evaluate(() => window.fixture.calls.some(c => c.command === "prepare_model"))).toBe(false);
 });

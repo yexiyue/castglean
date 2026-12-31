@@ -5,22 +5,32 @@ test("engine-storage-form", async ({ flowBrowser: browser }) => {
 try {
   const page = await browser.newPage({ viewport: { width: 1024, height: 680 } });
   const url = new URL("http://localhost:1437/settings?fixture=desktop&storageFixture=1");
-  url.searchParams.set("storageCredential", "1");
   url.searchParams.set("section", "storage");
   url.searchParams.set("windowFixture", "1");
   await page.goto(url.href);
   const dialog = page.locator('[data-slot="settings-layout"]');
-  const endpoint = dialog.getByRole("textbox", { name: "下载源端点" });
-  const token = dialog.getByLabel("访问凭据（可选）");
+  const general = dialog.getByRole("link", { name: "通用设置", exact: true });
+  const storage = dialog.getByRole("link", { name: "存储管理", exact: true });
+  const source = dialog.getByRole("combobox", { name: "下载源" });
+  const endpoint = dialog.getByRole("textbox", { name: "自定义镜像地址" });
+  const choose = async (name) => {
+    await source.click();
+    await page.getByRole("option", { name }).click();
+  };
+  await dialog.getByRole("button", { name: "选择应用数据目录" }).waitFor();
+  await source.getByText("官方源").waitFor();
+  assert.equal(await dialog.locator('input[type="password"]:visible').count(), 0);
   const header = dialog.locator('[data-slot="settings-page-header"]:visible');
   const save = header.getByRole("button", { name: "保存设置" });
   const discard = header.getByRole("button", { name: "放弃修改" });
-  const remove = dialog.getByRole("checkbox", { name: "移除现有下载凭据" });
-  await remove.waitFor();
   await save.waitFor({ state: "hidden" });
   await discard.waitFor({ state: "hidden" });
-  assert.equal(await token.inputValue(), "");
-  assert.equal(await token.getAttribute("placeholder"), "留空以保留现有凭据");
+  await choose(/HF Mirror Net/);
+  await dialog.getByText("样本已验证", {exact: false}).first().waitFor();
+  assert.equal(await endpoint.count(), 0);
+  await discard.click();
+  await source.getByText("官方源").waitFor();
+  await choose(/自定义镜像/);
   const endpointPosition = () => endpoint.evaluate((input) => {
     const pane = input.closest("main");
     return input.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop;
@@ -33,19 +43,25 @@ try {
   await dialog.getByText("请输入不含内嵌凭据的有效 HTTP 或 HTTPS 地址。").waitFor();
   assert.equal(await endpoint.evaluate(el => el === document.activeElement), true);
   assert.equal(await page.evaluate(() => window.fixture.calls.filter(c => c.command === "update_engine_settings").length), 0);
-  await endpoint.fill("https://mirror.example.com");
   await dialog.getByRole("button", { name: "选择应用数据目录" }).click();
-  assert.equal(await page.evaluate(() => window.fixture.calls.filter(c => c.command === "update_engine_settings").length), 0);
-  await dialog.getByRole("button", { name: "恢复默认应用数据目录" }).click();
+  await dialog.getByText("/synthetic/new-data", { exact: true }).waitFor();
+  await general.click();
+  await save.waitFor({ state: "hidden" });
+  assert.equal(await source.count(), 0);
+  await storage.click();
+  assert.equal(await endpoint.inputValue(), "https://user:example@example.com");
+  await endpoint.fill("https://mirror.example.com");
   await save.click();
   await header.getByRole("status").getByText("已保存，对后续任务生效。", { exact: true }).waitFor();
   await save.waitFor({ state: "hidden" });
   await discard.waitFor({ state: "hidden" });
-  assert.deepEqual(await page.evaluate(() => window.fixture.calls.filter(c => c.command === "update_engine_settings").at(-1).args.settings.download_token), {kind:"keep"});
-  await token.fill("synthetic-replacement");
-  await dialog.getByRole("link", { name: "通用", exact: true }).click();
-  await dialog.getByRole("link", { name: "存储位置", exact: true }).click();
-  assert.equal(await token.inputValue(), "synthetic-replacement");
+  const lastChange = () => page.evaluate(() => window.fixture.calls.filter(c => c.command === "update_engine_settings").at(-1).args.settings);
+  assert.deepEqual(await lastChange(), {
+    automatic_weight_sources: null, expected_revision: "0", cache_dir: null, data_dir: "/synthetic/new-data",
+    app_cache_dir: null, download_endpoint: "https://mirror.example.com",
+  });
+  await dialog.getByRole("button", { name: "恢复默认应用数据目录" }).click();
+  await endpoint.fill("https://draft.example.org");
   assert.equal(await page.evaluate(() => {
     const event = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(event);
@@ -58,10 +74,10 @@ try {
   await close.getByText("设置草稿或保存结果尚未确认；关闭后草稿、密钥输入及原请求身份会丢失。").waitFor();
   await close.getByRole("button", { name: "继续使用" }).click();
   await page.getByRole("button", { name: "设置", exact: true }).first().click();
-  await dialog.getByRole("link", { name: "存储位置", exact: true }).click();
-  assert.equal(await token.inputValue(), "synthetic-replacement");
+  await storage.click();
+  assert.equal(await endpoint.inputValue(), "https://draft.example.org");
   await discard.click();
-  assert.equal(await token.inputValue(), "");
+  assert.equal(await endpoint.inputValue(), "https://mirror.example.com");
   assert.equal(await header.getByRole("heading").evaluate((el) => el === document.activeElement), true);
   assert.equal(await page.evaluate(() => {
     const event = new Event("beforeunload", { cancelable: true });
@@ -69,18 +85,12 @@ try {
     return event.defaultPrevented;
   }), false);
   await save.waitFor({ state: "hidden" });
-  await token.fill("synthetic-replacement");
-  await token.press("Enter");
-  await page.waitForFunction(() => window.fixture.calls.filter(c => c.command === "update_engine_settings").length === 2);
-  assert.deepEqual(await page.evaluate(() => window.fixture.calls.filter(c => c.command === "update_engine_settings").at(-1).args.settings.download_token), {kind:"replace",value:"synthetic-replacement"});
-  await page.waitForFunction(() => document.querySelector('#engine-download-token')?.value === "");
-  await remove.check();
-  assert.equal(await token.isDisabled(), true);
+  await dialog.getByText("/synthetic/new-data", { exact: true }).waitFor();
+  await dialog.getByRole("button", { name: "恢复默认应用数据目录" }).click();
   await save.click();
-  await page.waitForFunction(() => window.fixture.calls.filter(c => c.command === "update_engine_settings").length === 3);
-  assert.deepEqual(await page.evaluate(() => window.fixture.calls.filter(c => c.command === "update_engine_settings").at(-1).args.settings.download_token), {kind:"remove"});
-  await remove.waitFor({state:"hidden"});
-  assert.equal(await token.inputValue(), "");
+  await save.waitFor({ state: "hidden" });
+  assert.equal((await lastChange()).data_dir, null);
+  assert.equal((await lastChange()).download_endpoint, "https://mirror.example.com");
   await endpoint.fill("https://first.example.org");
   await page.evaluate(() => { window.fixture.loseEngineReply = true; });
   await save.click();
@@ -99,29 +109,26 @@ try {
   assert.equal(await dialog.getByRole("button", { name: "停止核对并继续编辑" }).isDisabled(), true);
   await page.evaluate(() => { window.fixture.failEngineRead = false; window.fixture.changeEngineEndpoint("https://later.example.org"); });
   await dialog.getByRole("button", { name: "重新读取设置" }).click();
-  await dialog.getByText("已重新读取设置，但无法确认凭据内容或本次保存是否完成。").waitFor();
+  await dialog.getByText("已重新读取设置，仍无法确认本次保存是否完成。").waitFor();
   await dialog.getByRole("button", { name: "重试原保存" }).click();
   await header.getByRole("status").getByText("已保存，对后续任务生效。", { exact: true }).waitFor();
   assert.equal(await endpoint.inputValue(), "https://later.example.org");
-  assert.equal(await page.evaluate(() => window.fixture.engineWrites), 4);
+  assert.equal(await page.evaluate(() => window.fixture.engineWrites), 3);
   const calls = await page.evaluate(() => window.fixture.calls.filter(c => c.command === "update_engine_settings"));
   assert.equal(calls.at(-1).args.operationId, calls.at(-2).args.operationId);
   await endpoint.fill("https://draft.example.org");
-  await token.fill("synthetic-draft");
   await page.evaluate(() => window.fixture.changeEngineEndpoint("https://external.example.org"));
   await endpoint.press("Enter");
   await dialog.getByText("设置已变化，请重新读取并核对草稿后再保存。").waitFor();
   const recovery = dialog.getByRole("alert").filter({ hasText: "本次保存因设置已变化而被拒绝" });
   await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "alert");
-  assert.equal(await page.evaluate(() => window.fixture.engineWrites), 4);
+  assert.equal(await page.evaluate(() => window.fixture.engineWrites), 3);
   await dialog.getByRole("button", { name: "重新读取设置" }).click();
   await recovery.getByRole("button", { name: "停止核对并继续编辑" }).click();
   assert.equal(await endpoint.evaluate((el) => el === document.activeElement), true);
   assert.equal(await endpoint.inputValue(), "https://draft.example.org");
-  assert.equal(await token.inputValue(), "synthetic-draft");
   await discard.click();
   assert.equal(await endpoint.inputValue(), "https://external.example.org");
-  assert.equal(await token.inputValue(), "");
-  console.log("PASS credentials, drafts and recovery without replaying a later edit");
+  console.log("PASS combined storage saves, drafts and recovery without replaying a later edit");
 } finally { await browser.close(); }
 });

@@ -1067,3 +1067,42 @@ test("single take uses local defaults, invalidates review after correction and b
     ),
   ).toEqual(["我的声音", "第二位旁白"]);
 });
+
+test("independent trait downloads refresh analysis without replacing user text", async ({ page }) => {
+  await page.goto("/voices/clone?fixture=desktop&entry=setup&asrMissing&traits&missingTraits");
+  await importAudio(page);
+  const description = page.getByLabel("声音描述", { exact: true });
+  await expect(description).toHaveValue(/青年女声/);
+  await description.fill("保留手写的声音描述");
+  await page.getByText("声音特征与描述选项").click();
+  const gender = page.getByText("Speaker Gender", { exact: true });
+  const age = page.getByText("Speaker Age", { exact: true });
+  await expect(gender).toBeVisible();
+  await expect(age).toBeVisible();
+  await page.evaluate(() => window.fixture.readyTrait("Gender"));
+  await expect(gender).toHaveCount(0);
+  await expect(age).toBeVisible();
+  await page.evaluate(() => window.fixture.readyTrait("Age"));
+  await expect(age).toHaveCount(0);
+  await expect.poll(async () => (await argsFor(page, "analyze_voice_reference_audio")).length).toBe(3);
+  await expect(description).toHaveValue("保留手写的声音描述");
+  expect(await argsFor(page, "describe_voice_reference_audio")).toHaveLength(1);
+  expect(await argsFor(page, "prepare_model")).toEqual([]);
+});
+
+test("a paused transcription download stays visible above manual corrections", async ({ page }) => {
+  await page.goto("/voices/clone?fixture=desktop&entry=setup&asrMissing");
+  await importAudio(page);
+  await transcript(page).fill("保留手写逐字稿");
+  await page.evaluate(() => window.fixture.modelChannel.onmessage({
+    type: "update",
+    update: { backend: "asr", model: "qwen3-asr-0.6b", task_id: 1, sequence: 1,
+      state: { Paused: { total_bytes: 1000, downloaded_bytes: 500, current_file: "weights" } } },
+  }));
+  const prompt = page.locator('[data-slot="inline-model-prompt"]').filter({ hasText: "Qwen3-ASR" });
+  await expect(prompt.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "50%");
+  await expect(prompt.getByRole("button", { name: "继续下载" })).toBeVisible();
+  await expect(button(page, "启用本地自动识别")).toHaveCount(0);
+  await expect(transcript(page)).toHaveValue("保留手写逐字稿");
+  expect(await argsFor(page, "prepare_model")).toEqual([]);
+});

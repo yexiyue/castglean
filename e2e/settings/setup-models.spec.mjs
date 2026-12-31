@@ -98,13 +98,23 @@ test("sidebar navigation saves the selected download source", async ({
   page,
 }) => {
   await page.goto("/?fixture=desktop&empty=1");
-  const group = page.getByRole("radiogroup", { name: "Hugging Face 端点" });
-  await expect(group.getByRole("radio", { name: /社区镜像/ })).toBeChecked({ timeout: 15000 });
-  await expect(group.getByText("推荐", { exact: true })).toHaveCount(1);
-  await expect(group.getByText("42 ms")).toBeVisible();
-  await expect(page.getByRole("group", { name: "下载源配置" }).locator('input[type="password"]')).toHaveCount(0);
-  await group.getByRole("radio", { name: /自定义镜像/ }).click();
-  const field = page.locator("#setup-custom-endpoint");
+  const source = page.getByRole("combobox", { name: "下载源" });
+  await expect(source).toContainText("社区镜像", { timeout: 15000 });
+  const row = page.getByRole("group", { name: "下载源" });
+  const rowBox = await row.boundingBox();
+  const sourceBox = await source.boundingBox();
+  expect(sourceBox.width).toBe(176);
+  expect(sourceBox.x + sourceBox.width).toBeCloseTo(rowBox.x + rowBox.width, 0);
+  await expect(page.getByRole("group", { name: "下载源" })).toContainText("42 ms");
+  await expect(page.getByRole("group", { name: "下载源" }).locator('input[type="password"]')).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "自定义镜像地址" })).toHaveCount(0);
+  await source.click();
+  const list = page.getByRole("listbox");
+  await expect(list.getByText("推荐", { exact: true })).toHaveCount(1);
+  await expect(list.getByRole("option", { name: /官方源/ })).toContainText("180 ms");
+  await list.getByRole("option", { name: /自定义镜像/ }).click();
+  const field = page.getByRole("textbox", { name: "自定义镜像地址" });
+  await expect(field).toBeFocused();
   await field.fill("invalid");
   const local = page
     .getByRole("navigation", { name: "引导步骤" })
@@ -116,8 +126,9 @@ test("sidebar navigation saves the selected download source", async ({
   await field.fill("https://mirror.invalid");
   await field.fill("https://example.org");
   await field.press("ArrowLeft");
-  await expect(group.getByRole("radio", { name: /自定义镜像/ })).toBeChecked();
-  await expect(page.getByText("86 ms")).toBeVisible();
+  await expect(source).toContainText("自定义镜像");
+  await expect(page.getByRole("group", {name: "下载源"}).getByText("86 ms")).toBeVisible();
+  await expect(page.getByRole("group", { name: "下载源" })).toContainText(/样本已验证\s*86 ms/);
   await expect(field).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: test.info().outputPath("custom.png") });
   expect(await page.evaluate(() => window.fixture.calls
@@ -130,11 +141,77 @@ test("sidebar navigation saves the selected download source", async ({
       window.fixture.calls.some(
         (call) =>
           call.command === "update_engine_settings" &&
-          call.args.settings.download_token.kind === "keep" &&
           call.args.settings.download_endpoint === "https://example.org",
       ),
     ),
   ).toBe(true);
+});
+
+test("switching download sources keeps the custom draft and applies only the selected source", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 640 });
+  await page.goto("/?fixture=desktop&empty&locale=en&theme=dark");
+  const source = page.getByRole("combobox", { name: "Download source" });
+  const field = page.getByRole("textbox", { name: /Custom mirror/i });
+  const choose = async (name) => {
+    await source.click();
+    await page.getByRole("option", { name }).click();
+  };
+  await expect(source).toContainText("Community mirror");
+  const automatic = page.getByRole("switch", { name: "Automatically select weight sources" });
+  await expect(automatic).toBeChecked();
+  await automatic.click();
+  await choose(/Custom mirror/);
+  await expect(automatic).toHaveCount(0);
+  await field.fill("https://example.org/private");
+  await choose(/HF Mirror Beta/);
+  await expect(automatic).toHaveCount(0);
+  await expect(page.getByText(/Rate limits won’t trigger/)).toBeVisible();
+  await choose(/Community mirror/);
+  await expect(field).toHaveCount(0);
+  await expect(page.getByText(/third-party community mirror/)).toBeVisible();
+  await choose(/Custom mirror/);
+  await expect(field).toHaveValue("https://example.org/private");
+  await choose(/Official/);
+  await expect(automatic).not.toBeChecked();
+  await page.getByRole("button", { name: "Apply settings" }).click();
+  await expect(page.getByRole("button", { name: "Apply settings" })).toBeHidden();
+  expect(await page.evaluate(() => window.fixture.calls.find(c => c.command === "update_engine_settings").args.settings.automatic_weight_sources)).toBe(false);
+  expect(await page.evaluate(() => window.fixture.calls
+    .filter(call => call.command === "update_engine_settings")
+    .map(call => call.args.settings.download_endpoint))).toEqual(["https://huggingface.co"]);
+});
+
+test("a verified HTTP mirror can be recommended, saved and reselected", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 640 });
+  await page.goto("/?fixture=desktop&empty=1&preferNet");
+  const source = page.getByRole("combobox", { name: "下载源" });
+  await expect(source).toContainText("HF Mirror Net");
+  const row = page.getByRole("group", { name: "下载源" });
+  await expect(row).toContainText(/样本已验证\s*25 ms/);
+  await expect(row).not.toContainText("不会自动换源");
+  await source.click();
+  const list = page.getByRole("listbox");
+  await expect(list.getByText("推荐", { exact: true })).toHaveCount(1);
+  await expect(list.getByRole("option", {name: /HF Mirror Net/})).toContainText("推荐");
+  await expect(list.getByRole("option", {name: /HF Mirror Alpha/})).toHaveCount(0);
+  await expect(list.getByRole("option", {name: /HF Mirror Beta/})).toContainText("选择后探测");
+  await page.keyboard.press("Escape");
+  const steps = page.getByRole("navigation", { name: "引导步骤" });
+  await steps.getByRole("button", {name: /本地模型/}).click();
+  await expect(page.getByRole("heading", {name: "本地模型"})).toBeVisible();
+  const calls = await page.evaluate(() => window.fixture.calls);
+  expect(calls.filter(c => c.command === "setup_probe_endpoint")).toHaveLength(0);
+  expect(calls.find(c => c.command === "update_engine_settings").args.settings.download_endpoint).toBe("https://hf-mirror.net");
+  await steps.getByRole("button", {name: /环境与镜像/}).click();
+  await expect(source).toContainText("HF Mirror Net");
+});
+
+test("a saved Alpha URL remains custom even with a faster HTTP mirror", async ({ page }) => {
+  await page.goto("/settings?fixture=desktop&section=storage&savedAlpha&preferNet");
+  await expect(page.getByRole("combobox", { name: "下载源" })).toContainText("自定义镜像");
+  await expect(page.getByRole("textbox", {name: "自定义镜像地址"})).toHaveValue("https://alpha.hf-mirror.com");
+  await expect(page.getByRole("group", {name: "下载源"})).toContainText("样本未验证");
+  expect(await page.evaluate(() => window.fixture.calls.some(c => c.command === "update_engine_settings"))).toBe(false);
 });
 
 test("disk blocker guides user back to cache directory settings", async ({
@@ -355,12 +432,14 @@ test("optional downloads require confirmation and do not make speech ready", asy
   await action("情绪分析", "下载");
   await start();
   await expect(item("情绪分析")).toContainText("下载中");
+  await expect(item("情绪分析").getByRole("progressbar")).toHaveCount(1);
   await jump(/开始使用/);
   await expect(page.getByText(/尚未下载朗读模型/)).toBeVisible();
   await expect(page.getByText(/辅助资源已就绪 1 \/ 2 项/)).toBeVisible();
   await jump(/本地模型/);
   await action("情绪分析", "暂停");
   await expect(item("情绪分析")).toContainText("已暂停");
+  await expect(item("情绪分析").getByRole("progressbar")).toHaveCount(1);
   await action("情绪分析", "继续下载");
   await expect(dialog).toContainText("500 B");
   await start();
@@ -368,15 +447,25 @@ test("optional downloads require confirmation and do not make speech ready", asy
   await jump(/开始使用/);
   await expect(page.getByText(/辅助资源已就绪 2 \/ 2 项/)).toBeVisible();
   await expect(page.getByText(/尚未下载朗读模型/)).toBeVisible();
+  await page.evaluate(() => window.fixture.modelChannel.onmessage({
+    type: "update",
+    update: { backend: "kokoro", model: "kokoro", task_id: 9, sequence: 90,
+      state: { Paused: { total_bytes: 1000, downloaded_bytes: 500, current_file: "weights" } } },
+  }));
+  await expect(page.getByText(/Kokoro · 已暂停/)).toBeVisible();
+  await expect(page.getByText(/尚未下载朗读模型/)).toHaveCount(0);
 });
 
 test("unavailable sources leave the wizard unselected and an empty custom source cannot save", async ({ page }) => {
   await page.goto("/?fixture=desktop&empty&offlineSources&internalForced");
   await expect(page.getByText(/当前没有可用的下载源/)).toBeVisible();
-  await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
+  const source = page.getByRole("combobox", { name: "下载源" });
+  await expect(source).toContainText("选择下载源");
   await expect(page.locator("#setup-telemetry-internal")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "初始设置向导" }).getByText(/TALETWILL_ANALYTICS_INTERNAL/)).toHaveCount(0);
-  await page.getByRole("radio", { name: /自定义镜像/ }).click();
+  await source.click();
+  await expect(page.getByRole("option", { name: /当前网络不可达/ })).toHaveCount(3);
+  await page.getByRole("option", { name: /自定义镜像/ }).click();
   await page.getByRole("button", { name: "下一步" }).click();
   await expect(page.getByText("请输入有效的 HTTP/HTTPS 镜像地址。")).toBeVisible();
   expect(await page.evaluate(() => window.fixture.calls.some(call =>
@@ -386,12 +475,20 @@ test("unavailable sources leave the wizard unselected and an empty custom source
 test("rate-limited sources are distinguished from usable sources in a narrow window", async ({ page }) => {
   await page.setViewportSize({ width: 730, height: 600 });
   await page.goto("/?fixture=desktop&empty&locale=en&theme=dark&throttledMirror");
-  await expect(page.locator("#setup-endpoint-official")).toBeChecked();
-  await expect(page.getByRole("radio", { name: /Community mirror.*Rate limited 42 ms/ })).toBeVisible();
-  const group = page.getByRole("radiogroup");
-  await group.scrollIntoViewIfNeeded();
-  expect(await group.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const source = page.getByRole("combobox", { name: "Download source" });
+  await expect(source).toContainText("Official");
+  await source.focus();
+  await page.keyboard.press("Enter");
+  const mirror = page.getByRole("option", { name: /Community mirror/ });
+  await expect(mirror).toContainText("Rate limited");
+  await expect(mirror).toContainText("42 ms");
+  const list = page.getByRole("listbox");
+  expect(await list.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.screenshot({ path: test.info().outputPath("sources.png") });
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("group", { name: "Download source" })).toContainText("Rate limited");
+  await expect(mirror).toBeHidden();
 });
 
 test("forced internal marking overrides an already enabled preference", async ({ page }) => {
@@ -415,4 +512,68 @@ test("internal marking can change independently of analytics", async ({ page }) 
   expect(await page.evaluate(() => window.fixture.calls.filter(c => c.command.startsWith("app_state_set_")).map(c => c.command))).toEqual([
     "app_state_set_internal_install", "app_state_set_internal_install",
   ]);
+});
+
+test("storage keeps the configured source and ignores late probe results", async ({ page }) => {
+  await page.goto("/settings?fixture=desktop&section=storage&throttledMirror");
+  const source = page.getByRole("combobox", { name: "下载源" });
+  await expect(page.getByRole("group", { name: "下载源" })).toContainText("180 ms");
+  await source.click();
+  await expect(page.getByRole("option", { name: /社区镜像/ })).toContainText("被限流");
+  await page.getByRole("option", { name: /自定义镜像/ }).click();
+  await page.evaluate(() => {
+    const internals = window.__TAURI_INTERNALS__;
+    const invoke = internals.invoke;
+    internals.invoke = (command, args, options) => {
+      if (command === "setup_probe_endpoint" && args.endpoint === "https://old.example.org") {
+        return new Promise(resolve => {
+          window.fixture.finishOldProbe = () => resolve({
+            id: "custom", endpoint: args.endpoint, reachable: true, rateLimited: true, latencyMs: 999,
+          });
+        });
+      }
+      return invoke(command, args, options);
+    };
+  });
+  const field = page.getByRole("textbox", { name: "自定义镜像地址" });
+  await field.fill("https://old.example.org");
+  await page.waitForFunction(() => !!window.fixture.finishOldProbe);
+  await field.fill("https://current.example.org");
+  await expect(page.getByRole("group", { name: "下载源" })).toContainText("86 ms");
+  await expect(page.getByRole("group", { name: "下载源" })).toContainText(/样本未验证\s*86 ms/);
+  await page.evaluate(() => window.fixture.finishOldProbe());
+  await expect(page.getByRole("group", { name: "下载源" })).toContainText("86 ms");
+  await page.getByRole("button", { name: "放弃修改" }).click();
+  await expect(source).toContainText("官方源");
+  expect(await page.evaluate(() => window.fixture.engineWrites)).toBe(0);
+});
+
+test("opening storage after the wizard reflects the source saved by the wizard", async ({ page }) => {
+  await page.goto("/?fixture=desktop&empty");
+  const source = page.getByRole("combobox", { name: "下载源" });
+  await expect(source).toContainText("社区镜像");
+  await page.getByRole("button", { name: "应用配置" }).click();
+  await expect(page.getByText("已保存，后续下载立即生效。")).toBeVisible();
+  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.getByRole("link", { name: "存储管理" }).click();
+  await expect(source).toContainText("社区镜像");
+  await expect(page.getByRole("button", { name: "保存设置" })).toHaveCount(0);
+  expect(await page.evaluate(() => window.fixture.engineWrites)).toBe(1);
+});
+
+test("weight source policy saves independently and keeps the default primary", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 640 });
+  await page.goto("/settings?fixture=desktop&section=storage");
+  const automatic = page.getByRole("switch", { name: "自动选择权重来源" });
+  await expect(automatic).toBeChecked();
+  await automatic.click();
+  await page.getByRole("button", { name: "放弃修改" }).click();
+  await expect(automatic).toBeChecked();
+  await automatic.click();
+  await page.getByRole("button", { name: "保存设置" }).click();
+  await expect(page.getByRole("button", { name: "保存设置" })).toBeHidden();
+  await expect(automatic).not.toBeChecked();
+  const change = await page.evaluate(() => window.fixture.calls.find(c => c.command === "update_engine_settings").args.settings);
+  expect(change.download_endpoint).toBeNull();
+  expect(change.automatic_weight_sources).toBe(false);
 });

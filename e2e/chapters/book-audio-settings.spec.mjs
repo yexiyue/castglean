@@ -81,25 +81,34 @@ test("book narration settings follow chapters and survive reopening the book", a
     .toEqual({ mode: "narrator", device: "metal" });
 });
 
+test("an unsupported narrator does not offer a pointless tone download", async ({ page }) => {
+  await page.goto("/project/fixture-project?fixture=desktop&audio=1&emotionModel=1");
+  await page.getByRole("button", { name: "本书音频设置", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "本书音频设置" });
+  await expect(settings.getByRole("switch", { name: "自动朗读风格" })).toHaveAccessibleDescription(/不支持自动语气/);
+  await expect(settings.getByRole("link", { name: "模型中心" })).toHaveCount(0);
+});
+
 test("automatic style links to the shared model center without starting downloads or analysis", async ({ page }) => {
-  await page.goto("/project/fixture-project?fixture=desktop&audio=1&emotionModel=1&traits");
+  await page.goto("/project/fixture-project?fixture=desktop&audio=1&emotionModel=1&traits&styleNarrator");
   await page.getByRole("button", { name: "本书音频设置", exact: true }).click();
   const settings = page.getByRole("dialog", { name: "本书音频设置" });
   const style = settings.getByRole("switch", { name: "自动朗读风格" });
   const prepare = settings.getByRole("link", { name: "模型中心" });
   await expect(style).toBeChecked();
-  await expect(style).toHaveAccessibleDescription(/只用本地 Liudev.*不调用 LLM/);
+  await expect(style).toHaveAccessibleDescription(/本地模型未就绪.*不调用 LLM/);
   await expect(prepare).toBeVisible();
   await expect(prepare).toHaveAttribute("href", /model=emotion.*roberta/);
   await expect(settings.getByRole("button", { name: "调整分析方式" })).toHaveCount(0);
   await settings.getByText("自动朗读风格", { exact: true }).click();
   await expect(style).not.toBeChecked();
+  await expect(style).toHaveAccessibleDescription(/已关闭.*保持原声/);
   await expect(prepare).toHaveCount(0);
   await settings.getByText("自动朗读风格", { exact: true }).click();
   await expect(style).toBeChecked();
   await settings.getByRole("radio", { name: "多角色" }).check();
   await expect(style).toBeChecked();
-  await expect(settings).toContainText("分析方式：优先本地模型（未下载时用 LLM）");
+  await expect(settings).toContainText("分析方式：LLM 分析");
   await prepare.click();
   await expect(page.getByRole("dialog", { name: "Liudev RoBERTa" })).toContainText("自动朗读风格");
   const calls = await page.evaluate(() => window.fixture.calls.map(({ command }) => command));
@@ -146,7 +155,7 @@ test("the audio settings button is fully clickable before and after track expans
 });
 
 test("an open book follows host mode changes while keeping its device override", async ({ page }) => {
-  await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1&platform=windows&locale=en&theme=dark&emotionModel=ready");
+  await page.goto("/project/fixture-project?fixture=desktop&analysis=1&audio=1&platform=windows&locale=en&theme=dark&emotionModel=ready&styleNarrator");
   await page.setViewportSize({ width: 900, height: 720 });
   await page.getByRole("button", { name: "Book audio settings", exact: true }).click();
   const settings = page.getByRole("dialog", { name: "Book audio settings" });
@@ -155,11 +164,12 @@ test("an open book follows host mode changes while keeping its device override",
   const narrator = settings.getByRole("radio", { name: "Single narrator" });
   const style = settings.getByRole("switch", { name: "Automatic narration style" });
   await expect(style).toBeChecked();
-  await expect(style).toHaveAccessibleDescription(/Only local Liudev.*No LLM is used/);
+  await expect(style).toHaveAccessibleDescription(/Liudev RoBERTa is downloaded.*No LLM is used/);
   await page.evaluate(() => window.fixture.changeBookAudio("other", { kind: "auto_style", value: false }));
   await expect(style).toBeChecked();
   await page.evaluate(() => window.fixture.changeBookAudio("fixture-project", { kind: "auto_style", value: false }));
   await expect(style).not.toBeChecked();
+  await expect(style).toHaveAccessibleDescription(/Automatic narration style is off/);
   await style.click();
   await expect(style).toBeChecked();
   await expect(settings.getByRole("link", { name: /Liudev RoBERTa/ })).toHaveCount(0);
@@ -318,14 +328,14 @@ for (const { mode, start, runId, fixture } of [
 }
 
 test("book audio settings show style analysis mode, hide local prepare link in llm mode, and open speech settings", async ({ page }) => {
-  await page.goto("/project/fixture-project?fixture=desktop&audio=1&emotionModel=1&styleMode=llm");
+  await page.goto("/project/fixture-project?fixture=desktop&audio=1&emotionModel=1&styleMode=llm&styleNarrator");
   await page.getByRole("button", { name: "本书音频设置", exact: true }).click();
   const settings = page.getByRole("dialog", { name: "本书音频设置" });
-  await expect(settings).toContainText("只用本地 Liudev");
+  await expect(settings).toContainText("本地模型未就绪");
   await expect(settings.getByRole("link", { name: "模型中心" })).toBeVisible();
-  await expect(settings).not.toContainText("始终由 LLM 分析");
+  await expect(settings).not.toContainText("LLM 分析");
   await settings.getByRole("radio", { name: "多角色" }).check();
-  await expect(settings).toContainText("分析方式：始终由 LLM 分析");
+  await expect(settings).toContainText("分析方式：LLM 分析");
   await expect(settings.getByRole("link", { name: "模型中心" })).toHaveCount(0);
   await settings.getByRole("button", { name: "调整分析方式", exact: true }).click();
   await expect(page.locator('[data-slot="settings-style-analysis"]')).toBeVisible();
@@ -337,11 +347,11 @@ test("a failed mode read offers retry without claiming a default analysis mode",
   const settings = page.getByRole("dialog", { name: "本书音频设置" });
   await settings.getByRole("radio", { name: "多角色" }).check();
   await expect(settings.getByRole("alert")).toContainText("朗读语气分析方式读取失败");
-  await expect(settings).not.toContainText("优先本地模型");
+  await expect(settings).not.toContainText("分析方式：");
   await expect(settings.getByRole("link", { name: /Liudev/ })).toHaveCount(0);
   await page.evaluate(() => { window.fixture.failStyleModeRead = false; });
   await settings.getByRole("button", { name: "重试读取" }).click();
-  await expect(settings).toContainText("分析方式：始终由 LLM 分析");
+  await expect(settings).toContainText("分析方式：LLM 分析");
   await expect(settings.getByRole("alert")).toHaveCount(0);
 });
 

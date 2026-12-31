@@ -297,7 +297,7 @@ test("resource lists align numbers to the right and grade resource states", asyn
     const model = (backend, name, resource, voices, list) => ({ backend, model: backend, name, purpose: "speech", design: null, compiled_devices: ["Cpu"], available_devices: ["Cpu"], default_voice: "x", voice_catalog: [], capabilities: capabilities(list), voices, resource, unavailable_reason: null });
     await page.evaluate((entries) => { window.fixture.modelChannel.onmessage({ type: "snapshot", entries, updates: [] }); }, [
       model("kokoro", "Kokoro", "Ready", 110, ["preset"]),
-      model("qwen", "Qwen3-TTS 12Hz", { Downloading: { downloaded_bytes: 21e9, total_bytes: 62e9, current_file: "model.safetensors", bytes_per_second: 23.6e6, remaining_seconds: 1745, stalled: false } }, 16, ["preset", "clone", "style"]),
+      model("qwen", "Qwen3-TTS 12Hz", { Downloading: { downloaded_bytes: 21e9, total_bytes: 62e9, current_file: "weights/" + "part-".repeat(40) + "model.safetensors", bytes_per_second: 23.6e6, remaining_seconds: 1745, stalled: false } }, 16, ["preset", "clone", "style"]),
       model("indextts", "IndexTTS 1.9", { Missing: { missing_bytes: 9.4e9 } }, 0, ["clone"]),
       model("cosyvoice3", "CosyVoice 3", { Partial: { ready: 3, total: 7, missing_bytes: 4.1e9 } }, 148, ["preset", "clone"]),
       model("moss", "MOSS-TTSD", { Paused: { downloaded_bytes: 3.3e9, total_bytes: 8.9e9, current_file: "model.safetensors" } }, 0, ["clone", "style"]),
@@ -352,6 +352,9 @@ test("resource lists align numbers to the right and grade resource states", asyn
     assert.equal(await dialog.getByRole("progressbar").getAttribute("data-slot"), "progress");
     assert.equal(await dialog.getByRole("progressbar").getAttribute("aria-valuetext"), "33.9%");
     assert.ok((await dialog.innerText()).includes("model.safetensors"));
+    const filename = dialog.locator('[title$="model.safetensors"]');
+    assert.ok(await filename.evaluate(el => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === "ellipsis"));
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "卡片视图", exact: true }).click();

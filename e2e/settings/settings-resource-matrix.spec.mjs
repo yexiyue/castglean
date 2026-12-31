@@ -15,9 +15,23 @@ try {
     await trigger.focus(); await trigger.press("Enter");
     const dialog = page.locator('[data-slot="settings-layout"]'); await dialog.waitFor();
     assert.equal(await dialog.evaluate(el => getComputedStyle(el).padding), "0px");
-    const storage = dialog.getByRole("link", { name: en ? "Storage" : "存储位置", exact: true });
+    const links = dialog.locator('[data-slot="settings-navigation"] nav a');
+    await expect(links).toHaveText(en
+      ? ["General", "Reading", "Service connections", "Storage", "Keyboard shortcuts", "About"]
+      : ["通用设置", "朗读设置", "服务连接", "存储管理", "快捷按键", "关于应用"]);
+    const rows = await links.evaluateAll(items => items.map(item => ({
+      left: item.querySelector("span").getBoundingClientRect().left,
+      icon: item.querySelector("svg").getBoundingClientRect().width,
+      top: item.getBoundingClientRect().top,
+      bottom: item.getBoundingClientRect().bottom,
+    })));
+    expect(rows.every(row => row.left === rows[0].left && row.icon === 16)).toBe(true);
+    const gaps = rows.slice(1).map((row, index) => row.top - rows[index].bottom);
+    expect(new Set(gaps).size).toBe(1);
+    const storage = dialog.getByRole("link", { name: en ? "Storage" : "存储管理", exact: true });
     await storage.focus(); await storage.press("Enter");
     assert.equal(await storage.getAttribute("aria-current"), "page");
+    await expect(dialog.getByText(en ? "Directory" : "目录", { exact: true })).toHaveCount(0);
     assert.deepEqual(await storage.evaluate(el => { const style = getComputedStyle(el); return [style.height, style.paddingLeft, style.borderRadius]; }), ["32px", "8px", "10px"]);
     for (const name of en ? ["Choose model cache directory", "Choose application data directory", "Choose application cache directory"] : ["选择模型缓存目录", "选择应用数据目录", "选择应用缓存目录"]) {
       const control = dialog.getByRole("button", { name, exact: true });
@@ -84,6 +98,14 @@ test("settings use one centered content column and preferences stack in tight sp
 
   const language = pane.getByRole("combobox", { name: "Interface language" });
   await expect(language).toHaveAttribute("aria-describedby", "settings-language-description");
+  const source = pane.getByRole("combobox", { name: "Download source" });
+  await expect(source).toHaveCount(0);
+  const languageBox = await language.boundingBox();
+  await categories.getByRole("link", { name: "Storage" }).click();
+  const sourceBox = await source.boundingBox();
+  expect(sourceBox.x).toBeCloseTo(languageBox.x, 0);
+  expect(sourceBox.width).toBe(languageBox.width);
+  await categories.getByRole("link", { name: "General" }).click();
   const layout = () => language.evaluate((el) => {
     const field = el.closest("fieldset");
     return getComputedStyle(field).flexDirection;
@@ -96,7 +118,7 @@ test("settings use one centered content column and preferences stack in tight sp
   expect(narrow.left).toBeCloseTo(narrow.right, 0);
   expect(await pane.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await header.getByRole("heading").press("Tab");
-  await expect(pane.locator('[data-slot="field"]:visible').first().getByRole("button")).toBeFocused();
+  await expect(pane.getByRole("button", { name: "Run setup again" })).toBeFocused();
 });
 
 test("settings sidebar resizes with pointer and keyboard and adapts to the available width", async ({ flowBrowser }) => {
@@ -129,17 +151,18 @@ test("settings sidebar resizes with pointer and keyboard and adapts to the avail
   await splitter.press("ArrowLeft");
   await expect(splitter).toHaveAttribute("aria-valuenow", "344");
 
-  await sidebar.getByRole("link", { name: "General" }).click();
+  await sidebar.getByRole("link", { name: "Storage" }).click();
   await expect(splitter).toHaveAttribute("aria-valuenow", "344");
   await page.setViewportSize({ width: 620, height: 680 });
   await expect.poll(async () => Number(await splitter.getAttribute("aria-valuenow"))).toBeLessThan(344);
   expect((await pane.boundingBox()).width).toBeGreaterThanOrEqual(360);
-  await sidebar.getByRole("link", { name: "Storage" }).click();
-  const endpoint = pane.locator("#engine-download-endpoint");
+  const endpoint = pane.getByRole("combobox", { name: "Download source" });
   await expect(endpoint).toBeEnabled();
   const header = pane.locator('[data-slot="settings-page-header"]:visible');
   const cleanHeight = (await header.boundingBox()).height;
-  await endpoint.fill("https://mirror.example.org");
+  await endpoint.click();
+  await page.getByRole("option", { name: /Community mirror/ }).click();
+  expect(await endpoint.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await expect(header.getByRole("button", { name: "Save settings" })).toBeVisible();
   expect((await header.boundingBox()).height).toBe(cleanHeight);
   await header.getByRole("button", { name: "Discard changes" }).click();

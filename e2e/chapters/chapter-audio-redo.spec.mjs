@@ -41,6 +41,32 @@ const decisions = (page) => page.evaluate(() =>
   window.fixture.calls.filter((call) => ["chapter_audio_adopt", "chapter_audio_reject"].includes(call.command))
     .map(({ command, args }) => [command, args.runId]));
 
+test("generation details distinguish prediction, fallback and the delivered instructions", async ({page})=>{
+  await stubAudio(page);
+  await page.goto(workspace);
+  const bar = await startNarration(page);
+  await page.waitForFunction(()=>!!window.fixture.audio);
+  await page.evaluate(()=>{
+    const {run, units} = window.fixture.audio;
+    Object.assign(run,{stage:"analyzing_tone",currentIndex:0,revision:run.revision+1});
+    const model={backend:"qwen",model:"1.7b-customvoice",device:"cpu"};
+    for (const [index,unit] of units.entries()) {
+      unit.model=model;
+      unit.report={wetts:index===0?1:0, fallback:index===1?1:0, rulesOnly:false,classified:1,classificationFailed:0,annotated:0,explicit:0,directed:index===0?1:0,toneSkip:null,loadMs:0,synthMs:350,audioMs:1000};
+    }
+  });
+  await expect(bar.getByText("分析语气中 · Liudev")).toBeVisible();
+  await finish(page);
+  await expect(bar.getByRole("progressbar")).toHaveCount(0);
+  await bar.getByRole("button",{name:"生成详情"}).click();
+  const details=page.getByRole("dialog",{name:"生成详情"});
+  await expect(details).toContainText("CPU");
+  await expect(details).toContainText("WeTTS 预测1 句");
+  await expect(details).toContainText("回退到规则1 句");
+  await expect(details).toContainText("Liudev 语气分析4 段");
+  await expect(details).toContainText("传入语气指令1 段");
+});
+
 test("a changed plan offers a partial redo that keeps the unchanged units", async ({ page }) => {
   await stubAudio(page);
   await page.goto(workspace);

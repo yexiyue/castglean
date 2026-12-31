@@ -130,3 +130,34 @@ test("a cache change cannot reuse an old inventory count or its delayed snapshot
   await expect(meter).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Kokoro", exact: true })).toBeVisible();
 });
+
+test("preset inspector shows a single live model progress indicator", async ({ page }) => {
+  await page.goto("/voices?fixture=desktop");
+  await page.getByRole("button", { name: /^打开音色「Heart」/ }).click();
+  const inspector = page.locator('[data-slot="voice-inspector"]');
+  await expect(inspector.locator('[data-slot="preset-source"]')).toContainText("Kokoro");
+  await page.evaluate(() => window.fixture.modelChannel.onmessage({
+    type: "update",
+    update: { backend: "kokoro", model: "kokoro", task_id: 1, sequence: 1,
+      state: { Downloading: { total_bytes: 1000, downloaded_bytes: 500, current_file: "weights",
+        bytes_per_second: null, remaining_seconds: null, stalled: false } } },
+  }));
+  await expect(inspector.getByRole("progressbar")).toHaveCount(1);
+  await expect(inspector.getByText(/50%/)).toHaveCount(1);
+});
+
+test("interrupted preparation shows one recovery prompt without invented progress", async ({ page }) => {
+  await page.goto("/models?fixture=desktop&model=kokoro%2Fkokoro");
+  const dialog = page.getByRole("dialog", { name: "Kokoro" });
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => window.fixture.modelChannel.onmessage({
+    type: "update",
+    update: { backend: "kokoro", model: "kokoro", task_id: 1, sequence: 1,
+      state: { Interrupted: { phase: "Verifying", component: "weights" } } },
+  }));
+  await expect(dialog.getByText(/准备已中断/)).toHaveCount(1);
+  await expect(dialog).toContainText("校验中");
+  await expect(dialog.getByRole("button", { name: "继续准备" })).toBeVisible();
+  await expect(dialog.getByRole("progressbar")).toHaveCount(0);
+  await expect(dialog).not.toContainText("已暂停");
+});

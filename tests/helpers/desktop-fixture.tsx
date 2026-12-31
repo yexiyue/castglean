@@ -128,7 +128,7 @@ if (params.get("fixture") === "desktop") {
   window.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } } };
   if (params.has("audio")) mockConvertFileSrc("macos");
   const entries = [{ backend: "kokoro", model: "kokoro", name: "Kokoro", technical_spec: "82M · v1.1 zh · g2pW · Candle/ORT", purpose:"speech", design:null, compiled_devices: ["Cpu"], available_devices: ["Cpu"], default_voice: "af_heart", voice_catalog: [{ id: "af_heart", name: "Heart" }, { id: "af_bella", name: "Bella" }], capabilities: { preset: true, reference_cloning: false, style: false, narration_style: false }, voices: 2, resource: "Ready", unavailable_reason: null }];
-  if (params.has("secondPresetModel")) {
+  if (params.has("secondPresetModel") || params.has("styleNarrator")) {
     entries.push({
       backend: "qwen",
       model: "1.7b-customvoice",
@@ -160,6 +160,11 @@ if (params.get("fixture") === "desktop") {
   }
   window.fixture.failModelRead = params.has("modelListFailure");
   window.fixture.delayNextModelRead = params.has("holdModelList");
+  const readyTraits = new Set(params.has("missingTraits") || params.has("noClassifiers") ? [] : ["Age", "Gender"]);
+  window.fixture.readyTrait = (label) => {
+    readyTraits.add(label);
+    window.fixture.publishCatalog();
+  };
   const emotionTransfer = { current_file: "model.safetensors", total_bytes: 1000, downloaded_bytes: 500 };
   const emotionMissing = { Missing: { missing_bytes: emotionTransfer.total_bytes } };
   const defaultEmotionResource = params.get("emotionModel") === "ready" ? "Ready" : emotionMissing;
@@ -201,6 +206,7 @@ if (params.get("fixture") === "desktop") {
     };
     window.fixture.modelChannel.onmessage({ type: "update", update: latestEmotionUpdate });
   }
+  window.fixture.publishEmotion = publishEmotion;
   if (params.has("emptyModelCatalog")) entries[0].voice_catalog = [];
   if (params.has("longVoiceNames")) { entries[0].name = "非常长的公开模型名称用于键盘识别和窄窗口完整展示"; entries[0].voice_catalog = [{ id: "公开音色", name: "公开音色" }]; }
   if (params.has("manyPresetVoices")) { entries[0].name = "很长的模型名称用于区分不同来源和确认可访问名称"; entries[0].voice_catalog = Array.from({ length: 150 }, (_, index) => ({ id: `voice-${index}`, description: index === 149 ? "男声，中低音，语调平稳" : undefined, name: `公开音色 ${index} ${index === 149 ? "很长的名称用于键盘选择和绑定验证" : ""}`.trim() })); }
@@ -304,8 +310,8 @@ if (params.get("fixture") === "desktop") {
     target: {kind: "narrator"}, validity: "valid", revision: 1,
     voice: {kind: "library", id: "fixture-voice"}, origin: {origin: "manual"},
   });
-  if (params.has("paragraphAuditions")) {
-    const { backend, model, voice_catalog } = entries[0];
+  if (params.has("paragraphAuditions") || params.has("styleNarrator")) {
+    const { backend, model, voice_catalog } = params.has("styleNarrator") ? entries.find(entry=>entry.capabilities.narration_style) : entries[0];
     voiceBindings.push({
       target: {kind: "narrator"}, validity: "valid", revision: 1,
       voice: {kind: "preset", backend, model, voice: voice_catalog[0].id},
@@ -394,9 +400,9 @@ if (params.get("fixture") === "desktop") {
   const voiceEditReceipts = new Map();
   window.fixture.voiceEditWrites = 0;
   window.fixture.removeVoice = (id) => { const index = libraryVoices.findIndex(voice => voice.id === id); if (index >= 0) libraryVoices.splice(index, 1); };
-  let engineSettings = { cache_dir: null, data_dir: null, app_cache_dir: null, download_endpoint: null, download_token: params.has("storageCredential") ? "synthetic-existing-token" : null };
+  let engineSettings = { automatic_weight_sources: null, cache_dir: null, data_dir: null, app_cache_dir: null, download_endpoint: params.has("savedAlpha") ? "https://alpha.hf-mirror.com" : null };
   let engineRevision = 0;
-  const engineSettingsView = () => { const { download_token, ...settings } = engineSettings; return { ...settings, revision: String(engineRevision), has_download_token: !!download_token }; };
+  const engineSettingsView = () => ({ ...engineSettings, revision: String(engineRevision) });
   const engineReceipts = new Map();
   const readerEditReceipts = new Map();
   window.fixture.engineWrites = 0;
@@ -717,11 +723,12 @@ if (params.get("fixture") === "desktop") {
       return telemetrySnapshot();
     }
     if (command === "setup_probe_endpoint") {
-      return { id: "custom", endpoint: args.endpoint, reachable: true, rateLimited: false, latencyMs: 86 };
+      return { id: "custom", endpoint: args.endpoint, reachable: true, rateLimited: false, sampleVerified: args.endpoint === "https://example.org", latencyMs: 86 };
     }
     if (command === "setup_preflight") {
       const offline = params.has("offlineSources");
       const throttled = params.has("throttledMirror");
+      const preferNet = params.has("preferNet");
       const tier = params.get("tier") ?? "standard";
       const isUltra = tier === "ultra";
       const isHigh = tier === "high";
@@ -761,8 +768,9 @@ if (params.get("fixture") === "desktop") {
         sources: [
           { id: "official", endpoint: "https://huggingface.co", reachable: !offline, rateLimited: false, latencyMs: offline ? null : 180 },
           { id: "mirror", endpoint: "https://hf-mirror.com", reachable: !offline, rateLimited: throttled, latencyMs: offline ? null : 42 },
+          { id: "mirror_net", endpoint: "https://hf-mirror.net", reachable: !offline, rateLimited: false, latencyMs: offline ? null : preferNet ? 25 : 220, sampleVerified: offline ? undefined : true },
         ],
-        recommendedEndpoint: offline ? null : throttled ? "https://huggingface.co" : "https://hf-mirror.com",
+        recommendedEndpoint: offline ? null : preferNet ? "https://hf-mirror.net" : throttled ? "https://huggingface.co" : "https://hf-mirror.com",
       };
     }
     if (command === "local_project_delete") { if (window.fixture.blockBookDeletion) throw "busy"; createdBooks.delete(args.id); if (created?.id === args.id) created = null; return null; }
@@ -1093,7 +1101,7 @@ if (params.get("fixture") === "desktop") {
               resource: params.has("encoderOnly") ? { Missing: { missing_bytes: 50964 } } : "Ready" },
           );
         }
-        if(params.has("traits"))resources.unshift(...["Age","Gender"].map((label)=>({...emotion,purpose:"voice_analysis",backend:"voice-analysis",model:"speaker-"+label.toLowerCase(),name:"Speaker "+label})));
+        if(params.has("traits"))resources.unshift(...["Age","Gender"].map((label)=>({...emotion,purpose:"voice_analysis",backend:"voice-analysis",model:"speaker-"+label.toLowerCase(),name:"Speaker "+label,resource:readyTraits.has(label) ? "Ready" : { Missing: { missing_bytes: 3000 } }})));
         resources.unshift(...asrModels);
         const updates = latestEmotionUpdate ? [latestEmotionUpdate] : [];
         for (const {id, name, devices, resource, ready, missing_bytes, technical_spec, ...design} of engines) {
@@ -1252,6 +1260,15 @@ if (params.get("fixture") === "desktop") {
       const first = narrating.find((row) => row.automatic);
       return { language: args.language ?? "chinese", preference: window.fixture.speechPreference ?? "balanced", reason: first ? (saved.length ? "manual" : "compact") : null, customized: saved.length > 0, defaultVoice: first ? { kind: "preset", backend: first.entry.backend, model: first.entry.model, voice: first.entry.default_voice } : null, rows: narrating.map(({ entry, automatic, blockers, verified, device, startupMs }) => ({ backend: entry.backend, model: entry.model, automatic, blockers, verified, device, startupMs })) };
     }
+    if (command === "sentence_break_mode") {
+      if (args.mode === null) {
+        if (window.fixture.breakReadFailed) throw "read_failed";
+        return sessionStorage.getItem("fixture-break-mode") ?? "wetts";
+      }
+      if (window.fixture.breakSaveFailed) throw "save_failed";
+      sessionStorage.setItem("fixture-break-mode",args.mode);
+      return args.mode;
+    }
     if (command === "transcription_preference") {
       const key = "fixture-transcription-preference";
       if (args.preference === null) {
@@ -1383,10 +1400,10 @@ if (params.get("fixture") === "desktop") {
         hz: 210,
         span: 9,
         balance: -17,
-        gender: "female",
-        band: "20s",
-        gender_checked: true,
-        age_checked: true,
+        gender: readyTraits.has("Gender") ? "female" : null,
+        band: readyTraits.has("Age") ? "20s" : null,
+        gender_checked: readyTraits.has("Gender"),
+        age_checked: readyTraits.has("Age"),
         ecapa_v1: null,
       };
     }
@@ -1419,6 +1436,8 @@ if (params.get("fixture") === "desktop") {
       const failedComparison = comparing && params.has("failComparison") && !queued;
       studioJobs.push({
         id, sequence: ++studioSequence, request: structuredClone(args.request),
+        started_at: Math.floor(Date.now()/1000), completed:queued?0:1,total:1,
+        report: queued||failedComparison ? null : { wetts:0, fallback:0, rulesOnly:false, classified:0,classificationFailed:0,annotated:0,explicit:0,directed:0,toneSkip:args.request.book?"unsupported":null,loadMs:7,synthMs:300,audioMs:1200 },
         state: failedComparison?"Failed":queued ? (id === 1 ? "Running" : "Queued") : "Succeeded",
         stage: queued ? (id === 1 ? (params.has("roleVoices") ? "preparing_voice" : "generating") : "queued") : "completed",
         error: null, candidate: candidateId,
@@ -1608,7 +1627,7 @@ if (params.get("fixture") === "desktop") {
         return engineSettingsView();
       }
       if (args.settings.expected_revision !== String(engineRevision)) { engineReceipts.set(args.operationId, { fingerprint, error: "Conflict" }); throw "Conflict"; }
-      const { download_token, expected_revision, ...settings } = args.settings;
+      const { expected_revision, ...settings } = args.settings;
       if (settings.cache_dir !== engineSettings.cache_dir) {
         engines[0].resource = settings.cache_dir ? {Missing:{missing_bytes:4000}} : "Ready";
         engines[0].ready = !settings.cache_dir;
@@ -1618,7 +1637,7 @@ if (params.get("fixture") === "desktop") {
         emotion.resource = settings.cache_dir ? emotionMissing : defaultEmotionResource;
         latestEmotionUpdate = undefined;
       }
-      engineSettings = { ...settings, download_token: download_token.kind === "keep" ? engineSettings.download_token : download_token.kind === "remove" ? null : download_token.value };
+      engineSettings = settings;
       engineRevision++;
       engineReceipts.set(args.operationId, { fingerprint });
       window.fixture.engineWrites++;

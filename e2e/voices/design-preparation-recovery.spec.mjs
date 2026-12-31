@@ -153,10 +153,14 @@ test("cache change replaces both rows and ignores late design messages", async (
   await page.evaluate(() => {
     window.oldChannel = window.fixture.modelChannel;
   });
-  await click("存储设置");
+  await click("存储管理");
   await click("选择模型缓存目录");
   await click("保存设置");
   await expect(page.getByText("已保存，对后续任务生效。")).toBeVisible();
+  const change = await page.evaluate(() =>
+    window.fixture.calls.find(c => c.command === "update_engine_settings").args.settings,
+  );
+  expect(change.download_endpoint).toBeNull();
   await click("退出设置");
   await tab("音色设计");
   await expect(page.locator("tbody")).toContainText("未下载");

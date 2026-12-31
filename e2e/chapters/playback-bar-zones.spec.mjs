@@ -134,7 +134,7 @@ for (const locale of ["zh", "en"]) {
       expect(waiting.statusText).toContain(label);
       expectStableBar(waiting);
       await page.evaluate(() => window.finishStart(true));
-      // 首段已能播放后，计时优先，制作计数放进播放列表。
+      // 边播边生成，同时保留播放时钟和进度，详情操作留在右区。
       await expect(bar.getByRole("button", {name: text(locale,"暂停","Pause"),exact:true})).toBeVisible();
       await expect(preparing).toHaveCount(0);
       expect(await page.evaluate(() => window.fixture.calls.filter(c => c.command === "chapter_audio_playback"))).toHaveLength(1);
@@ -142,6 +142,7 @@ for (const locale of ["zh", "en"]) {
       expect(generating.statusText).toMatch(/0:00\s*\/\s*0:02/);
       expect(generating.actions.map((action) => action.label)).toEqual([
         text(locale, "停止生成", "Stop generating"),
+        text(locale, "生成详情", "Generation details"),
         text(locale, "睡眠定时", "Sleep timer"),
         text(locale, "连播队列", "Play queue"),
         text(locale, "本书音频设置", "Book audio settings"),

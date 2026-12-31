@@ -107,8 +107,14 @@ test("the playback ring tracks unknown counts, stalls, a new phase and completio
   await expect(meter.locator("svg")).toHaveCSS("animation-name","none");
   await update({Downloading:{downloaded_bytes:340,total_bytes:1000,stalled:true,bytes_per_second:300,remaining_seconds:2}});
   await expect(meter).toHaveAttribute("aria-valuetext","34%");
-  await expect(meter).toHaveAccessibleName("Kokoro · 等待数据");
-  await expect(meter).toHaveAttribute("data-paused","true");
+  await expect(meter).toHaveAccessibleName("Kokoro · 下载中");
+  await expect(meter).not.toHaveAttribute("data-paused","true");
+  const activity = {phase:"Verifying",durable_bytes:1000,verified_bytes:240,verification_total:1000};
+  await update({Downloading:{downloaded_bytes:1000,total_bytes:1000,activity}});
+  await expect(meter).toHaveAccessibleName("Kokoro · 校验中");
+  await expect(meter).toHaveAttribute("aria-valuetext","24%");
+  await update({Downloading:{downloaded_bytes:1000,total_bytes:1000,activity:{...activity,phase:"Publishing"}}});
+  await expect(meter).toHaveAccessibleName("Kokoro · 发布中");
   await update({Downloading:{downloaded_bytes:1000,total_bytes:1000,stalled:false}});
   await expect(meter).toHaveAccessibleName(/正在完成下载/);
   expect(await starts()).toBe(0);

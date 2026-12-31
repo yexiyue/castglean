@@ -182,7 +182,7 @@ for (const theme of ["light", "dark"]) {
     const speakers = page.locator('[data-source-row="1"] .source-speaker');
     await speakers.nth(1).waitFor();
     await (await chapterTask(page, "生成本章音频")).click();
-    await page.getByRole("button", {name:"停止生成",exact:true}).waitFor();
+    await page.getByRole("region", {name:"章节播放控制",exact:true}).getByRole("button", {name:"停止生成",exact:true}).waitFor();
 
     await speakers.evaluateAll(([first, second]) => {
       const { units, run, arrangement } = window.fixture.audio;

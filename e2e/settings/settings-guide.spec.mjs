@@ -9,7 +9,7 @@ try {
   await page.locator('main[data-chapter-id="chapter-1"]').waitFor();
   await page.getByRole("button", { name: "设置", exact: true }).click();
   const dialog = page.locator('[data-slot="settings-layout"]');
-  await dialog.getByRole("link", { name: "存储位置", exact: true }).click();
+  await dialog.getByRole("link", { name: "存储管理", exact: true }).click();
   const names = ["选择模型缓存目录", "选择应用数据目录", "选择应用缓存目录"];
   await page.evaluate(() => { window.fixture.cancelDirectory = true; });
   for (const name of names) await dialog.getByRole("button", { name, exact: true }).click();
@@ -21,7 +21,7 @@ try {
   for (const name of ["恢复默认模型缓存目录", "恢复默认应用数据目录", "恢复默认应用缓存目录"]) await dialog.getByRole("button", { name, exact: true }).click();
   await dialog.getByRole("button", { name: "保存设置", exact: true }).waitFor({ state: "hidden" });
   assert.equal(await page.evaluate(() => window.fixture.calls.some((call) => call.command === "update_engine_settings")), false);
-  await dialog.getByRole("link", { name: "通用", exact: true }).click();
+  await dialog.getByRole("link", { name: "通用设置", exact: true }).click();
   await dialog.getByRole("radio", { name: "深色", exact: true }).click();
   assert.equal(await page.evaluate(() => document.documentElement.classList.contains("dark")), true);
   // The previous foreground must not linger on a freshly switched background.
@@ -30,7 +30,7 @@ try {
       .filter(a => a instanceof CSSTransition && a.transitionProperty === "color")
       .map(a => a.effect.target.innerText.trim()),
   ), []);
-  const active = dialog.getByRole("link", { name: "通用", exact: true });
+  const active = dialog.getByRole("link", { name: "通用设置", exact: true });
   assert.equal(await active.getAttribute("aria-current"), "page");
   assert.equal(await active.evaluate(el => getComputedStyle(el).transitionProperty), "none");
   await dialog.getByRole("combobox", { name: "界面语言" }).click();

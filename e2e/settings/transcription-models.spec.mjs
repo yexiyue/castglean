@@ -89,6 +89,18 @@ test("only two ready models expose the saved choice, without overwriting it on f
     await page.goto(speech + "&" + flags);
     await expect(page.getByRole("combobox", { name: "朗读语气分析方式" })).toBeEnabled();
     await expect(field).toHaveCount(0);
+    const row = page.locator('[data-slot="transcription-models"]');
+    if (flags === "asrMissing") {
+      await expect(row).toContainText("Qwen3-ASR");
+      await expect(row).toContainText("SenseVoiceSmall");
+      const download = row.getByRole("button", { name: /下载/ });
+      await expect(download).toHaveCount(2);
+      await download.first().click();
+      await page.getByRole("button", { name: "开始准备" }).click();
+    }
+    await expect(row).toContainText(flags === "asrReady" ? "Qwen3-ASR" : "SenseVoiceSmall");
+    await expect(row).toContainText("已下载");
+    await expect(row.getByRole("button", { name: /下载/ })).toHaveCount(0);
     expect(await argsFor(page, "transcription_preference")).toEqual([]);
   }
   await page.goto(both);

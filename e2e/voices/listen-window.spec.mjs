@@ -104,7 +104,11 @@ test("missing model requires consent, can cancel download and explicitly capture
   expect(host.calls.some(call => call.cmd === "listen_prepare")).toBe(false);
   await take(page, "missing");
   await button(page, /确认下载.*32 MB/).click();
-  await expect(page.getByRole("progressbar", { name: "模型准备进度" })).toHaveAttribute("aria-valuenow", "25");
+  const meter = page.getByRole("progressbar", { name: "模型准备进度" });
+  await expect(meter).toHaveAttribute("aria-valuetext", "25%");
+  await expect(meter).toHaveAttribute("aria-valuenow", "8000000");
+  await expect(meter).toHaveAttribute("aria-valuemax", "32000000");
+  await expect(page.getByText("8 MB / 32 MB")).toBeVisible();
   await expect(begin).toHaveCount(0);
   await button(page, "取消准备").click();
   await expect(button(page, /确认下载/)).toBeVisible();
@@ -504,4 +508,14 @@ test("permission errors follow the requested source without activating another d
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect(host.actions).toEqual([start, { ...start, source: mic[0] }]);
   expect(host.failures).toEqual([]);
+});
+
+test("the floating recorder retains paused progress and waits for confirmation", async ({ page }) => {
+  const host = await openListen(page, { dialogue: { Paused: {
+    downloaded_bytes: 8000000, total_bytes: 32000000, current_file: null,
+  } } });
+  await expect(page.getByRole("progressbar", { name: "模型准备进度" })).toHaveAttribute("aria-valuetext", "25%");
+  await expect(button(page, "继续准备")).toBeVisible();
+  await expect(button(page, /确认下载/)).toHaveCount(0);
+  expect(host.calls.some(call => call.cmd === "listen_prepare")).toBe(false);
 });

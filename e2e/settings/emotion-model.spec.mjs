@@ -23,7 +23,7 @@ test("emotion resources use the model center download and verification flow", as
   await expect(search).toHaveValue("");
   await expect(blocked).toHaveCount(0);
   await expect(button("朗读设置")).toHaveCount(0);
-  await expect(button("存储设置")).toBeVisible();
+  await expect(button("存储管理")).toBeVisible();
   await expect(button("Kokoro")).toHaveCount(0);
   await expect(page.locator("thead")).not.toContainText("音色");
   await search.fill("Kokoro");
@@ -115,8 +115,9 @@ test("a cache change supersedes a pending scan of the previous Hub directory", a
   await page.goto("/models?fixture=desktop&emotionModel=ready&storageFixture=1");
   await analysis.click();
   await expect(page.locator("tbody")).toContainText("已就绪");
-  await button("存储设置").click();
-  await page.getByRole("textbox", { name: "下载源端点" }).fill("https://mirror.example.org");
+  await button("存储管理").click();
+  await page.getByRole("combobox", { name: "下载源" }).click();
+  await page.getByRole("option", { name: /社区镜像/ }).click();
   await button("保存设置").click();
   await expect(page.getByText("已保存，对后续任务生效。")).toBeVisible();
   expect(await subscriptions()).toBe(1);

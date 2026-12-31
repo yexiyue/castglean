@@ -92,7 +92,7 @@ test("unknown initial state supports retry, postponement does not start transpor
 test("download survives settings changes, cancellation and stale events", async ({ page }) => {
   await page.goto(about + "&holdUpdate");
   await button(page, "下载更新").click();
-  await page.getByRole("link", { name: "通用" }).click();
+  await page.getByRole("link", { name: "通用设置" }).click();
   await expect(page.getByRole("link", { name: /关于.*下载中/ })).toBeVisible();
   await page.getByRole("link", { name: /关于/ }).click();
   await button(page, "取消下载").click();

@@ -63,10 +63,13 @@ test("unanalysed chapters can explicitly select narration and collapse the activ
 
   const settings = bar.getByRole("button", { name: "本书音频设置", exact: true });
   await settings.click();
-  await page.getByRole("radio", { name: "多角色" }).check();
+  // Production locks the editor. An external book preference change must
+  // still leave the active run inspectable without rewriting that preference.
+  await expect(page.getByRole("radio", { name: "多角色" })).toBeDisabled();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "查看", exact: true }).click();
-  await expect(page.getByRole("button", { name: "停止生成", exact: true })).toBeVisible();
+  await page.evaluate(()=>window.fixture.changeBookAudio("fixture-project",{kind:"mode",value:"multi_role"}));
+  await bar.getByRole("button", { name: "查看", exact: true }).click();
+  await expect(bar.getByRole("button", { name: "停止生成", exact: true })).toBeVisible();
 
   await page.evaluate(() => {
     const { run, units } = window.fixture.audio;
@@ -596,10 +599,15 @@ for (const [locale, theme, rolesLabel] of [
       exact: true,
     }).boundingBox();
     expect(field.width).toBeLessThanOrEqual(672);
-    expect(action.width).toBeLessThan(field.width / 2);
+    const clone = await detail.getByRole("button", {
+      name:locale==="zh"?"克隆音色":"Clone a voice",exact:true,
+    }).boundingBox();
+    expect(action.width).toBeLessThan(field.width);
+    expect(clone.x).toBeCloseTo(action.x + action.width + 8, 0);
     expect(action.x).toBeCloseTo(field.x, 0);
     expect(action.y + action.height).toBeLessThan(field.y);
-    expect(design.x).toBeCloseTo(action.x + action.width + 8, 0);
+    expect(design.x).toBeGreaterThanOrEqual(clone.x + clone.width);
+    expect(design.x + design.width).toBeLessThanOrEqual(field.x + field.width + 1);
     await page.screenshot({ path: testInfo.outputPath("character-center-wide.png") });
 
     await page.setViewportSize({ width: 900, height: 680 });
