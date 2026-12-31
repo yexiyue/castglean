@@ -8,7 +8,7 @@
 
 ## 决定
 
-- **运行期偏好加环境变量，不做构建期标记。** 设置 → 通用提供「标记为内部测试安装」，一次持久化、跨更新保留；`TALETWILL_ANALYTICS_INTERNAL=1|true|yes|on` 按进程生效、不落盘，用于 CI 与脚本化验收。首次引导不展示该开关。
+- **运行期偏好加环境变量，不做构建期标记。** 设置 → 通用设置提供「标记为内部测试安装」，一次持久化、跨更新保留；`TALETWILL_ANALYTICS_INTERNAL=1|true|yes|on` 按进程生效、不落盘，用于 CI 与脚本化验收。首次引导不展示该开关。
 - **所有事件来源共用一个布尔属性 `is_internal`。** 宿主工作队列、错误报告、首启补报与 WebView 事件都在 [build_payload](../../../src-tauri/src/telemetry.rs) 或 `desktopContext()` 注入。有效值由宿主计算并放入快照 `telemetry_internal`，WebView 不自行读环境变量。设置页依据独立的 `telemetry_internal_forced` 禁用开关，避免偏好本身已开启时漏判。宿主在首启补报的每次发送前读取最新值，错误报告的日志与异常携带相同标记。
 - **标记不是授权。** 切换标记不创建安装标识、不清空队列、不轮换错误报告纪元、不改变上报目标。独立命令 `app_state_set_internal_install`，不改动 `app_state_set_telemetry` 的语义。
 - **不自动推断「内部」。** 硬件指纹、`.git` 目录等方案会把真实用户静默排除。

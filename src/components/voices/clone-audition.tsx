@@ -8,6 +8,11 @@ import {
   useState,
 } from "react";
 import { AudioSeekBar } from "@/components/audio-seek-bar";
+import {
+  ElapsedTime,
+  StudioDetails,
+  useStudioStage,
+} from "@/components/generation-details";
 import { LoaderCircleIcon } from "@/components/icons";
 import { InlineModelPrompt } from "@/components/models/inline-model-prompt";
 import { Button } from "@/components/ui/button";
@@ -92,6 +97,8 @@ function AuditionForm({
   const limit = selected
     ? referenceLimit(selected)
     : Math.max(...available.map((item) => referenceLimit(item) ?? 60));
+  const [runningJob, setRunningJob] = useState<StudioJob_Serialize>();
+  const stage = useStudioStage(runningJob);
   const [phase, setPhase] = useState<JobState | "preparing" | "capacity">();
   const task = useRef<AbortController | null>(null);
   const activeRow = useRef(row);
@@ -131,6 +138,7 @@ function AuditionForm({
     const request = new AbortController();
     task.current = request;
     onBusy(true);
+    setRunningJob(undefined);
     setPhase("preparing");
     try {
       await player.stop();
@@ -145,7 +153,10 @@ function AuditionForm({
         selected,
         text,
         request.signal,
-        setPhase,
+        (state, job) => {
+          setPhase(state);
+          setRunningJob(job);
+        },
         session,
         text.trim() === clip.transcript.trim()
           ? "same"
@@ -300,7 +311,10 @@ function AuditionForm({
                   ? t`等待合成`
                   : phase === "Cancelling"
                     ? t`正在取消…`
-                    : t`正在合成…`}
+                    : runningJob
+                      ? stage
+                      : t`正在合成…`}{" "}
+              {runningJob && <ElapsedTime start={runningJob.started_at} />}
             </span>
           </>
         ) : (
@@ -481,6 +495,7 @@ function Result({
           {modelName} ·{" "}
           {row.clip.played ? t`已播放合成结果` : t`已合成，尚未播放`}
         </span>
+        <StudioDetails job={job} modelName={modelName} />
       </div>
       {recording && (
         <div className="flex min-w-0 items-center gap-2">

@@ -7,10 +7,10 @@ import type { ModelEntry } from "@/lib/bindings";
 import {
   analysisCapability,
   formatBytes,
+  hasPreparationFeedback,
   missingBytes,
   modelCategory,
   modelId,
-  resourceProgress,
   SENSEVOICE_MODEL_ID,
   synthesisDeviceLabel,
   variantOf,
@@ -57,7 +57,7 @@ export function ModelProperties({ entry }: { entry: ModelEntry }) {
             </Property>
           </>
         )}
-        {!resourceProgress(entry.resource) && (
+        {!hasPreparationFeedback(entry.resource) && (
           <Property label={<Trans>资源状态</Trans>}>
             <ResourceStateBadge resource={entry.resource} />
           </Property>

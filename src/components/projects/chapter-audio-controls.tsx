@@ -1,6 +1,7 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AudioSeekBar } from "@/components/audio-seek-bar";
+import { ChapterDetails, ElapsedTime } from "@/components/generation-details";
 import {
   type AppIcon,
   ChevronDownIcon,
@@ -42,7 +43,6 @@ import type { ChapterAudio } from "@/hooks/use-chapter-audio";
 import type { ChapterListening } from "@/hooks/use-chapter-listening";
 import type { ChapterPlayerSession } from "@/hooks/use-chapter-player";
 import type { PlaybackQueueState } from "@/hooks/use-playback-queue";
-import { stopListeningBatch } from "@/lib/listening-ahead";
 import {
   type ChapterAudioRedo,
   type ChapterAudioRunView_Serialize as ChapterAudioRunView,
@@ -57,6 +57,7 @@ import {
   playablePreview,
   versionRole,
 } from "@/lib/chapter-audio";
+import { stopListeningBatch } from "@/lib/listening-ahead";
 import { cn } from "@/lib/utils";
 import { ChapterPlaybackClock } from "./chapter-playback-bar";
 import { ChapterTransport } from "./chapter-transport";
@@ -265,12 +266,14 @@ function AudioIconButton({
 
 function BookAudioModeButton({
   mode,
+  compact,
   failed,
   expanded,
   hint,
   onClick,
 }: {
   mode: "narrator" | "multi_role";
+  compact: boolean;
   failed?: boolean;
   expanded?: boolean;
   hint?: string;
@@ -308,7 +311,9 @@ function BookAudioModeButton({
         }
       >
         <Icon className="size-3.5" aria-hidden="true" />
-        <span>{modeLabel}</span>
+        <span className={compact ? "@max-[1060px]/playback:hidden" : undefined}>
+          {modeLabel}
+        </span>
       </TooltipTrigger>
       <TooltipContent id={tipId}>
         {hint ? (
@@ -355,12 +360,14 @@ function GenerationControl({
 
 function GenerationProgress({
   run,
+  showElapsed = true,
   elsewhere,
   onCancel,
   onViewRun,
   controls = true,
 }: {
   run: ChapterAudioRunView;
+  showElapsed?: boolean;
   elsewhere: boolean;
   onCancel: () => void;
   onViewRun: () => void;
@@ -370,6 +377,7 @@ function GenerationProgress({
   return (
     <div className="flex min-w-0 items-center gap-1.5">
       <GenerationMeter run={run} elsewhere={elsewhere} />
+      {showElapsed && <ElapsedTime start={Number(run.createdAt)} />}
       {elsewhere && (
         <span className="min-w-0 truncate" title={run.chapterTitle}>
           {run.chapterTitle}
@@ -652,7 +660,7 @@ function VersionMenu({ audio }: { audio: ChapterAudio }) {
           <Trans>版本历史</Trans>
         </TooltipContent>
       </Tooltip>
-      <DropdownMenuContent className="data-[slot=dropdown-menu-content]:min-w-48">
+      <DropdownMenuContent className="max-w-[calc(100vw-1.5rem)] data-[slot=dropdown-menu-content]:w-72">
         {audio.versions?.map((run) => {
           const time = chapterVersionTime(run.createdAt, i18n.locale);
           return (
@@ -856,7 +864,13 @@ function VersionDetailsAction({
   return (
     <Popover key={`${chapterId}:${audio.mode}:${label}`}>
       <PopoverTrigger
-        render={<Button size="sm" variant="ghost" className="min-w-0" />}
+        render={
+          <Button
+            size="sm"
+            variant="ghost"
+            className="min-w-0 @max-[1000px]/playback:px-1"
+          />
+        }
       >
         <span className="truncate">{label}</span>
         <ChevronUpIcon />
@@ -1153,6 +1167,7 @@ export function ChapterAudioControls({
       run={active}
       elsewhere={!activeHere}
       controls={false}
+      showElapsed={!sessionClock || queue.open}
       onCancel={cancelActive}
       onViewRun={viewActive}
     />
@@ -1190,8 +1205,13 @@ export function ChapterAudioControls({
       (controlsActive &&
         (target?.runId === active.id ||
           target?.chapterId !== active.chapterId)));
+  // Keep the current chapter's real stage visible during playback. When the
+  // queue is open it takes over the meter so there is only one progress label.
+  const playingRun =
+    activeHere && active?.id === target?.runId && !queue.waiting;
   let summary: React.ReactNode;
-  if (active && !backgroundProgress) summary = progress;
+  if (active && (!backgroundProgress || (playingRun && !queue.open)))
+    summary = progress;
   else if (!browsing && !queue.waiting && recoveryShown && recovery.status)
     summary = recovery.status;
   else if (!sessionClock && !queue.waiting) {
@@ -1436,6 +1456,9 @@ export function ChapterAudioControls({
               <TooltipContent>{t`生成前检查`}</TooltipContent>
             </Tooltip>
           )}
+          {status && (!active || active.id === status.run.id) && (
+            <ChapterDetails status={status} />
+          )}
           {audio.desktop && <SleepTimer />}
           <PlaybackQueue
             queue={queue}
@@ -1444,6 +1467,7 @@ export function ChapterAudioControls({
           />
           {audio.desktop && (
             <BookAudioModeButton
+              compact={!!details.label || startOnRight}
               mode={audio.mode}
               failed={settingsFailed}
               expanded={settingsOpen}

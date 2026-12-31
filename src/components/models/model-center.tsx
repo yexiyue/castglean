@@ -101,6 +101,11 @@ export function ModelCenter(): ReactElement {
   const { openSettings } = useDesktopSession();
   const { model: selectedId } = useSearch({ from: "/models" });
   const navigate = useNavigate({ from: "/models" });
+  // Keep the detail deep link for cross-page navigation without adding dialog history.
+  function setDetail(model?: string) {
+    void navigate({ search: { model }, replace: true });
+  }
+
   const resources = useModelResources("all");
 
   const [query, setQuery] = useState("");
@@ -256,10 +261,7 @@ export function ModelCenter(): ReactElement {
               setTab(next);
               if (isAnalysis || next === "analysis") setQuery("");
               // 切换分类时关闭可能打开的模型详情，避免弹窗跨分类残留。
-              if (selectedId !== undefined)
-                void navigate({
-                  search: (prev) => ({ ...prev, model: undefined }),
-                });
+              if (selectedId !== undefined) setDetail();
             }}
           >
             <TabsList variant="line">
@@ -296,7 +298,7 @@ export function ModelCenter(): ReactElement {
             onClick={(event) => openSettings("storage", event.currentTarget)}
           >
             <FolderIcon data-icon="inline-start" />
-            <Trans comment="打开应用资源存储偏好">存储设置</Trans>
+            <Trans comment="打开应用资源存储偏好">存储管理</Trans>
           </Button>
         </>
       }
@@ -354,7 +356,7 @@ export function ModelCenter(): ReactElement {
             selectedModel={selected?.model}
             onCloseModel={() => {
               setTab("design");
-              void navigate({ search: {} });
+              setDetail();
             }}
             query={query}
             view={view}
@@ -376,8 +378,7 @@ export function ModelCenter(): ReactElement {
                     {initialLoading && <ListCardSkeletons status />}
                     {pagination.slice(visible).map((entry) => {
                       const id = modelId(entry);
-                      const open = () =>
-                        void navigate({ search: { model: id } });
+                      const open = () => setDetail(id);
                       const marker = markerOf(entry);
                       const meta = [
                         marker ? reasonOf(marker, deviceOf(marker)) : null,
@@ -502,8 +503,7 @@ export function ModelCenter(): ReactElement {
                       )}
                       {pagination.slice(visible).map((entry) => {
                         const id = modelId(entry);
-                        const open = () =>
-                          void navigate({ search: { model: id } });
+                        const open = () => setDetail(id);
                         const marker = markerOf(entry);
                         return (
                           <TableRow
@@ -597,7 +597,7 @@ export function ModelCenter(): ReactElement {
                   if (!open) {
                     setActionIssue(null);
                     setTab(category);
-                    void navigate({ search: {} });
+                    setDetail();
                   }
                 }}
               >
@@ -621,7 +621,7 @@ export function ModelCenter(): ReactElement {
                         {selectedFailure && (
                           <ModelFailureNotice
                             failure={selectedFailure}
-                            onOpenSettings={() => openSettings("storage")}
+                            onOpenSettings={openSettings}
                           />
                         )}
                         {selected.unavailable_reason && (
@@ -665,7 +665,7 @@ export function ModelCenter(): ReactElement {
                         {selected.purpose === "prosody" && (
                           <p className="text-xs leading-5 text-muted-foreground">
                             <Trans>
-                              可选模型。中文长句缺少合适的标点时，预测停顿位置。未下载时仍可按规则断句。
+                              用于中文长句的停顿预测。可在朗读设置中选择断句方式，模型不可用时自动改用规则。
                             </Trans>
                           </p>
                         )}
@@ -682,7 +682,7 @@ export function ModelCenter(): ReactElement {
                               导入音频和听声克隆只需准备一个转写模型。SenseVoiceSmall
                               体积小、转写快，Qwen3-ASR
                               更注重准确性。两者都就绪后可在「设置 →
-                              朗读」中切换。
+                              朗读设置」中切换。
                             </Trans>
                           </p>
                         )}

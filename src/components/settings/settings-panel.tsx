@@ -10,7 +10,7 @@ import {
   MonitorIcon,
 } from "@/components/icons";
 import { AboutSettings } from "@/components/settings/about-settings";
-import { EngineStorageSettings } from "@/components/settings/engine-storage-settings";
+import { EngineSettingsSection } from "@/components/settings/engine-settings-section";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -85,8 +85,17 @@ export function SettingsPanel({
   const categories = [
     {
       id: "general",
-      label: t({ comment: "设置类别，应用外观与偏好", message: "通用" }),
+      label: t({ comment: "设置类别，应用外观与偏好", message: "通用设置" }),
       icon: MonitorIcon,
+    },
+    {
+      id: "speech",
+      label: t({
+        comment: "设置类别，默认旁白与朗读模型的自动选择顺序",
+        context: "settings-category",
+        message: "朗读设置",
+      }),
+      icon: AudioWaveformIcon,
     },
     {
       id: "models",
@@ -99,29 +108,21 @@ export function SettingsPanel({
     {
       id: "storage",
       label: t({
-        comment: "设置类别，工程与模型文件目录",
-        message: "存储位置",
+        comment: "设置类别，下载源与文件目录",
+        message: "存储管理",
       }),
       icon: FolderIcon,
     },
     {
-      id: "speech",
-      label: t({
-        comment: "设置类别，默认旁白与朗读模型的自动选择顺序",
-        message: "朗读",
-      }),
-      icon: AudioWaveformIcon,
-    },
-    {
       id: "shortcuts",
-      label: t({ comment: "设置类别，键盘操作", message: "快捷键" }),
+      label: t({ comment: "设置类别，键盘操作", message: "快捷按键" }),
       icon: KeyboardIcon,
     },
     {
       id: "about",
       label: t({
         comment: "设置类别，应用信息与品牌介绍",
-        message: "关于",
+        message: "关于应用",
       }),
       icon: InfoIcon,
     },
@@ -163,19 +164,14 @@ export function SettingsPanel({
                 variant: category.id === activeSection ? "secondary" : "ghost",
                 size: null,
                 className:
-                  "min-h-8 w-full justify-start gap-1.5 px-2 py-1 text-left transition-none aria-[current=page]:bg-foreground/8",
+                  "group min-h-8 w-full justify-start gap-1.5 px-2 py-1 text-left transition-none aria-[current=page]:bg-foreground/8",
               })}
               aria-current={category.id === activeSection ? "page" : undefined}
             >
-              <span
-                className={
-                  category.id === activeSection
-                    ? undefined
-                    : "text-muted-foreground"
-                }
-              >
-                <category.icon data-icon="inline-start" />
-              </span>
+              <category.icon
+                aria-hidden
+                className="size-4 shrink-0 text-muted-foreground group-aria-[current=page]:text-foreground"
+              />
               <span className="min-w-0 whitespace-normal">
                 {category.label}
               </span>
@@ -194,12 +190,18 @@ export function SettingsPanel({
         className="min-h-0 min-w-0 flex-1 scroll-pt-16 overflow-y-auto"
         data-slot="settings-content"
       >
-        <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col px-4 pt-3 pb-6 sm:px-6 sm:pt-5">
+        <div className="@container/storage mx-auto flex min-h-full w-full max-w-4xl flex-col px-4 pt-3 pb-6 sm:px-6 sm:pt-5">
           {activeSection !== "models" && activeSection !== "storage" && (
             <SettingsPageHeader title={activeCategory.label} />
           )}
-          <div hidden={activeSection !== "storage"}>
-            <EngineStorageSettings sectionTitle={activeCategory.label} />
+          <div
+            className="contents [&[hidden]]:hidden"
+            hidden={activeSection !== "storage"}
+          >
+            <EngineSettingsSection
+              sectionTitle={activeCategory.label}
+              active={active && activeSection === "storage"}
+            />
           </div>
           <section
             className="flex flex-1 flex-col [&[hidden]]:hidden"

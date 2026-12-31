@@ -6,9 +6,9 @@ import { ModelPreparationDialog } from "@/components/models/model-preparation-di
 import {
   ModelFailureNotice,
   ResourceProgressPanel,
-  ResourceStatus,
 } from "@/components/models/model-resource-feedback";
 import { usePreparationControls } from "@/components/models/prepare-actions";
+import { ResourceStateBadge } from "@/components/models/resource-state-badge";
 import { Button } from "@/components/ui/button";
 import {
   failureKind,
@@ -27,11 +27,13 @@ import { cn } from "@/lib/utils";
 export function InlineModelPrompt({
   entry,
   description,
+  label,
   onReady,
   className,
 }: {
   entry: ModelEntry | null | undefined;
-  description: ReactNode;
+  description?: ReactNode;
+  label?: string;
   onReady?: () => void;
   className?: string;
 }) {
@@ -45,10 +47,13 @@ export function InlineModelPrompt({
 
   const isActive = state === "Downloading" || state === "Preparing";
   const isPaused = state === "Paused";
+  const progress = isActive || isPaused;
   const failure = failureKind(entry.resource);
   const bytes = missingBytes(entry.resource);
   const id = modelId(entry);
   const isBusy = busy === id;
+  const interrupted =
+    typeof entry.resource !== "string" && !!entry.resource.Interrupted;
   const cancelling =
     typeof entry.resource !== "string" &&
     entry.resource.Preparing?.phase === "Cancelling";
@@ -57,23 +62,27 @@ export function InlineModelPrompt({
     <div
       data-slot="inline-model-prompt"
       className={cn(
-        "space-y-2 rounded-md border border-border/60 bg-muted/30 px-3 py-2.5 text-xs",
+        "min-w-0 space-y-2 text-xs",
+        description &&
+          "rounded-md border border-border/60 bg-muted/30 px-3 py-2.5",
         className,
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <p className="leading-5 text-muted-foreground">{description}</p>
-          {(isActive || isPaused) && (
-            <ResourceStatus
-              resource={entry.resource}
-              name={entry.name}
-              layout="compact"
-            />
-          )}
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1.5">
+        {description && !progress ? (
+          <p className="min-w-0 flex-1 basis-36 leading-5 text-muted-foreground">
+            {description}
+          </p>
+        ) : (
+          <div className="flex min-w-0 flex-1 basis-36 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+            {label && <span>{label}</span>}
+            <span className="wrap-anywhere">{entry.name}</span>
+            {!progress && !failure && (
+              <ResourceStateBadge resource={entry.resource} />
+            )}
+          </div>
+        )}
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
           {isActive ? (
             <>
               {state === "Downloading" && (
@@ -112,10 +121,14 @@ export function InlineModelPrompt({
                 }}
               >
                 <DownloadIcon data-icon="inline-start" />
-                {isPaused ? (
+                {interrupted ? (
+                  <Trans>继续准备</Trans>
+                ) : isPaused ? (
                   <Trans>继续下载</Trans>
                 ) : state === "Failed" ? (
                   <Trans>重试</Trans>
+                ) : state === "Partial" ? (
+                  <Trans>补齐下载</Trans>
                 ) : bytes != null && bytes > 0 ? (
                   <Trans>下载 ({formatBytes(bytes)})</Trans>
                 ) : (
@@ -146,9 +159,7 @@ export function InlineModelPrompt({
         </div>
       </div>
 
-      {(isActive || isPaused) && (
-        <ResourceProgressPanel resource={entry.resource} />
-      )}
+      {progress && <ResourceProgressPanel resource={entry.resource} inline />}
 
       {actionIssue?.modelId === id && (
         <p role="alert" className="text-xs text-destructive">

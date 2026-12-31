@@ -65,7 +65,10 @@ async function watchJob(
   host: Host,
   id: number,
   cancelled: () => boolean,
-  progress: (state: StudioJob_Serialize["state"]) => void,
+  progress: (
+    state: StudioJob_Serialize["state"],
+    job?: StudioJob_Serialize,
+  ) => void,
 ) {
   let cancelling = false;
   let failures = 0;
@@ -88,7 +91,7 @@ async function watchJob(
         job.state === "Cancelled"
       )
         return job;
-      if (!cancelled()) progress(job.state);
+      if (!cancelled()) progress(job.state, job);
     } else if (++failures >= 3) {
       await host.cancelVoiceJob(id).catch(() => {});
       throw new Error("unavailable");
@@ -105,7 +108,10 @@ export async function runCloneAudition(
   model: ModelEntry,
   text: string,
   signal: AbortSignal,
-  progress: (state: StudioJob_Serialize["state"]) => void,
+  progress: (
+    state: StudioJob_Serialize["state"],
+    job?: StudioJob_Serialize,
+  ) => void,
   session: AuditionSession,
   textKind: PreviewTextKind,
 ) {
@@ -129,7 +135,10 @@ async function submitAudition(
   row: ListenRow,
   input: NonNullable<ReturnType<typeof auditionInput>>,
   signal: AbortSignal,
-  progress: (state: StudioJob_Serialize["state"]) => void,
+  progress: (
+    state: StudioJob_Serialize["state"],
+    job?: StudioJob_Serialize,
+  ) => void,
 ) {
   const { clip, previewStale } = row;
   const {

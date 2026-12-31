@@ -102,11 +102,13 @@ export function SetupModelRow({
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-3">
-          <ResourceStatus
-            resource={entry.resource}
-            name={entry.name}
-            layout="compact"
-          />
+          {!isActive && !isPaused && (
+            <ResourceStatus
+              resource={entry.resource}
+              name={entry.name}
+              layout="compact"
+            />
+          )}
           <div className="flex items-center gap-1.5 empty:hidden">
             {isActive ? (
               <>
@@ -187,7 +189,7 @@ export function SetupModelRow({
       </div>
 
       {(isActive || isPaused) && (
-        <ResourceProgressPanel resource={entry.resource} />
+        <ResourceProgressPanel resource={entry.resource} inline />
       )}
 
       {actionIssue?.modelId === id && (

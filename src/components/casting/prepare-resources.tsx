@@ -25,7 +25,7 @@ import {
   planResources,
   type ResourceChoice,
 } from "@/lib/casting-preparation";
-import { modelId } from "@/lib/models";
+import { modelId, resourceLabel } from "@/lib/models";
 import { voiceImportSettled } from "@/lib/voices";
 
 type Props = {
@@ -65,7 +65,7 @@ export function PrepareResources({
   }, [transfers.revision, refresh]);
   const rows = suggestion.targets
     .map(({ target, voiceCandidates, missingVoices }) => {
-      const options = new Map<string, ResourceChoice>();
+      const options = new Map<string, ResourceChoice & { model: ModelEntry }>();
       for (const candidate of voiceCandidates) {
         const v = candidate.voice;
         if (candidate.validity !== "valid" || v.kind !== "preset") continue;
@@ -173,7 +173,8 @@ export function PrepareResources({
                   {[...options].map(([id, choice]) => (
                     <option key={id} value={id}>
                       {choice.voice ? `${choice.voice.name} · ` : ""}
-                      {choice.model.name}
+                      {choice.model.name} ·{" "}
+                      {t(resourceLabel(choice.model.resource))}
                     </option>
                   ))}
                 </NativeSelect>

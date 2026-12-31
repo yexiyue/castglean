@@ -20,6 +20,7 @@ type Props<T extends string> = {
   value: T | null;
   onChange: (value: T) => void;
   id?: string;
+  size?: "sm" | "default";
   disabled?: boolean;
   "aria-label"?: string;
   "aria-describedby"?: string;
@@ -33,6 +34,7 @@ export function ModelSelect<T extends string>({
   value,
   onChange,
   id,
+  size,
   disabled = false,
   "aria-label": label,
   "aria-describedby": describedBy,
@@ -54,6 +56,7 @@ export function ModelSelect<T extends string>({
     >
       <SelectTrigger
         id={id}
+        size={size}
         aria-describedby={describedBy}
         aria-invalid={invalid}
         className={cn("w-full max-w-full min-w-0 sm:w-56", className)}

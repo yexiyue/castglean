@@ -37,6 +37,7 @@ export function GenerationMeter({
           ? t`停止中 ${derived.done}/${derived.total}`
           : t`停止中 ${run.completedUnits}/${run.unitCount}`;
   else if (run.stage === "concatenating") label = t`拼接中`;
+  else if (run.stage === "analyzing_tone") label = t`分析语气中 · Liudev`;
   else if (run.stage === "loading") label = t`加载模型中`;
   else if (run.stage === "queued") label = t`等待引擎`;
   return (

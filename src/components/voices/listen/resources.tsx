@@ -1,9 +1,15 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useCallback, useEffect, useState } from "react";
+import { TaskProgress } from "@/components/task-progress";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
 import { commands, type ResourceState } from "@/lib/bindings";
-import { formatBytes, resourceProgress, stateLabel } from "@/lib/models";
+import {
+  formatBytes,
+  resourceLabel,
+  resourceProgress,
+  stateLabel,
+  variantOf,
+} from "@/lib/models";
 import { useListenRead } from "./session";
 import { ListenError } from "./status";
 
@@ -65,19 +71,17 @@ export function DialoguePlan({
           <p className="wrap-anywhere text-muted-foreground">
             {data.source} · {formatBytes(data.size_bytes)} · {data.license}
           </p>
-          <p role="status">
-            Bandit v2 ·{" "}
-            {i18n._(progress?.label ?? stateLabel(data.state).label)}
-          </p>
-          {busy && (
-            <Progress
-              aria-label={t`模型准备进度`}
-              value={
-                progress?.current != null && progress.total
-                  ? (progress.current / progress.total) * 100
-                  : null
-              }
+          {progress ? (
+            <TaskProgress
+              label={`Bandit v2 · ${i18n._(progress.label)}`}
+              name={t`模型准备进度`}
+              current={progress.current}
+              total={progress.total}
+              unit={progress.unit}
+              paused={progress.paused}
             />
+          ) : (
+            <p role="status">Bandit v2 · {i18n._(resourceLabel(data.state))}</p>
           )}
           <Button
             className="h-auto min-h-7 whitespace-normal"
@@ -88,7 +92,9 @@ export function DialoguePlan({
           >
             {busy
               ? t`取消准备`
-              : t`确认下载（${formatBytes(data.download_bytes)}）`}
+              : variantOf(data.state) === "Paused"
+                ? t`继续准备`
+                : t`确认下载（${formatBytes(data.download_bytes)}）`}
           </Button>
           <ListenError code={fault} />
         </>

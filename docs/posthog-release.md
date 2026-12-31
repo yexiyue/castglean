@@ -31,11 +31,11 @@
 
 ### 内部安装标记（2026-12-31）
 
-桌面宿主、WebView、首启补报和错误报告的每个事件都带布尔属性 `is_internal`。开发机在「设置 → 通用」开启「标记为内部测试安装」，CI 与脚本化验收设置 `TALETWILL_ANALYTICS_INTERNAL=1`。看板过滤条件用 `is_internal != true`：旧事件没有该字段，用 `= false` 会排除全部历史数据。0.3.9 的克隆新图按正式渠道过滤，挡不住开发机，需追加该条件。设计见 [内部安装标记](knowledge/decisions/internal-install-marking.md)。
+桌面宿主、WebView、首启补报和错误报告的每个事件都带布尔属性 `is_internal`。开发机在「设置 → 通用设置」开启「标记为内部测试安装」，CI 与脚本化验收设置 `TALETWILL_ANALYTICS_INTERNAL=1`。看板过滤条件用 `is_internal != true`：旧事件没有该字段，用 `= false` 会排除全部历史数据。0.3.9 的克隆新图按正式渠道过滤，挡不住开发机，需追加该条件。设计见 [内部安装标记](knowledge/decisions/internal-install-marking.md)。
 
 ### 下载源与 `fallback_from`（2026-12-31）
 
-`model_prepare_completed` / `model_prepare_failed` 的 `endpoint_type` 记录实际使用的来源。已知社区镜像限流后宿主自动回退一次，此时额外带 `fallback_from`（来源 id，如 `mirror`）；没有回退时没有该字段，现有稳定性告警的分组不受影响。凭据只发官方 HTTPS 根地址 `https://huggingface.co/`，镜像与自定义端点的请求不带 Token。设计见 [下载源、凭据与限流回退](knowledge/decisions/download-sources.md)。
+`model_prepare_completed` / `model_prepare_failed` 的 `endpoint_type` 记录实际使用的来源。已知社区镜像限流后宿主自动回退一次，此时额外带 `fallback_from`（来源 id，如 `mirror`）；没有回退时没有该字段，现有稳定性告警的分组不受影响。各来源统一匿名访问。设计见[匿名下载与限流回退](knowledge/decisions/download-sources.md)。
 
 [织声看板](https://us.posthog.com/project/844644/dashboard/2565735)分开看官网选择、桌面激活与更新。默认回看 30 天。官网的随机标识仅存在于同一标签页会话，桌面按已有随机安装标识去重。不要用两者相除估算同一批人的安装率。GitHub 资产下载计数还包含重试、自动更新和发布校验。
 
@@ -54,7 +54,7 @@
 
 官网的首访提示与隐私页共用统计偏好，同意后才加载 SDK。首个浏览事件记在同意时所在的页面。忽略、拒绝和同意前的操作不进入漏斗，无法据此计算总访问量或同意率。对比首访提示上线前后的数据时，需考虑样本范围的变化。测试使用[本地拦截脚本](../website/scripts/stats.test.cjs)，不向生产项目注入测试事件。发布后新字段需等待真实使用数据。
 
-在桌面初始设置或「设置 → 通用」关闭匿名使用分析后，不再发送后续使用事件。错误报告单独开关。0.3.1 之后的开发版新增[首启补报](data-format.md)、完整录音版本与助手章节播放的识别、导入建档与草稿失败分段，并限制 SDK 自动附加字段。正文确认、暂停和重试的验证见[激活链路验收](../openspec/changes/complete-activation-funnels/validation.md)。已发布版本无法补写历史事件。
+在桌面初始设置或「设置 → 通用设置」关闭匿名使用分析后，不再发送后续使用事件。错误报告单独开关。0.3.1 之后的开发版新增[首启补报](data-format.md)、完整录音版本与助手章节播放的识别、导入建档与草稿失败分段，并限制 SDK 自动附加字段。正文确认、暂停和重试的验证见[激活链路验收](../openspec/changes/complete-activation-funnels/validation.md)。已发布版本无法补写历史事件。
 
 ## Rust 宿主故障排查
 

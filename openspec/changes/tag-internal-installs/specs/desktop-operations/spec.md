@@ -4,7 +4,7 @@
 系统 SHALL 为桌面宿主、WebView、首启补报和错误报告的每个事件附带布尔属性 `is_internal`。当本地偏好 `internal_install` 为真，或进程环境变量 `TALETWILL_ANALYTICS_INTERNAL` 取 `1`、`true`、`yes`、`on` 之一（不区分大小写）时，该属性为真；否则为假。标记 MUST NOT 改变是否上报、上报目标或匿名安装标识，MUST NOT 新增任何身份信息，首次引导 MUST NOT 展示该开关。
 
 #### Scenario: 开发机上的正式包
-- **WHEN** 用户在「设置 → 通用」开启「标记为内部测试安装」
+- **WHEN** 用户在「设置 → 通用设置」开启「标记为内部测试安装」
 - **THEN** 之后宿主与 WebView 发出的全部事件都带 `is_internal=true`，偏好跨重启与应用更新保留
 
 #### Scenario: CI 与脚本化验收

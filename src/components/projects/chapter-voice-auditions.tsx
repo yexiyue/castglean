@@ -16,6 +16,7 @@ import { playVoiceRef, sameVoice } from "@/lib/voice-audition";
 
 export function useChapterVoiceAudition({
   projectId,
+  mode = "multi_role",
   chapter,
   key,
   device,
@@ -24,6 +25,7 @@ export function useChapterVoiceAudition({
   models,
 }: {
   projectId: string;
+  mode?: "narrator" | "multi_role";
   chapter: Chapter;
   key: string;
   device?: ChapterAudioDeviceChoice | null;
@@ -43,6 +45,7 @@ export function useChapterVoiceAudition({
   };
   const auditionScope = JSON.stringify([
     "chapter-voice",
+    mode,
     projectId,
     chapter.id,
     key,
@@ -85,6 +88,7 @@ export function useChapterVoiceAudition({
         player,
         models,
         scope: auditionScope,
+        book: { projectId, chapterId: chapter.id, range: auditionRange, mode },
         text,
       });
     } catch {

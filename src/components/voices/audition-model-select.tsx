@@ -1,13 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { ModelSelect } from "@/components/models/model-select";
 import type { ModelEntry } from "@/lib/bindings";
-import {
-  formatBytes,
-  missingBytes,
-  modelId,
-  stateLabel,
-  synthesisDeviceLabel,
-} from "@/lib/models";
+import { modelId, resourceLabel, synthesisDeviceLabel } from "@/lib/models";
 import { auditionDevice } from "@/lib/voice-assignment";
 
 export function AuditionModelSelect({
@@ -31,11 +25,9 @@ export function AuditionModelSelect({
 }) {
   const { t } = useLingui();
   const options = models.map((model) => {
-    const bytes = missingBytes(model.resource);
     const device = auditionDevice(model);
     const detail = [
-      t(stateLabel(model.resource).label),
-      bytes != null && bytes > 0 && t`需下载 ${formatBytes(bytes)}`,
+      t(resourceLabel(model.resource)),
       device
         ? model.available_devices.map(synthesisDeviceLabel).join(" / ")
         : t`无可用设备`,

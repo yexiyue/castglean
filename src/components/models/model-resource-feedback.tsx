@@ -18,59 +18,59 @@ const failureGuidance = {
   Network: {
     title: msg`无法连接下载源`,
     description: msg`检查网络连接，或更换下载源后重试。`,
-    settings: true,
+    action: msg`检查下载源`,
   },
   Auth: {
     title: msg`下载源拒绝访问`,
-    description: msg`检查访问凭据是否有效，以及是否拥有该模型的下载权限。`,
-    settings: true,
+    description: msg`该下载源不允许匿名访问此模型，请更换下载源后重试。`,
+    action: msg`检查下载源`,
   },
   RateLimited: {
     title: msg`下载请求过于频繁`,
     description: msg`下载源暂时限制了请求，请稍后重试。`,
-    settings: false,
+    action: null,
   },
   NotFound: {
     title: msg`下载源中未找到模型文件`,
     description: msg`检查下载源是否包含此模型，或切换下载源后重试。`,
-    settings: true,
+    action: msg`检查下载源`,
   },
   Disk: {
     title: msg`无法写入模型目录`,
     description: msg`检查可用磁盘空间和目录写入权限，再重新准备资源。`,
-    settings: true,
+    action: msg`检查存储目录`,
   },
   Cache: {
     title: msg`模型缓存不可用`,
     description: msg`检查缓存目录是否可访问，必要时选择其他目录后重试。`,
-    settings: true,
+    action: msg`检查存储目录`,
   },
   Integrity: {
     title: msg`模型资源未通过校验`,
     description: msg`当前资源不能使用，请重新准备。若再次失败，可更换下载源后重试。`,
-    settings: true,
+    action: msg`检查下载源`,
   },
   PlanChanged: {
     title: msg`模型准备需求已变化`,
     description: msg`重新确认最新的下载体积和磁盘需求后，再开始准备。`,
-    settings: false,
+    action: null,
   },
   Busy: {
     title: msg`模型资源正被其他任务占用`,
     description: msg`等待相关任务结束后重试，无需重复发起下载。`,
-    settings: false,
+    action: null,
   },
   Internal: {
     title: msg`模型准备未能完成`,
     description: msg`请重试准备。若仍然失败，请重启应用后再次尝试。`,
-    settings: false,
+    action: null,
   },
 } satisfies Record<
   FailureKind,
   {
     title: ReturnType<typeof msg>;
     description: ReturnType<typeof msg>;
-    settings: boolean;
+    action: ReturnType<typeof msg> | null;
   }
 >;
 
@@ -79,7 +79,7 @@ export function ModelFailureNotice({
   onOpenSettings,
 }: {
   failure: FailureKind;
-  onOpenSettings?: () => void;
+  onOpenSettings?: (section: "storage") => void;
 }) {
   const { t } = useLingui();
   const guidance = failureGuidance[failure];
@@ -89,9 +89,13 @@ export function ModelFailureNotice({
       <AlertTitle>{t(guidance.title)}</AlertTitle>
       <AlertDescription>
         <p>{t(guidance.description)}</p>
-        {guidance.settings && onOpenSettings && (
-          <Button variant="link" size="xs" onClick={onOpenSettings}>
-            <Trans>检查存储与下载源</Trans>
+        {guidance.action && onOpenSettings && (
+          <Button
+            variant="link"
+            size="xs"
+            onClick={() => onOpenSettings("storage")}
+          >
+            {t(guidance.action)}
           </Button>
         )}
       </AlertDescription>
@@ -141,7 +145,7 @@ export function ResourceStatus({
         label={label}
         current={current}
         total={total}
-        paused={progress.paused || progress.stalled}
+        paused={progress.paused}
         detail={layout === "compact" ? null : detail}
       />
     );
@@ -161,8 +165,10 @@ export function ResourceStatus({
 
 export function ResourceProgressPanel({
   resource,
+  inline = false,
 }: {
   resource: ResourceState;
+  inline?: boolean;
 }) {
   const { t } = useLingui();
   if (typeof resource === "string") return null;
@@ -185,9 +191,19 @@ export function ResourceProgressPanel({
   }
   const progress = resourceProgress(resource);
   if (!progress) return null;
-  const { current, total, file, paused, stalled, speed, remaining, unit } =
-    progress;
+  const { current, total, file, paused, speed, remaining, unit } = progress;
   const label = t(progress.label);
+  const activity = resource.Downloading?.activity;
+  const platform =
+    !paused && activity?.phase === "Transferring" ? activity.platform : null;
+  const platformName =
+    platform === "ModelScope"
+      ? t`魔搭`
+      : platform === "Modelers"
+        ? t`魔乐`
+        : platform;
+  const received =
+    activity?.phase === "Transferring" ? activity.received_bytes : null;
   const detail =
     speed != null || remaining != null ? (
       <>
@@ -195,31 +211,43 @@ export function ResourceProgressPanel({
         {speed != null && remaining != null && " · "}
         {remaining != null && <RemainingTime seconds={remaining} />}
       </>
+    ) : received != null && received > 0 && !paused ? (
+      <Trans>当前文件本次已接收 {formatBytes(received)}</Trans>
     ) : null;
   return (
     <div data-slot="model-progress" className="flex min-w-0 flex-col gap-2">
       <TaskProgress
         label={label}
-        name={unit === "bytes" ? t`下载进度` : label}
+        name={
+          unit === "bytes" &&
+          resource.Downloading?.activity?.phase !== "Verifying"
+            ? t`下载进度`
+            : label
+        }
         current={current}
         total={total}
         unit={unit}
-        paused={paused || stalled}
-        detail={detail}
+        paused={paused}
+        detail={
+          platformName ? (
+            <>
+              {platformName}
+              {detail && " · "}
+              {detail}
+            </>
+          ) : (
+            detail
+          )
+        }
       />
-      {file && (
+      {!inline && file && (
         <p title={file} className="truncate text-xs text-muted-foreground">
           {file}
         </p>
       )}
-      {paused && (
+      {!inline && paused && (
         <p className="text-xs text-muted-foreground">
           <Trans>已保留下载进度。</Trans>
-        </p>
-      )}
-      {stalled && (
-        <p className="text-xs text-muted-foreground">
-          <Trans>暂时没有新数据。可以等待，或暂停后继续下载。</Trans>
         </p>
       )}
     </div>

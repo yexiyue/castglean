@@ -88,8 +88,10 @@ export function playVoiceRef({
   scope,
   clone,
   version,
+  book,
   device: preferredDevice,
 }: {
+  book?: Extract<StudioRequest, { kind: "audition" }>["book"];
   device?: ChapterAudioDeviceChoice | null;
   clone?: ModelEntry;
   version?: string;
@@ -128,6 +130,7 @@ export function playVoiceRef({
         voice.kind === "library"
           ? { kind: "library", id: voice.id, ...(version ? { version } : {}) }
           : { kind: "preset", voice: voice.voice },
+      ...(book ? { book } : {}),
       text: text ?? AUDITION_TEXT,
       style: null,
     },

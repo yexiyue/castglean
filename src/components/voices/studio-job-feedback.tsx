@@ -2,6 +2,11 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import type { Ref } from "react";
 import { ThinkingIndicator } from "@/components/assistant-ui/elements/thinking-indicator";
+import {
+  ElapsedTime,
+  StudioDetails,
+  useStudioStage,
+} from "@/components/generation-details";
 import { TriangleAlertIcon, XIcon } from "@/components/icons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -55,25 +60,7 @@ export function StudioJobFeedback({
   }
   if (job.request.kind === "design") title = job.request.name;
   const engine = job.request.kind === "audition" ? null : job.request.engine;
-  let runningStatus = t({
-    comment: "未提供更细阶段的音色任务",
-    message: "处理中",
-  });
-  if (job.stage === "generating")
-    runningStatus = t({
-      comment: "正在用声音模型合成音频",
-      message: "生成音频中",
-    });
-  if (job.stage === "preparing_voice")
-    runningStatus = t({
-      comment: "首次试听时在本机生成角色的固定参考，后续复用",
-      message: "正在准备角色声音",
-    });
-  if (job.stage === "loading")
-    runningStatus = t({
-      comment: "音色任务正在加载模型",
-      message: "准备模型中",
-    });
+  const runningStatus = useStudioStage(job);
   const statuses = {
     Queued: t({ comment: "等待引擎开始执行音色任务", message: "排队中" }),
     Running: runningStatus,
@@ -124,11 +111,14 @@ export function StudioJobFeedback({
             )}
           </div>
           {inProgress ? (
-            <ThinkingIndicator
-              role="status"
-              label={statuses[job.state]}
-              className="mt-1 text-xs"
-            />
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <ThinkingIndicator
+                role="status"
+                label={statuses[job.state]}
+                className="text-xs"
+              />
+              <ElapsedTime start={job.started_at} />
+            </div>
           ) : !hideSucceededStatus ? (
             <StatusIndicator
               tone={tones[job.state]}
@@ -140,6 +130,7 @@ export function StudioJobFeedback({
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          <StudioDetails job={job} modelName={compact?.model ?? modelName} />
           {active && onCancel && (
             <Button
               size="xs"

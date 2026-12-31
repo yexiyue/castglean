@@ -23,7 +23,14 @@ export function transcriptionModels(entries: readonly ModelEntry[]) {
   return {
     qwen,
     senseVoice,
-    recommended: qwen?.resource === "Ready" ? qwen : (senseVoice ?? qwen),
+    recommended:
+      qwen?.resource === "Ready" ||
+      (qwen &&
+        hasPreparationFeedback(qwen.resource) &&
+        senseVoice &&
+        variantOf(senseVoice.resource) === "Missing")
+        ? qwen
+        : (senseVoice ?? qwen),
   };
 }
 
@@ -50,6 +57,23 @@ export type DesignEngineEntry = NonNullable<ReturnType<typeof designEngine>>;
 
 export function designEngines(entries: ModelEntry[]) {
   return entries.map(designEngine).filter((engine) => engine !== null);
+}
+
+/** Preserve a manual selection even when its resources or device disappear. */
+export function selectDesignEngine(
+  engines: DesignEngineEntry[],
+  id?: string | null,
+) {
+  if (id) return engines.find((engine) => engine.id === id);
+  const usable = engines.filter((engine) => engine.devices.length > 0);
+  return usable.find((engine) => engine.ready) ?? usable[0] ?? engines[0];
+}
+
+export function designEngineLabel(engine: DesignEngineEntry, i18n: I18n) {
+  const state = engine.devices.length
+    ? resourceLabel(engine.resource)
+    : msg`无可用设备`;
+  return `${engine.name} · ${i18n._(state)}`;
 }
 
 export function analysisCapability(entry: ModelEntry) {
@@ -101,9 +125,9 @@ export function displayModel<
 
 /** 合成设备的展示名：Metal 与 CUDA 用官方写法，CPU 保持大写。 */
 export function synthesisDeviceLabel(device: InferenceDevice | string): string {
-  if (device === "Cpu") return "CPU";
-  if (device === "Cuda") return "CUDA";
-  if (device === "Metal") return "Metal";
+  if (device === "Cpu" || device === "cpu") return "CPU";
+  if (device === "Cuda" || device === "cuda") return "CUDA";
+  if (device === "Metal" || device === "metal") return "Metal";
   return device;
 }
 
@@ -170,7 +194,7 @@ export const resourceStateLabels = {
 
 export const failureLabels = {
   Network: msg({ comment: "网络传输失败", message: "网络失败" }),
-  Auth: msg({ comment: "下载源凭据缺失或被拒绝", message: "鉴权失败" }),
+  Auth: msg({ comment: "下载源拒绝匿名访问", message: "访问受限" }),
   RateLimited: msg({ comment: "下载源限流", message: "被限流" }),
   NotFound: msg({ comment: "清单钉住的远端文件缺失", message: "远端缺失" }),
   Disk: msg({ comment: "模型资源无法写入磁盘", message: "磁盘写入失败" }),
@@ -231,6 +255,20 @@ export function stateLabel(state: ResourceState): {
   }
 }
 
+/** These states are already shown in ResourceProgressPanel, including interrupted tasks without counters. */
+export function hasPreparationFeedback(state: ResourceState) {
+  const variant = variantOf(state);
+  return (
+    variant === "Downloading" || variant === "Preparing" || variant === "Paused"
+  );
+}
+
+/** A compact, live phase for pickers and summaries that do not render a meter. */
+export function resourceLabel(state: ResourceState) {
+  if (typeof state !== "string" && state.Interrupted) return msg`准备已中断`;
+  return resourceProgress(state)?.label ?? stateLabel(state).label;
+}
+
 export const preparationPhaseLabels = {
   Downloading: msg({ comment: "模型准备阶段", message: "下载中" }),
   Converting: msg({
@@ -260,7 +298,6 @@ export function resourceProgress(state: ResourceState) {
       total,
       file: component,
       paused: false,
-      stalled: false,
       speed: null,
       remaining: null,
     };
@@ -279,24 +316,34 @@ export function resourceProgress(state: ResourceState) {
     total != null &&
     total > 0 &&
     current === total;
-  const stalled = !finishing && !!state.Downloading?.stalled;
-  const active = !paused && !finishing && !stalled;
+  const activity = state.Downloading?.activity;
+  const phase = activity?.phase;
+  const verifying = activity?.phase === "Verifying";
+  const active =
+    !paused &&
+    !finishing &&
+    !state.Downloading?.stalled &&
+    (!phase || phase === "Transferring");
   const speed = state.Downloading?.bytes_per_second;
   const eta = state.Downloading?.remaining_seconds;
+  const label = paused
+    ? resourceStateLabels.paused
+    : phase === "Connecting"
+      ? msg`连接中`
+      : verifying
+        ? preparationPhaseLabels.Verifying
+        : phase === "Publishing"
+          ? preparationPhaseLabels.Publishing
+          : finishing
+            ? msg`正在完成下载…`
+            : resourceStateLabels.downloading;
   return {
     unit: "bytes" as const,
-    label: paused
-      ? resourceStateLabels.paused
-      : finishing
-        ? msg`正在完成下载…`
-        : stalled
-          ? msg`等待数据`
-          : resourceStateLabels.downloading,
-    current,
-    total,
+    label,
+    current: verifying ? activity.verified_bytes : current,
+    total: verifying ? activity.verification_total || null : total,
     file: file?.split(/[\\/]/).pop(),
     paused,
-    stalled,
     speed:
       active && speed != null && Number.isFinite(speed) && speed > 0
         ? speed

@@ -1,8 +1,8 @@
 const settingsSections = [
   "general",
+  "speech",
   "models",
   "storage",
-  "speech",
   "shortcuts",
   "about",
 ] as const;

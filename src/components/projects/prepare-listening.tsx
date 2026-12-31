@@ -14,6 +14,8 @@ import type {
 } from "@/lib/bindings";
 import {
   formatBytes,
+  missingBytes,
+  resourceLabel,
   resourceProgress,
   synthesisDeviceLabel,
   variantOf,
@@ -188,11 +190,14 @@ export function usePrepareListening({
       ),
     };
   const deviceName = synthesisDeviceLabel(model.device);
+  const remaining = entry ? missingBytes(entry.resource) : model.missingBytes;
   const amount =
-    model.missingBytes == null
-      ? t`需下载`
-      : t`需下载 ${formatBytes(model.missingBytes)}`;
-  const status = model.ready
+    entry && state !== "Missing"
+      ? t(resourceLabel(entry.resource))
+      : remaining == null
+        ? t`需下载`
+        : t`需下载 ${formatBytes(remaining)}`;
+  const status = (entry ? state === "Ready" : model.ready)
     ? `${model.name} · ${deviceName}`
     : `${amount} · ${model.name} · ${deviceName}`;
   const confirm = intent?.phase === "confirm";

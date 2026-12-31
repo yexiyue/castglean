@@ -99,6 +99,10 @@ function example() {
   const job: StudioJob_Serialize = {
     id: 5,
     sequence: 12,
+    started_at: 0,
+    completed: 0,
+    total: 0,
+    report: null,
     state: "Succeeded",
     stage: "completed",
     audio: "result",
@@ -343,19 +347,15 @@ describe("current take audition", () => {
   it("offers inline preparation while keeping the reviewed take saveable", () => {
     const { row, batch } = example();
     const states: [ModelEntry["resource"], string, string][] = [
-      [
-        { Missing: { missing_bytes: 1000000 } },
-        "未下载 · 需下载 1 MB",
-        "下载 (1 MB)",
-      ],
+      [{ Missing: { missing_bytes: 1000000 } }, "未下载 · CPU", "下载 (1 MB)"],
       [
         { Paused: { downloaded_bytes: 250, total_bytes: 1000 } },
-        "已暂停 · 需下载 750 B",
+        "已暂停 · CPU",
         "继续下载",
       ],
       [
         { Failed: { error: "Network", missing_bytes: 625 } },
-        "网络失败 · 需下载 625 B",
+        "网络失败 · CPU",
         "重试",
       ],
     ];

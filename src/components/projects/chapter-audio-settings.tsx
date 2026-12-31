@@ -31,7 +31,7 @@ import type {
 } from "@/lib/bindings";
 import { chapterAudioModelList } from "@/lib/chapter-audio";
 import { useDesktopSession } from "@/lib/desktop-session";
-import { styleAnalysisModeLabels } from "@/lib/narration-style";
+import { styleAnalysisLabel } from "@/lib/narration-style";
 import { auditionDevice } from "@/lib/voice-assignment";
 import {
   ChapterVoiceAuditions,
@@ -108,6 +108,7 @@ export function ChapterAudioSettings({
   const [auditionKey, setAuditionKey] = useState(0);
 
   const audition = useChapterVoiceAudition({
+    mode,
     projectId,
     chapter,
     key: JSON.stringify([
@@ -261,6 +262,16 @@ export function ChapterAudioSettings({
           </div>
         )}
         <NarrationStyleSetting
+          unsupported={
+            mode === "narrator" &&
+            current?.kind === "preset" &&
+            models.entries.some(
+              (entry) =>
+                entry.backend === current.backend &&
+                entry.model === current.model &&
+                !entry.capabilities.narration_style,
+            )
+          }
           clone={mode === "narrator" && current?.kind === "library"}
           checked={autoStyle}
           onChange={onAutoStyle}
@@ -368,6 +379,7 @@ function SynthesisDevice({
 }
 
 function NarrationStyleSetting({
+  unsupported,
   clone,
   mode,
   checked,
@@ -376,6 +388,7 @@ function NarrationStyleSetting({
   onOpenSpeechSettings,
 }: {
   mode: ChapterAudioMode;
+  unsupported: boolean;
   clone: boolean;
   checked: boolean;
   onChange: (enabled: boolean) => void;
@@ -384,13 +397,15 @@ function NarrationStyleSetting({
 }) {
   const { i18n } = useLingui();
   const id = useId();
-  const { entries, refresh } = useModelResources("analysis");
+  const { entries, refresh, hasSnapshot, error } =
+    useModelResources("analysis");
   const narrator = mode === "narrator";
   const styleMode = useStyleAnalysisMode(checked && !narrator);
   const model = entries.find((entry) => entry.purpose === "emotion");
-  const modelName = model?.name;
   const modeLabel =
-    styleMode.mode && i18n._(styleAnalysisModeLabels[styleMode.mode]);
+    styleMode.mode && (styleMode.mode === "llm" || (hasSnapshot && !error))
+      ? i18n._(styleAnalysisLabel(styleMode.mode, model?.resource === "Ready"))
+      : null;
   const usesLocal = narrator || (styleMode.mode && styleMode.mode !== "llm");
   return (
     <Field className="gap-2">
@@ -412,10 +427,20 @@ function NarrationStyleSetting({
       >
         {clone ? (
           <Trans>克隆音色沿用参考录音的风格。</Trans>
+        ) : unsupported ? (
+          <Trans>当前旁白音色不支持自动语气，朗读时保持原声。</Trans>
+        ) : !checked ? (
+          <Trans>自动朗读风格已关闭，朗读时保持原声。</Trans>
         ) : narrator ? (
-          <Trans>
-            只用本地 Liudev 调整语气，未下载时保持原声。不调用 LLM。
-          </Trans>
+          !hasSnapshot || error ? (
+            <Trans>单音色旁白只用本地模型，不调用 LLM。</Trans>
+          ) : model?.resource === "Ready" ? (
+            <Trans>
+              {model.name} 已下载，使用本地模型调整语气，不调用 LLM。
+            </Trans>
+          ) : (
+            <Trans>本地模型未就绪，旁白保持原声，不调用 LLM。</Trans>
+          )
         ) : (
           <Trans>按章节分析标注的语气朗读，不支持的音色保持原声。</Trans>
         )}
@@ -447,17 +472,13 @@ function NarrationStyleSetting({
         </div>
       )}
       {!clone &&
+        !unsupported &&
         checked &&
         usesLocal &&
+        !error &&
         model &&
         model.resource !== "Ready" && (
-          <InlineModelPrompt
-            entry={model}
-            onReady={() => void refresh()}
-            description={
-              <Trans>下载 {modelName} 后即可自动按段落情绪调整朗读语气。</Trans>
-            }
-          />
+          <InlineModelPrompt entry={model} onReady={() => void refresh()} />
         )}
     </Field>
   );

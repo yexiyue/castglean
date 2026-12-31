@@ -16,7 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useLlmConnections } from "@/hooks/use-llm-connections";
 import { useModelResources } from "@/hooks/use-model-resources";
 import { commands, type VoiceAnalysis } from "@/lib/bindings";
-import { findModel, variantOf } from "@/lib/models";
+import { analysisCapability, findModel } from "@/lib/models";
 import { descriptionTarget, sameTarget } from "./description-target";
 import { type ListenBatch, type ListenClip, validText } from "./listen-batch";
 import { VoiceAnalysisLine } from "./voice-analysis";
@@ -69,7 +69,20 @@ function DescriptionEditor({
   const [consent, setConsent] = useState<typeof target>(null);
   const online = sameTarget(consent, target);
   const [analysis, setAnalysis] = useState<VoiceAnalysis | null>();
-  const measurement = useRef<Promise<VoiceAnalysis | null> | null>(null);
+  const {
+    entries,
+    refresh,
+    error: catalogError,
+  } = useModelResources("analysis");
+  const gender = findModel(entries, "voice-analysis/speaker-gender");
+  const age = findModel(entries, "voice-analysis/speaker-age");
+  const genderReady = gender?.resource === "Ready";
+  const ageReady = age?.resource === "Ready";
+  const measurement = useRef<{
+    genderReady: boolean;
+    ageReady: boolean;
+    result: Promise<VoiceAnalysis | null>;
+  } | null>(null);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState(false);
   const [notice, setNotice] = useState("");
@@ -157,27 +170,41 @@ function DescriptionEditor({
       previous === undefined
         ? !text.trim() || text === t`听声克隆` || text === t`我的声音`
         : previous && previous.audio !== audio && previous.text === text;
-    if (eligible) void generate(measured, true);
+    if (eligible && !generating) void generate(measured, true);
   });
+
+  // A catalog update must not cancel an explicit description request.
+  useEffect(() => {
+    if (disabled) setGenerating(false);
+    return () => {
+      request.current++;
+    };
+  }, [disabled]);
 
   useEffect(() => {
     if (disabled) return;
     let cancelled = false;
-    setGenerating(false);
     // Reuse the measurement across busy states and StrictMode replays.
-    measurement.current ??= commands
-      .analyzeVoiceReferenceAudio(audio)
-      .catch(() => null);
-    void measurement.current.then((measured) => {
+    if (
+      !measurement.current ||
+      (genderReady && !measurement.current.genderReady) ||
+      (ageReady && !measurement.current.ageReady)
+    ) {
+      measurement.current = {
+        genderReady,
+        ageReady,
+        result: commands.analyzeVoiceReferenceAudio(audio).catch(() => null),
+      };
+    }
+    void measurement.current.result.then((measured) => {
       if (cancelled) return;
       setAnalysis(measured);
       if (measured) autoFill(measured);
     });
     return () => {
       cancelled = true;
-      request.current++;
     };
-  }, [audio, disabled]);
+  }, [audio, disabled, genderReady, ageReady]);
 
   const valid = validText(batch.description);
   const index = batch.rows.findIndex((row) => row.clip.id === clip.id) + 1;
@@ -297,33 +324,23 @@ function DescriptionEditor({
           )}
           {!disabled &&
             analysis &&
-            !analysis.gender_checked &&
-            !analysis.age_checked && <AnalysisModelPrompt />}
+            !catalogError &&
+            [
+              !analysis.gender_checked && gender,
+              !analysis.age_checked && age,
+            ].map(
+              (entry) =>
+                entry && (
+                  <InlineModelPrompt
+                    key={entry.model}
+                    entry={entry}
+                    label={t(analysisCapability(entry))}
+                    onReady={() => void refresh()}
+                  />
+                ),
+            )}
         </div>
       </Disclosure>
     </div>
-  );
-}
-
-function AnalysisModelPrompt() {
-  const { entries, refresh } = useModelResources("analysis");
-  const gender = findModel(entries, "voice-analysis/speaker-gender");
-  const age = findModel(entries, "voice-analysis/speaker-age");
-  if (
-    [gender, age].some(
-      (entry) => entry && variantOf(entry.resource) === "Ready",
-    )
-  )
-    return null;
-  return (
-    <InlineModelPrompt
-      entry={gender ?? age}
-      onReady={refresh}
-      description={
-        <Trans>
-          下载声音特征模型即可自动识别性别与听感年龄，当前仅使用基础声学特征。
-        </Trans>
-      }
-    />
   );
 }

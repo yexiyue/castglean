@@ -3,6 +3,7 @@ import { InlineModelPrompt } from "@/components/models/inline-model-prompt";
 import { FieldLabel } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { LibraryVoice } from "@/lib/bindings";
+import { resourceLabel } from "@/lib/models";
 import type {
   CloneModelOption,
   cloneModelOptions,
@@ -28,8 +29,8 @@ export function CloneModelSelect({
 
   function suffix(option: CloneModelOption) {
     if (option.status === "unsupported") return t`（设备不支持）`;
-    if (option.status === "missing") return t`（需准备）`;
-    return option === recommended && !saved ? t`（推荐）` : "";
+    if (option === recommended && !saved) return t`（推荐）`;
+    return ` · ${t(resourceLabel(option.entry.resource))}`;
   }
 
   return (
@@ -64,9 +65,7 @@ export function CloneModelSelect({
         <InlineModelPrompt
           entry={current.entry}
           onReady={onReady}
-          description={
-            <Trans>准备 {current.entry.name} 后即可试听并应用此音色。</Trans>
-          }
+          description={<Trans>准备完成后即可试听并应用此音色。</Trans>}
         />
       ) : (
         !canApply && (

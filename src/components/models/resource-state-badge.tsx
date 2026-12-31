@@ -4,11 +4,11 @@ import {
   type StatusTone,
 } from "@/components/ui/status-indicator";
 import type { ResourceState } from "@/lib/bindings";
-import { stateLabel, variantOf } from "@/lib/models";
+import { resourceLabel, variantOf } from "@/lib/models";
 
 export function ResourceStateBadge({ resource }: { resource: ResourceState }) {
   const { t } = useLingui();
-  const text = t(stateLabel(resource).label);
+  const text = t(resourceLabel(resource));
   const variant = variantOf(resource);
   let tone: StatusTone = "error";
   if (variant === "Ready") tone = "success";

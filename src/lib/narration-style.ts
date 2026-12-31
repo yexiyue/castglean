@@ -35,20 +35,15 @@ export const narrationStyleLabels: Record<
   surprise: msg`惊讶`,
 };
 
-export const STYLE_ANALYSIS_MODES: readonly StyleAnalysisMode[] = [
-  "prefer_local",
-  "llm",
-  "local_only",
-];
+/** Resolve the displayed choice without overwriting the saved fallback policy. */
+export function styleAnalysisChoice(mode: StyleAnalysisMode, ready: boolean) {
+  return mode === "prefer_local" ? (ready ? "local_only" : "llm") : mode;
+}
 
-export const styleAnalysisModeLabels: Record<
-  StyleAnalysisMode,
-  MessageDescriptor
-> = {
-  prefer_local: msg`优先本地模型（未下载时用 LLM）`,
-  llm: msg`始终由 LLM 分析`,
-  local_only: msg`仅使用本地模型`,
-};
+export function styleAnalysisLabel(mode: StyleAnalysisMode, ready: boolean) {
+  if (styleAnalysisChoice(mode, ready) === "llm") return msg`LLM 分析`;
+  return ready ? msg`本地分析` : msg`暂不分析`;
+}
 
 /** Undefined means the model catalog or the active binding is not yet known. */
 export function narrationStyleSupport(

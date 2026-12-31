@@ -33,7 +33,7 @@ import { useVoiceTransfers } from "@/hooks/use-voice-transfers";
 import type { OfficialVoice } from "@/lib/bindings";
 import { setupDestinationVisible } from "@/lib/clone-destination";
 import { useWorkspaceState } from "@/lib/desktop-session";
-import { modelId } from "@/lib/models";
+import { hasPreparationFeedback, modelId } from "@/lib/models";
 import { AUDITION_TEXT, presetPlayable } from "@/lib/voice-audition";
 import { presetVoiceCatalog } from "@/lib/voices";
 import { AuditionPanel } from "./audition-panel";
@@ -306,10 +306,13 @@ export function VoiceLibrary() {
                         <span className="min-w-0 flex-1 text-sm wrap-anywhere">
                           {voice.model.name}
                         </span>
-                        <ResourceStatus
-                          name={voice.model.name}
-                          resource={voice.model.resource}
-                        />
+                        {(!voice.model.available_devices.length ||
+                          !hasPreparationFeedback(voice.model.resource)) && (
+                          <ResourceStatus
+                            name={voice.model.name}
+                            resource={voice.model.resource}
+                          />
+                        )}
                       </div>
                       {voice.description && (
                         <span className="text-sm wrap-anywhere">

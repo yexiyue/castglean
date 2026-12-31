@@ -4,6 +4,7 @@ import { useId } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { CpuIcon, GpuCardIcon } from "@/components/icons";
+import { InlineModelPrompt } from "@/components/models/inline-model-prompt";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -22,7 +23,12 @@ import { useStudioOperations } from "@/hooks/use-studio-operations";
 import type { VoiceStudio } from "@/hooks/use-voice-studio";
 import type { BindingTarget, DesignDraft } from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
-import { designEngines, synthesisDeviceLabel } from "@/lib/models";
+import {
+  designEngineLabel,
+  designEngines,
+  selectDesignEngine,
+  synthesisDeviceLabel,
+} from "@/lib/models";
 import { AUDITION_TEXT } from "@/lib/voice-audition";
 
 const bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -69,16 +75,12 @@ export function CharacterDesignForm({
   disabled,
   closeOnSubmit = true,
 }: DesignFormProps) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const id = useId();
   const operations = useStudioOperations();
   const resources = useModelResources("all");
   const engines = designEngines(resources.entries);
-  const findEngine = (id?: string | null) =>
-    id
-      ? engines.find((entry) => entry.id === id)
-      : (engines.find((entry) => entry.ready && entry.devices.length > 0) ??
-        engines[0]);
+  const findEngine = (id?: string | null) => selectDesignEngine(engines, id);
   const initialLimit = findEngine(initial.engine)?.text_max_chars ?? 500;
   const identity =
     scope ?? `character-design:${projectId}:${JSON.stringify(target)}`;
@@ -253,9 +255,12 @@ export function CharacterDesignForm({
                     </option>
                   )}
                   {engines.map((entry) => (
-                    <option key={entry.id} value={entry.id}>
-                      {entry.name}
-                      {entry.ready ? "" : t`（未就绪）`}
+                    <option
+                      key={entry.id}
+                      value={entry.id}
+                      disabled={!entry.devices.length}
+                    >
+                      {designEngineLabel(entry, i18n)}
                     </option>
                   ))}
                 </NativeSelect>
@@ -349,10 +354,6 @@ export function CharacterDesignForm({
             <Trans>暂无可用引擎，无法生成音色候选。</Trans>
           )}
         </p>
-      ) : !engine.ready ? (
-        <p role="status" className="text-xs text-muted-foreground">
-          <Trans>请先准备所选引擎资源。</Trans>
-        </p>
       ) : !device ? (
         <p role="status" className="text-xs text-muted-foreground">
           {values.device ? (
@@ -361,6 +362,13 @@ export function CharacterDesignForm({
             <Trans>此引擎没有可用设备。</Trans>
           )}
         </p>
+      ) : !engine.ready ? (
+        <InlineModelPrompt
+          entry={resources.entries.find(
+            (entry) => entry.purpose === "design" && entry.model === engine.id,
+          )}
+          onReady={() => void resources.refresh()}
+        />
       ) : null}
     </>
   );

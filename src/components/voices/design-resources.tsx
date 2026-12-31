@@ -59,8 +59,8 @@ import {
   designEngines,
   failureKind,
   formatBytes,
+  hasPreparationFeedback,
   modelId,
-  resourceProgress,
   synthesisDeviceLabel,
 } from "@/lib/models";
 
@@ -75,7 +75,7 @@ function EngineProperties({
   return (
     <>
       <dl className="flex flex-col gap-2">
-        {!resourceProgress(resource) && (
+        {!hasPreparationFeedback(resource) && (
           <Property label={<Trans>资源状态</Trans>}>
             <ResourceStateBadge resource={resource} />
           </Property>
@@ -84,7 +84,7 @@ function EngineProperties({
           {engine.devices.map(synthesisDeviceLabel).join(" · ") ||
             t({ message: "本机没有可用设备" })}
         </Property>
-        {!engine.ready && !resourceProgress(resource) && (
+        {!engine.ready && !hasPreparationFeedback(resource) && (
           <Property label={<Trans>待下载体积</Trans>}>
             <span className="tabular-nums">
               {formatBytes(engine.missing_bytes)}
@@ -378,7 +378,7 @@ export function DesignResources({
                 {failure && (
                   <ModelFailureNotice
                     failure={failure}
-                    onOpenSettings={() => openSettings("storage")}
+                    onOpenSettings={openSettings}
                   />
                 )}
                 <EngineProperties

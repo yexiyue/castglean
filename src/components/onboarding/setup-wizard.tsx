@@ -2,14 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { isTauri } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   BookPlusIcon,
   CheckIcon,
@@ -25,6 +18,14 @@ import {
   CudaActions,
   CudaDetail,
 } from "@/components/models/cuda-runtime-control";
+import {
+  DownloadSourceSelect,
+  OFFICIAL_ENDPOINT,
+  sourceChoice,
+  sourceHost,
+  sourceMode,
+  useDownloadSourceDraft,
+} from "@/components/models/download-source-select";
 import { ModelPreparationDialog } from "@/components/models/model-preparation-dialog";
 import { usePreparationControls } from "@/components/models/prepare-actions";
 import {
@@ -41,30 +42,28 @@ import { useLlmConnectionManager } from "@/components/settings/use-llm-connectio
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { FieldDescription, FieldLegend, FieldSet } from "@/components/ui/field";
-
 import { useCudaRuntime } from "@/hooks/use-cuda-runtime";
 import { errorMessage, useEngineSettings } from "@/hooks/use-engine-settings";
 import {
   invalidateModelCache,
   useModelResources,
 } from "@/hooks/use-model-resources";
+import { useSetupPreflight } from "@/hooks/use-setup-preflight";
 import { useTtsRecommendation } from "@/hooks/use-tts-recommendation";
-
 import type {
   ComputeTier,
   DeviceProfile,
   InferenceDevice,
   Language,
-  PreflightReport,
 } from "@/lib/bindings";
 import { commands } from "@/lib/bindings";
-import { desktop } from "@/lib/local-projects";
 import {
   findModel,
   type ModelEntry,
   modelId,
+  resourceLabel,
   synthesisDeviceLabel,
+  variantOf,
 } from "@/lib/models";
 import { captureAnalyticsEvent, type SetupAction } from "@/lib/telemetry";
 import { cn } from "@/lib/utils";
@@ -72,13 +71,6 @@ import {
   auxiliaryPreparationReporter,
   useSetupAuxiliaryModels,
 } from "./setup-auxiliary-models";
-import {
-  OFFICIAL_ENDPOINT,
-  SetupDownloadSources,
-  sourceChoice,
-  sourceHost,
-  sourceMode,
-} from "./setup-download-sources";
 import { SetupModelRow } from "./setup-model-row";
 
 const LOW_DISK_GB = 10;
@@ -91,21 +83,6 @@ const STEP_NAMES = [
 
 type StepIndex = 0 | 1 | 2 | 3;
 type CheckTone = "loading" | "pass" | "warn" | "fail";
-
-function isValidEndpointUrl(value: string): boolean {
-  if (!value.trim()) return false;
-  try {
-    const url = new URL(value.trim());
-    return (
-      ["http:", "https:"].includes(url.protocol) &&
-      !!url.hostname &&
-      !url.username &&
-      !url.password
-    );
-  } catch {
-    return false;
-  }
-}
 
 function formatDeviceSummary(profile: DeviceProfile): string {
   const parts: string[] = [];
@@ -220,14 +197,16 @@ export function SetupWizard({
   }, [step]);
 
   // Step 1: Preflight + HF 镜像 + 缓存目录
-  const [preflight, setPreflight] = useState<PreflightReport | null>(null);
-  const [preflightLoading, setPreflightLoading] = useState(desktop);
-  const [preflightError, setPreflightError] = useState<string | null>(null);
+  const {
+    report: preflight,
+    loading: preflightLoading,
+    failed: preflightError,
+    refresh: runPreflight,
+  } = useSetupPreflight();
   const cuda = useCudaRuntime(step === 0);
   const { settings: engineSettings, setSettings: setEngineSettings } =
     useEngineSettings();
-  const [selection, setSelection] = useState<string | null>(null);
-  const [customDraft, setCustomDraft] = useState<string | null>(null);
+  const sourceDraft = useDownloadSourceDraft();
   const [cacheDirDraft, setCacheDirDraft] = useState<string | null>(null);
   const [savingEndpoint, setSavingEndpoint] = useState(false);
   const [endpointFeedback, setEndpointFeedback] = useState<
@@ -261,54 +240,27 @@ export function SetupWizard({
 
   // Step 3: 在线 LLM 连接
   const llm = useLlmConnectionManager();
-  const mounted = useRef(true);
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
   const goToStep = (next: StepIndex) => {
     setStep(next);
     if (contentRef.current) contentRef.current.scrollTop = 0;
   };
 
-  const runPreflight = useCallback(async () => {
-    if (!desktop) return;
-    setPreflightLoading(true);
-    setPreflightError(null);
-    try {
-      const report = await commands.setupPreflight();
-      if (!mounted.current) return;
-      setPreflight(report);
-    } catch {
-      if (mounted.current) setPreflightError(t`环境预检失败，请稍后重试。`);
-    } finally {
-      if (mounted.current) setPreflightLoading(false);
-    }
-  }, [t]);
-
-  useEffect(() => {
-    void runPreflight();
-  }, [runPreflight]);
-
-  const savedEndpoint = engineSettings?.download_endpoint;
-  const defaultEndpoint = savedEndpoint ?? preflight?.recommendedEndpoint;
-  const selectedSource = selection ?? sourceChoice(defaultEndpoint, preflight);
-  const savedCustom =
-    sourceChoice(savedEndpoint, preflight) === "custom" ? savedEndpoint : null;
-  const customEndpoint = customDraft ?? savedCustom ?? "";
-  const customInvalid =
-    selectedSource === "custom" && !isValidEndpointUrl(customEndpoint);
-  const resolvedEndpoint =
-    selectedSource === "custom" ? customEndpoint.trim() : selectedSource;
+  const source = sourceDraft.resolve(
+    engineSettings?.download_endpoint ?? preflight?.recommendedEndpoint,
+    preflight,
+    engineSettings?.automatic_weight_sources,
+  );
+  const {
+    selected: selectedSource,
+    invalid: customInvalid,
+    endpoint: resolvedEndpoint,
+  } = source;
   const endpointMode = sourceMode(sourceChoice(resolvedEndpoint, preflight));
 
   const envDirty =
     !!engineSettings &&
     (resolvedEndpoint !== (engineSettings.download_endpoint ?? null) ||
+      source.automatic !== (engineSettings.automatic_weight_sources ?? true) ||
       cacheDirDraft !== null);
 
   const handlePickCacheDir = async () => {
@@ -328,6 +280,7 @@ export function SetupWizard({
   const handleSaveEnvironment = async (): Promise<boolean> => {
     if (!engineSettings) return true;
     if (customInvalid) {
+      source.input.current?.focus();
       setEndpointFeedback({
         error: t`请输入有效的 HTTP/HTTPS 镜像地址。`,
       });
@@ -338,8 +291,6 @@ export function SetupWizard({
     try {
       const nextCacheDir = cacheDirDraft ?? engineSettings.cache_dir;
       const cacheChanged = nextCacheDir !== engineSettings.cache_dir;
-      // Every pinned resource is public and credentials never reach a mirror, so the
-      // first run never asks for one; anything already saved is left untouched.
       const updated = await commands.updateEngineSettings(
         {
           expected_revision: engineSettings.revision,
@@ -347,7 +298,7 @@ export function SetupWizard({
           data_dir: engineSettings.data_dir,
           app_cache_dir: engineSettings.app_cache_dir,
           download_endpoint: resolvedEndpoint,
-          download_token: { kind: "keep" },
+          automatic_weight_sources: source.automatic,
         },
         crypto.randomUUID(),
       );
@@ -440,6 +391,10 @@ export function SetupWizard({
   const speechReady = modelResources.entries.filter(
     (entry) => entry.resource === "Ready",
   ).length;
+  const speechInProgress = modelResources.entries.filter(
+    (entry) =>
+      entry.resource !== "Ready" && variantOf(entry.resource) !== "Missing",
+  );
   const catalogError = modelResources.error;
   const catalogPending = !modelResources.hasSnapshot;
   const rowActions = {
@@ -595,7 +550,9 @@ export function SetupWizard({
 
                 {preflightError && (
                   <Alert variant="destructive">
-                    <AlertDescription>{preflightError}</AlertDescription>
+                    <AlertDescription>
+                      <Trans>环境预检失败，请稍后重试。</Trans>
+                    </AlertDescription>
                   </Alert>
                 )}
 
@@ -697,54 +654,40 @@ export function SetupWizard({
                   </ul>
                 </section>
 
-                <FieldSet className="gap-0">
-                  <FieldLegend
-                    variant="label"
-                    className="mb-2 text-xs font-medium text-muted-foreground"
-                  >
-                    <Trans>下载源配置</Trans>
-                  </FieldLegend>
-                  <FieldDescription className="mb-2">
-                    <Trans>所有本地模型共用此下载源和缓存目录。</Trans>
-                  </FieldDescription>
-                  <SetupDownloadSources
+                <div className="space-y-2">
+                  <DownloadSourceSelect
                     report={preflight}
                     loading={preflightLoading}
-                    selected={selectedSource}
-                    custom={customEndpoint}
-                    invalid={customInvalid}
-                    onSelect={(source) => {
-                      setSelection(source);
-                      setEndpointFeedback("idle");
-                    }}
-                    onEdit={(value) => {
-                      setCustomDraft(value);
-                      setEndpointFeedback("idle");
-                    }}
+                    source={source}
+                    disabled={savingEndpoint}
+                    onChange={() => setEndpointFeedback("idle")}
                   />
-
-                  <div className="mt-3 flex flex-wrap items-center gap-3">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={savingEndpoint || !engineSettings || !envDirty}
-                      onClick={() => void handleSaveEnvironment()}
-                    >
-                      {savingEndpoint ? t`保存中…` : t`应用配置`}
-                    </Button>
-                    {endpointFeedback === "saved" && (
-                      <span className="text-xs text-muted-foreground">
-                        <Trans>已保存，后续下载立即生效。</Trans>
-                      </span>
-                    )}
-                    {typeof endpointFeedback === "object" && (
-                      <span className="text-xs text-destructive">
-                        {endpointFeedback.error}
-                      </span>
-                    )}
-                  </div>
-                </FieldSet>
+                  {(envDirty || savingEndpoint) && (
+                    <div className="flex justify-end">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={
+                          savingEndpoint || !engineSettings || !envDirty
+                        }
+                        onClick={() => void handleSaveEnvironment()}
+                      >
+                        {savingEndpoint ? t`保存中…` : t`应用配置`}
+                      </Button>
+                    </div>
+                  )}
+                  {endpointFeedback === "saved" && (
+                    <span className="text-xs text-muted-foreground">
+                      <Trans>已保存，后续下载立即生效。</Trans>
+                    </span>
+                  )}
+                  {typeof endpointFeedback === "object" && (
+                    <span role="alert" className="text-xs text-destructive">
+                      {endpointFeedback.error}
+                    </span>
+                  )}
+                </div>
 
                 <TelemetryPrivacyFields variant="wizard" />
               </div>
@@ -1042,11 +985,22 @@ export function SetupWizard({
                         t`正在读取模型目录…`
                       ) : (
                         <>
-                          <div>
-                            {speechReady > 0
-                              ? t`已就绪 ${speechReady} 个朗读模型`
-                              : t`尚未下载朗读模型，稍后可在模型中心准备`}
-                          </div>
+                          {speechReady > 0 ? (
+                            <div>{t`已就绪 ${speechReady} 个朗读模型`}</div>
+                          ) : (
+                            !speechInProgress.length && (
+                              <div>
+                                {modelResources.entries.length
+                                  ? t`尚未下载朗读模型，稍后可在模型中心准备`
+                                  : t`当前版本没有可朗读的模型。`}
+                              </div>
+                            )
+                          )}
+                          {speechInProgress.map((entry) => (
+                            <div key={modelId(entry)}>
+                              {entry.name} · {t(resourceLabel(entry.resource))}
+                            </div>
+                          ))}
                           {auxiliary.total > 0 && (
                             <div>
                               <Trans>

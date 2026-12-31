@@ -24,6 +24,10 @@ function result(
   return {
     id,
     sequence: id,
+    started_at: 0,
+    completed: 0,
+    total: 0,
+    report: null,
     stage: "done",
     state,
     error: null,

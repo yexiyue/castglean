@@ -26,14 +26,14 @@ export type EngineSettingsState = {
 };
 
 /**
- * 读取宿主保存的引擎设置：模型缓存目录、下载源端点与访问凭据。
- * 读取一次即缓存，后续保存走同一条写入路径。
+ * 读取宿主保存的引擎设置：本地目录与下载源。
+ * 设置页在重新打开时刷新，编辑期间保持草稿基于的修订。
  */
-export function useEngineSettings(): EngineSettingsState {
+export function useEngineSettings(enabled = true): EngineSettingsState {
   const [settings, setSettings] = useState<EngineSettingsView | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    if (!isTauri()) return;
+    if (!enabled || !isTauri()) return;
     let active = true;
     void commands
       .getEngineSettings()
@@ -48,6 +48,6 @@ export function useEngineSettings(): EngineSettingsState {
     return () => {
       active = false;
     };
-  }, []);
+  }, [enabled]);
   return { settings, error, setSettings };
 }

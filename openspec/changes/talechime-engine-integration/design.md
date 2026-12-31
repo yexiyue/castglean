@@ -12,7 +12,7 @@
 
 - 宿主与引擎之间建立唯一、清晰的所有权边界：引擎细节不越过 `engine` 模块。
 - `/models` 消费真实目录与真实资源状态，夹具退役。
-- 下载源（镜像端点/凭据）与存储位置成为宿主显式配置，不依赖环境变量与运行时工作目录。
+- 下载源（匿名访问）与存储位置成为宿主显式配置，不依赖环境变量与运行时工作目录。
 - `src-tauri` 模块结构为后续块（音色、合成、任务中心）立好骨架，不再推倒。
 
 **Non-Goals:**
@@ -33,7 +33,7 @@ src-tauri/src/
   engine/
     mod.rs          # 模块门面：只暴露应用语义类型与操作（抽象边界）
     catalog.rs      # talechime Registry 元数据 -> 应用层 ModelEntry（预置/克隆/设计能力）
-    resources.rs    # 资源状态机 + 准备任务 + HFClient 构建（cache_dir/endpoint/token）
+    resources.rs    # 资源状态机 + 准备任务 + HFClient 构建（cache_dir/endpoint，匿名访问）
     inventory.rs    # 离线盘点：按 hf-hub 缓存布局聚合 Missing/Partial/Ready
     events.rs       # talechime Event / 下载进度 -> Tauri 事件桥
     commands.rs     # IPC 薄封装：参数校验后委托上述模块，自身无逻辑
@@ -52,7 +52,7 @@ src-tauri/src/
 
 - `talechime-backends`：`download.rs` 手写下载器删除；`resources.rs` 的 `prepare` 改走 hf-hub `HFClient::download_file().revision(commit).filename(...)`，返回缓存路径；进度经 `ProgressHandler` 桥接为既有 `Event::ModelProgress`（事件协议不变，前端零感知）。
 - 清单 schema 瘦身：`resources.json` 每条目 `repo + revision(commit) + filename + path?`；`url` 与 `sha256` 删除（远程条目完整性信任 Hub etag 指名 blob 与传输完整性）；`size` 保持必填——就绪判定（存在且大小匹配）与空间预检、进度总量都依赖清单预知，不用先发 HEAD。本地转换型清单保留 size + SHA-256 显式校验。
-- `talechime` facade 新增：`ResourcesConfig { cache_dir, endpoint, token }`（显式传入，覆盖 hf-hub builder 默认——其默认是相对 cwd 的 `.cache/huggingface/hub` 且不读环境变量，桌面应用不可依赖）；离线盘点 API（基于 hf-hub 缓存布局逐文件判定，含负缓存）。
+- `talechime` facade 新增：`DownloadConfig { cache_dir, endpoint, token: None }`（显式传入，覆盖 hf-hub builder 默认——其默认是相对 cwd 的 `.cache/huggingface/hub` 且不读环境变量，桌面应用不可依赖）；离线盘点 API（基于 hf-hub 缓存布局逐文件判定，含负缓存）。
 - CosyVoice3 等本地转换型资源（清单无远端）不走下载路径，盘点按本地目录存在性判定。
 
 两仓职责边界规则：**应用语义（确认对话、状态机、磁盘预检、UI 文案）在宿主；引擎只提供可验证原语（目录、下载、盘点、能力）**。凡需要在引擎里写"应用想要什么"的代码，就是边界放错了。
@@ -78,7 +78,7 @@ ResourceState:
 
 ### D5 配置持久化
 
-`engine/config.rs` 在应用配置目录存版本化 JSON（`{ version, storage: { cacheDir }, download: { endpoint, token? } }`）。默认 `cacheDir` = **共享 Hugging Face 缓存目录**（`$HOME/.cache/huggingface/hub`，与 Python `huggingface_hub` 等生态工具的字节级兼容布局）——选 hf-hub 的核心收益就是缓存复用，默认即生效，不经用户配置；下载的模型权重**只**落此目录，不进引擎自有目录（TaleChime 本地目录仅保留本地转换型资源与音色资产，下载权重不放）。宿主显式解析该绝对路径传入（hf-hub builder 默认是相对 cwd 的路径，不可依赖）。端点默认官方，镜像由用户显式配置。代价：其他工具清理/卸载缓存会移除 blob——盘点以磁盘事实为权威，缺失即回到未下载，可重新下载（见 Risks）。
+`engine/config.rs` 在应用配置目录保存[引擎设置](../../../docs/data-format.md#引擎设置-enginejson-v1)。模型下载使用[匿名访问与下载源探测](../harden-download-sources/design.md)。默认 `cache_dir` 使用**共享 Hugging Face 缓存目录**（`$HOME/.cache/huggingface/hub`，与 Python `huggingface_hub` 等生态工具的字节级兼容布局）——选 hf-hub 的核心收益就是缓存复用，默认即生效，不经用户配置；下载的模型权重**只**落此目录，不进引擎自有目录（TaleChime 本地目录仅保留本地转换型资源与音色资产，下载权重不放）。宿主显式解析该绝对路径传入（hf-hub builder 默认是相对 cwd 的路径，不可依赖）。端点默认官方，镜像由用户显式配置。代价：其他工具清理/卸载缓存会移除 blob——盘点以磁盘事实为权威，缺失即回到未下载，可重新下载（见 Risks）。
 
 ### D6 前端数据流
 
@@ -107,6 +107,4 @@ castglean 编译 talechime feature：`kokoro`（中文预置音色，P0 单人�
 
 ## Open Questions
 
-- 凭据存储是否升级为系统 keychain：本版存用户目录明文 JSON（不入 Git），keychain 作为后续独立增强，不影响本变更结构。
-- 镜像默认值是否做首次连通性探测：spec 已定默认官方端点，探测属体验优化，可后补。
 - 冒烟验证（模型加载成功即释放）的触发时机（下载完成后自动 vs 手动按钮）：实施时按交互成本定，不改变状态机。

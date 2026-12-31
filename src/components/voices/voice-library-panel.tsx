@@ -11,7 +11,11 @@ import {
 import { Controller, useForm } from "react-hook-form";
 import { AppState } from "@/components/app-state";
 import { AuxiliaryDialog } from "@/components/auxiliary-dialog";
-import { DownloadIcon, SquareCheckIcon } from "@/components/icons";
+import {
+  ChevronDownIcon,
+  DownloadIcon,
+  SquareCheckIcon,
+} from "@/components/icons";
 import {
   ListPage,
   ListRefreshError,
@@ -31,6 +35,12 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { FieldLabel } from "@/components/ui/field";
 import { SearchInput } from "@/components/ui/search-input";
 import {
@@ -41,6 +51,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "@/components/ui/toast";
+import { useModelResources } from "@/hooks/use-model-resources";
 import { useStudioOperations } from "@/hooks/use-studio-operations";
 import { useVoiceLibrary } from "@/hooks/use-voice-library";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
@@ -48,6 +59,12 @@ import type { VoiceTransfers } from "@/hooks/use-voice-transfers";
 import { commands, type PersonalCasting } from "@/lib/bindings";
 import type { SavedClone } from "@/lib/clone-application";
 import { useDesktopSession } from "@/lib/desktop-session";
+import {
+  analysisCapability,
+  type ModelEntry,
+  modelId,
+  resourceLabel,
+} from "@/lib/models";
 import { auditionIdentity, clearAuditionDraft } from "@/lib/studio-operations";
 import { VoiceEditOperations } from "@/lib/voice-edit-operations";
 import { voiceFailureMessages } from "@/lib/voice-messages";
@@ -68,6 +85,42 @@ import { VoiceItemMenu } from "./voice-item-menu";
 import { VoiceLibraryRows } from "./voice-library-rows";
 import { useVoicePlayer } from "./voice-player";
 import { VoiceTransferTasks } from "./voice-transfer-tasks";
+
+function AnalysisModelLinks({ entries }: { entries: ModelEntry[] }) {
+  const { t } = useLingui();
+  const label = (entry: ModelEntry) =>
+    `${t(analysisCapability(entry))} · ${t(resourceLabel(entry.resource))}`;
+  if (!entries.length) return null;
+  if (entries.length === 1) {
+    return (
+      <Link
+        className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+        to="/models"
+        search={{ model: modelId(entries[0]) }}
+      >
+        {label(entries[0])}
+      </Link>
+    );
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button size="sm" variant="ghost" />}>
+        <Trans>分析模型</Trans>
+        <ChevronDownIcon data-icon="inline-end" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {entries.map((entry) => (
+          <DropdownMenuItem
+            key={entry.model}
+            render={<Link to="/models" search={{ model: modelId(entry) }} />}
+          >
+            {label(entry)}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
 export function VoiceLibraryPanel({
   transfers,
@@ -195,36 +248,45 @@ export function VoiceLibraryPanel({
   });
   const selectedVoices = library.voices.filter((v) => selected.has(v.id));
   const selectedIds = selectedVoices.map((voice) => voice.id);
-  const hasGender = library.analysis_models?.includes("speaker-gender");
-  const hasAge = library.analysis_models?.includes("speaker-age");
-  const hasEncoder = library.analysis_models?.includes("speaker-ecapa");
-  const hasCenters = library.analysis_models?.includes("speaker-centers");
+  const catalog = useModelResources("analysis");
+  const classifiers = catalog.entries.filter(
+    (entry) =>
+      entry.backend === "voice-analysis" && entry.available_devices.length,
+  );
+  const ready = (model: string) =>
+    catalog.hasSnapshot && !catalog.error
+      ? classifiers.some(
+          (entry) => entry.model === model && entry.resource === "Ready",
+        )
+      : library.analysis_models?.includes(model);
+  const hasGender = ready("speaker-gender");
+  const hasAge = ready("speaker-age");
+  const compareReady = ready("speaker-ecapa") && ready("speaker-centers");
   const pendingAnalysis = selectedVoices
     .filter(
       ({ analysis }) =>
         !analysis ||
         (hasGender && !analysis.gender_checked) ||
         (hasAge && !analysis.age_checked) ||
-        (hasEncoder && hasCenters && !analysis.ecapa_v1),
+        (compareReady && !analysis.ecapa_v1),
     )
     .map((v) => v.id);
-  const modelLabels = {
-    "speaker-ecapa": t`获取声线模型`,
-    "speaker-centers": t`获取真人特征库`,
-    "speaker-age": t`获取年龄模型`,
-    "speaker-gender": t`获取性别模型`,
-  };
-  function nextModel(): keyof typeof modelLabels | null {
-    const compare = selectedVoices.some((v) => !v.analysis?.ecapa_v1);
-    if (compare && hasEncoder && !hasCenters) return "speaker-centers";
-    if (compare && !hasEncoder && hasCenters) return "speaker-ecapa";
-    if (!hasAge && selectedVoices.some((v) => !v.analysis?.age_checked))
-      return "speaker-age";
-    if (!hasGender && selectedVoices.some((v) => !v.analysis?.gender_checked))
-      return "speaker-gender";
-    return compare && !hasEncoder ? "speaker-ecapa" : null;
-  }
-  const missingModel = nextModel();
+  const missingModels = classifiers.filter(({ model, resource }) => {
+    if (resource === "Ready") return false;
+    return selectedVoices.some(({ analysis }) => {
+      switch (model) {
+        case "speaker-age":
+          return !analysis?.age_checked;
+        case "speaker-gender":
+          return !analysis?.gender_checked;
+        case "speaker-ecapa":
+        case "speaker-centers":
+          return !analysis?.ecapa_v1;
+        default:
+          return false;
+      }
+    });
+  });
   async function analyze() {
     setAnalyzing(true);
     const failed: string[] = [];
@@ -814,14 +876,8 @@ export function VoiceLibraryPanel({
               )}
               {selecting ? (
                 <>
-                  {missingModel && !analyzing && (
-                    <Link
-                      className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
-                      to="/models"
-                      search={{ model: `voice-analysis/${missingModel}` }}
-                    >
-                      {modelLabels[missingModel]}
-                    </Link>
+                  {!analyzing && !catalog.error && (
+                    <AnalysisModelLinks entries={missingModels} />
                   )}
                   {(pendingAnalysis.length > 0 || analyzing) && (
                     <Button

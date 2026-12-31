@@ -17,6 +17,7 @@ export const commands = {
 	/**  Returns the number of staged versions whose files could not be fully unlinked. */
 	listeningStorageClean: (projectId: string, previewId: string, activeRunId: string | null) => __TAURI_INVOKE<number>("listening_storage_clean", { projectId, previewId, activeRunId }),
 	listeningChange: (projectId: string, change: ListeningChange) => __TAURI_INVOKE<null>("listening_change", { projectId, change }),
+	sentenceBreakMode: (mode: SentenceBreakMode | null) => __TAURI_INVOKE<SentenceBreakMode>("sentence_break_mode", { mode }),
 	styleAnalysisMode: (mode: StyleAnalysisMode | null) => __TAURI_INVOKE<StyleAnalysisMode>("style_analysis_mode", { mode }),
 	transcriptionPreference: (preference: TranscriptionPreference | null) => __TAURI_INVOKE<TranscriptionPreference>("transcription_preference", { preference }),
 	appStateCompleteOnboarding: () => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_complete_onboarding"),
@@ -29,7 +30,7 @@ export const commands = {
 	appStateSetInternalInstall: (internalInstall: boolean) => __TAURI_INVOKE<AppStateSnapshot_Serialize>("app_state_set_internal_install", { internalInstall }),
 	recordCloneListening: (span: CloneListeningSpan) => __TAURI_INVOKE<void>("record_clone_listening", { span }),
 	setupPreflight: () => __TAURI_INVOKE<PreflightReport_Serialize>("setup_preflight"),
-	/**  Probe one user-supplied endpoint with the same request the known sources get. */
+	/**  Probe one user-supplied endpoint without assuming Hub support. */
 	setupProbeEndpoint: (endpoint: string) => __TAURI_INVOKE<EndpointProbe_Serialize>("setup_probe_endpoint", { endpoint }),
 	saveListeningBookmark: (bookmark: ListeningBookmark) => __TAURI_INVOKE<null>("save_listening_bookmark", { bookmark }),
 	/**  Resolve result ownership on the host; the visible chapter is never the authority. */
@@ -691,6 +692,13 @@ export type BookAudioSettings_Serialize = {
 	guideSeen: boolean,
 };
 
+export type BookExcerpt = {
+	projectId: string,
+	chapterId: string,
+	range: ByteRange,
+	mode: ChapterAudioMode,
+};
+
 export type Budget = {
 	requests: number,
 	inputBytes: number,
@@ -886,7 +894,7 @@ export type ChapterAudioRunView_Deserialize = {
 	chapterId: string,
 	chapterTitle: string,
 	status: ChapterAudioStatus,
-	/**  queued | loading | generating | concatenating | finished */
+	/**  queued | loading | analyzing_tone | generating | concatenating | finished */
 	stage: string,
 	models: ChapterAudioModel[],
 	mode: ChapterAudioMode,
@@ -916,7 +924,7 @@ export type ChapterAudioRunView_Serialize = {
 	chapterId: string,
 	chapterTitle: string,
 	status: ChapterAudioStatus,
-	/**  queued | loading | generating | concatenating | finished */
+	/**  queued | loading | analyzing_tone | generating | concatenating | finished */
 	stage: string,
 	models: ChapterAudioModel[],
 	mode: ChapterAudioMode,
@@ -989,6 +997,7 @@ export type ChapterAudioUnitStyle = {
 export type ChapterAudioUnitView = ChapterAudioUnitView_Serialize | ChapterAudioUnitView_Deserialize;
 
 export type ChapterAudioUnitView_Deserialize = {
+	report?: GenerationReport_Deserialize | null,
 	index: number,
 	range: ByteRange,
 	line: number,
@@ -1006,6 +1015,7 @@ export type ChapterAudioUnitView_Deserialize = {
 };
 
 export type ChapterAudioUnitView_Serialize = {
+	report: GenerationReport_Serialize | null,
 	index: number,
 	range: ByteRange,
 	line: number,
@@ -1615,7 +1625,32 @@ export type DirectorySummary = {
 	stale: boolean,
 };
 
-export type DownloadTokenChange = { kind: "keep" } | { kind: "replace"; value: string } | { kind: "remove" };
+/**  Transient observations. Only the durable byte count enters the pause journal. */
+export type DownloadActivity = DownloadActivity_Serialize | DownloadActivity_Deserialize;
+
+/**  Transient observations. Only the durable byte count enters the pause journal. */
+export type DownloadActivity_Deserialize = {
+	phase: DownloadPhase,
+	platform?: WeightPlatform | null,
+	/**  Payload for the displayed file and attempt only. Never a resume offset. */
+	received_bytes?: number | null,
+	durable_bytes: number | null,
+	verified_bytes: number | null,
+	verification_total: number | null,
+};
+
+/**  Transient observations. Only the durable byte count enters the pause journal. */
+export type DownloadActivity_Serialize = {
+	phase: DownloadPhase,
+	platform?: WeightPlatform,
+	/**  Payload for the displayed file and attempt only. Never a resume offset. */
+	received_bytes?: number | null,
+	durable_bytes: number | null,
+	verified_bytes: number | null,
+	verification_total: number | null,
+};
+
+export type DownloadPhase = "Connecting" | "Transferring" | "Verifying" | "Publishing";
 
 export type DuplicateChapterNumber = DuplicateChapterNumber_Serialize | DuplicateChapterNumber_Deserialize;
 
@@ -1647,6 +1682,7 @@ export type EndpointProbe_Deserialize = {
 	endpoint: string,
 	reachable: boolean,
 	rateLimited: boolean,
+	sampleVerified?: boolean | null,
 	latencyMs?: number | null,
 };
 
@@ -1655,6 +1691,7 @@ export type EndpointProbe_Serialize = {
 	endpoint: string,
 	reachable: boolean,
 	rateLimited: boolean,
+	sampleVerified?: boolean,
 	latencyMs: number | null,
 };
 
@@ -1675,7 +1712,8 @@ export type EngineSettingsChange_Deserialize = {
 	data_dir?: string | null,
 	app_cache_dir?: string | null,
 	download_endpoint?: string | null,
-	download_token: DownloadTokenChange,
+	/**  Missing on older settings. Only built-in primary sources may opt in. */
+	automatic_weight_sources?: boolean | null,
 };
 
 export type EngineSettingsChange_Serialize = {
@@ -1684,13 +1722,12 @@ export type EngineSettingsChange_Serialize = {
 	data_dir: string | null,
 	app_cache_dir: string | null,
 	download_endpoint: string | null,
-	download_token: DownloadTokenChange,
+	/**  Missing on older settings. Only built-in primary sources may opt in. */
+	automatic_weight_sources: boolean | null,
 };
 
-/**  Public projection of engine settings: stored credentials never cross IPC. */
 export type EngineSettingsView = EngineSettingsView_Serialize | EngineSettingsView_Deserialize;
 
-/**  Public projection of engine settings: stored credentials never cross IPC. */
 export type EngineSettingsView_Deserialize = {
 	/**  Opaque, process-local version of the current settings snapshot. */
 	revision: string,
@@ -1698,10 +1735,10 @@ export type EngineSettingsView_Deserialize = {
 	data_dir?: string | null,
 	app_cache_dir?: string | null,
 	download_endpoint?: string | null,
-	has_download_token: boolean,
+	/**  Missing on older settings. Only built-in primary sources may opt in. */
+	automatic_weight_sources?: boolean | null,
 };
 
-/**  Public projection of engine settings: stored credentials never cross IPC. */
 export type EngineSettingsView_Serialize = {
 	/**  Opaque, process-local version of the current settings snapshot. */
 	revision: string,
@@ -1709,7 +1746,8 @@ export type EngineSettingsView_Serialize = {
 	data_dir: string | null,
 	app_cache_dir: string | null,
 	download_endpoint: string | null,
-	has_download_token: boolean,
+	/**  Missing on older settings. Only built-in primary sources may opt in. */
+	automatic_weight_sources: boolean | null,
 };
 
 export type Entry = Entry_Serialize | Entry_Deserialize;
@@ -1797,6 +1835,38 @@ export type GeneratedVoiceDescription = {
 	description: string,
 	source: DescriptionSource,
 	llm_fallback: boolean,
+};
+
+export type GenerationReport = GenerationReport_Serialize | GenerationReport_Deserialize;
+
+export type GenerationReport_Deserialize = {
+	toneSkip?: ToneSkip | null,
+	wetts: number,
+	fallback: number,
+	rulesOnly: boolean,
+	classified: number,
+	classificationFailed: number,
+	annotated: number,
+	explicit: number,
+	directed: number,
+	loadMs: number,
+	synthMs: number,
+	audioMs: number,
+};
+
+export type GenerationReport_Serialize = {
+	toneSkip: ToneSkip | null,
+	wetts: number,
+	fallback: number,
+	rulesOnly: boolean,
+	classified: number,
+	classificationFailed: number,
+	annotated: number,
+	explicit: number,
+	directed: number,
+	loadMs: number,
+	synthMs: number,
+	audioMs: number,
 };
 
 export type GroupEditOption = {
@@ -3000,6 +3070,7 @@ export type ResourceState_Deserialize = "Ready" | ({ Missing: {
 	bytes_per_second?: number | null,
 	remaining_seconds?: number | null,
 	stalled: boolean,
+	activity?: DownloadActivity_Deserialize | null,
 } }) & { Failed?: never; Interrupted?: never; Missing?: never; Partial?: never; Paused?: never; Preparing?: never } | ({ Preparing: {
 	phase: PreparationPhase,
 	component: string,
@@ -3037,6 +3108,7 @@ export type ResourceState_Serialize = "Ready" | ({ Missing: {
 	bytes_per_second: number | null,
 	remaining_seconds: number | null,
 	stalled: boolean,
+	activity?: DownloadActivity_Serialize,
 } }) & { Failed?: never; Interrupted?: never; Missing?: never; Partial?: never; Paused?: never; Preparing?: never } | ({ Preparing: {
 	phase: PreparationPhase,
 	component: string,
@@ -3185,6 +3257,8 @@ export type SelectionAttributionTarget = {
 	revision: number,
 	range: ByteRange,
 };
+
+export type SentenceBreakMode = "wetts" | "rules";
 
 export type SessionActivity = "running" | "question" | "approval";
 
@@ -3348,6 +3422,10 @@ export type StorageStatus_Serialize = {
 export type StudioJob = StudioJob_Serialize | StudioJob_Deserialize;
 
 export type StudioJob_Deserialize = {
+	started_at: number,
+	report?: GenerationReport_Deserialize | null,
+	completed: number,
+	total: number,
 	id: number,
 	sequence: number,
 	request: StudioRequest_Deserialize,
@@ -3359,6 +3437,10 @@ export type StudioJob_Deserialize = {
 };
 
 export type StudioJob_Serialize = {
+	started_at: number,
+	report: GenerationReport_Serialize | null,
+	completed: number,
+	total: number,
 	id: number,
 	sequence: number,
 	request: StudioRequest_Serialize,
@@ -3371,9 +3453,9 @@ export type StudioJob_Serialize = {
 
 export type StudioRequest = StudioRequest_Serialize | StudioRequest_Deserialize;
 
-export type StudioRequest_Deserialize = { kind: "design"; engine: string; device: InferenceDevice; name: string; description: string; text: string; seed?: number | null } | { kind: "audition"; backend: string; model: string; device: InferenceDevice; voice: VoiceSelection_Deserialize; text: string; style?: string | null };
+export type StudioRequest_Deserialize = { kind: "design"; engine: string; device: InferenceDevice; name: string; description: string; text: string; seed?: number | null } | { kind: "audition"; book?: BookExcerpt | null; backend: string; model: string; device: InferenceDevice; voice: VoiceSelection_Deserialize; text: string; style?: string | null };
 
-export type StudioRequest_Serialize = { kind: "design"; engine: string; device: InferenceDevice; name: string; description: string; text: string; seed: number | null } | { kind: "audition"; backend: string; model: string; device: InferenceDevice; voice: VoiceSelection_Serialize; text: string; style: string | null };
+export type StudioRequest_Serialize = { kind: "design"; engine: string; device: InferenceDevice; name: string; description: string; text: string; seed: number | null } | { kind: "audition"; book?: BookExcerpt; backend: string; model: string; device: InferenceDevice; voice: VoiceSelection_Serialize; text: string; style: string | null };
 
 export type StudioSnapshot = StudioSnapshot_Serialize | StudioSnapshot_Deserialize;
 
@@ -3636,6 +3718,8 @@ export type TokenUsage_Serialize = {
 	outputTokens: number | null,
 	cachedInputTokens: number | null,
 };
+
+export type ToneSkip = "disabled" | "unsupported" | "reference" | "missing_model" | "no_annotation";
 
 export type ToolState = "running" | "completed" | "failed" | "interrupted";
 
@@ -3998,6 +4082,8 @@ export type Volume = {
 	line: number,
 	manual: boolean,
 };
+
+export type WeightPlatform = "ModelScope" | "GitCode" | "Modelers";
 
 export type WindowCloseContext = {
 	active_tasks: number,

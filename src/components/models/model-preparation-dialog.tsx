@@ -243,7 +243,7 @@ function Preparation({ model, listen, onClose, onStarted }: Props) {
               openSettings("storage");
             }}
           >
-            <Trans>存储设置</Trans>
+            <Trans>存储管理</Trans>
           </Button>
           <DialogClose render={<Button variant="outline" />}>
             <Trans>取消</Trans>

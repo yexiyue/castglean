@@ -36,7 +36,12 @@ import { useStudioOperations } from "@/hooks/use-studio-operations";
 import { useVoiceStudio } from "@/hooks/use-voice-studio";
 import type { InferenceDevice } from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
-import { designEngines, synthesisDeviceLabel } from "@/lib/models";
+import {
+  designEngineLabel,
+  designEngines,
+  selectDesignEngine,
+  synthesisDeviceLabel,
+} from "@/lib/models";
 import { DesignResources } from "./design-resources";
 import { StudioJobs } from "./studio-jobs";
 import { VoiceCandidate } from "./voice-candidate";
@@ -108,9 +113,7 @@ function DesignForm({ entry }: { entry: "library" | "other" }) {
     resolver: zodResolver(schema),
   });
   const draft = form.watch();
-  const engine = draft.engine
-    ? engines.find((entry) => entry.id === draft.engine)
-    : (engines.find((entry) => entry.devices.length > 0) ?? engines[0]);
+  const engine = selectDesignEngine(engines, draft.engine);
   const maxBytes = Math.min(16384, engine?.description_max_bytes ?? 16384);
   const maxChars = engine?.description_max_chars;
   const descriptionBytes = byteLength(draft.description);
@@ -246,8 +249,12 @@ function DesignForm({ entry }: { entry: "library" | "other" }) {
                       </option>
                     )}
                     {engines.map((e) => (
-                      <option key={e.id} value={e.id}>
-                        {e.name}
+                      <option
+                        key={e.id}
+                        value={e.id}
+                        disabled={!e.devices.length}
+                      >
+                        {designEngineLabel(e, i18n)}
                       </option>
                     ))}
                   </NativeSelect>

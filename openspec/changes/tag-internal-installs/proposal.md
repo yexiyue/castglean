@@ -7,7 +7,7 @@
 ## What Changes
 
 - 桌面宿主、WebView、首启补报和错误报告的每个事件新增布尔属性 `is_internal`。
-- 新增宿主持久化偏好 `telemetry.internal_install`，在「设置 → 通用」提供「标记为内部测试安装」开关；首次引导不展示该开关。
+- 新增宿主持久化偏好 `telemetry.internal_install`，在「设置 → 通用设置」提供「标记为内部测试安装」开关；首次引导不展示该开关。
 - 新增环境变量 `TALETWILL_ANALYTICS_INTERNAL`，为 CI 与脚本化验收按进程标记内部安装，不写入偏好。
 - 应用状态快照新增 `telemetry_internal`（偏好或环境变量的有效值）供 WebView 使用。
 - 不改变匿名边界：标记只增加一个布尔属性，不新增身份信息，不改变是否上报与上报目标。

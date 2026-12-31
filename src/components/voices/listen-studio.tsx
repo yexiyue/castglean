@@ -11,8 +11,8 @@ import { InlineModelPrompt } from "@/components/models/inline-model-prompt";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useModelResources } from "@/hooks/use-model-resources";
-import { commands } from "@/lib/bindings";
-import { transcriptionModels } from "@/lib/models";
+import { commands, type ModelEntry } from "@/lib/bindings";
+import { transcriptionModels, variantOf } from "@/lib/models";
 import { InlineVoicePreview } from "./inline-voice-preview";
 import { ListenClipList } from "./listen/clip-list";
 import { ReviewFields } from "./listen/review-fields";
@@ -28,6 +28,27 @@ import {
 } from "./listen-batch";
 import { ReferenceClipEditor } from "./reference-clip-editor";
 import type { ListenHandoff } from "./use-listen-handoff";
+
+function OptionalModel({
+  title,
+  entry,
+  refresh,
+  children,
+}: {
+  title: string;
+  entry: ModelEntry;
+  refresh: () => void;
+  children: React.ReactNode;
+}) {
+  const prompt = (
+    <InlineModelPrompt entry={entry} onReady={refresh} description={children} />
+  );
+  return variantOf(entry.resource) === "Missing" ? (
+    <Disclosure title={title}>{prompt}</Disclosure>
+  ) : (
+    prompt
+  );
+}
 
 export function ListenNotice({ handoff }: { handoff: ListenHandoff }) {
   const { t } = useLingui();
@@ -473,17 +494,13 @@ function TakeEditor({
           </p>
         ) : (
           dialogue.resource !== "Ready" && (
-            <Disclosure title={<Trans>启用本地人声提取</Trans>}>
-              <InlineModelPrompt
-                entry={dialogue}
-                onReady={refresh}
-                description={
-                  <Trans>
-                    下载 Bandit v2 后可减弱背景音乐。也可直接使用原声。
-                  </Trans>
-                }
-              />
-            </Disclosure>
+            <OptionalModel
+              title={t`启用本地人声提取`}
+              entry={dialogue}
+              refresh={refresh}
+            >
+              <Trans>下载 Bandit v2 后可减弱背景音乐。也可直接使用原声。</Trans>
+            </OptionalModel>
           )
         ))}
       <InlineVoicePreview
@@ -582,17 +599,15 @@ function TakeEditor({
         )}
       </div>
       {asrModel && !asrReady && (
-        <Disclosure title={<Trans>启用本地自动识别</Trans>}>
-          <InlineModelPrompt
-            entry={asrModel}
-            onReady={refresh}
-            description={
-              <Trans>
-                下载 {asrModel.name} 后可自动生成逐字稿，也可以直接手动填写。
-              </Trans>
-            }
-          />
-        </Disclosure>
+        <OptionalModel
+          title={t`启用本地自动识别`}
+          entry={asrModel}
+          refresh={refresh}
+        >
+          <Trans>
+            下载 {asrModel.name} 后可自动生成逐字稿，也可以直接手动填写。
+          </Trans>
+        </OptionalModel>
       )}
     </div>
   );

@@ -1,12 +1,69 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useId } from "react";
+import { InlineModelPrompt } from "@/components/models/inline-model-prompt";
 import { ModelSelect } from "@/components/models/model-select";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Separator } from "@/components/ui/separator";
-import { commands, type TranscriptionPreference } from "@/lib/bindings";
+import { StatusIndicator } from "@/components/ui/status-indicator";
+import type { ModelResources } from "@/hooks/use-model-resources";
+import { useSpeechPreference } from "@/hooks/use-speech-preference";
+import { commands } from "@/lib/bindings";
+import { transcriptionModels, variantOf } from "@/lib/models";
 
-export function TranscriptionSettings({
+export function TranscriptionSettings({ models }: { models: ModelResources }) {
+  const { qwen, senseVoice, recommended } = transcriptionModels(models.entries);
+  if (!recommended) return null;
+  if (qwen?.resource === "Ready" && senseVoice?.resource === "Ready") {
+    return (
+      <TranscriptionPreferenceField
+        qwen={qwen.name}
+        senseVoice={senseVoice.name}
+      />
+    );
+  }
+  const ready = recommended.resource === "Ready";
+  return (
+    <>
+      <Separator />
+      <Field className="gap-2" data-slot="transcription-models">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium">
+          <span>
+            <Trans>语音转写模型</Trans>
+          </span>
+          {ready && (
+            <span className="flex flex-wrap items-center gap-2">
+              {recommended.name}
+              <StatusIndicator tone="success">
+                <Trans>已下载</Trans>
+              </StatusIndicator>
+            </span>
+          )}
+        </div>
+        <FieldDescription className="text-xs leading-5">
+          {ready ? (
+            <Trans>导入音频和听声克隆时使用此模型。</Trans>
+          ) : (
+            <Trans>准备任一模型即可自动生成逐字稿，也可以手动填写。</Trans>
+          )}
+        </FieldDescription>
+        {[senseVoice, qwen].map(
+          (entry) =>
+            entry &&
+            (!ready || variantOf(entry.resource) !== "Missing") && (
+              <InlineModelPrompt
+                key={entry.model}
+                entry={entry}
+                onReady={() => void models.refresh()}
+              />
+            ),
+        )}
+      </Field>
+    </>
+  );
+}
+
+function TranscriptionPreferenceField({
   qwen,
   senseVoice,
 }: {
@@ -15,48 +72,14 @@ export function TranscriptionSettings({
 }) {
   const { t } = useLingui();
   const id = useId();
-  const [preference, setPreference] = useState<TranscriptionPreference | null>(
-    null,
+  const { preference, saving, error, read, save } = useSpeechPreference(
+    commands.transcriptionPreference,
   );
-  const revision = useRef(0);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<"read" | "save" | null>(null);
   const label = t`语音转写模型`;
   const options = [
     { value: "qwen", label: qwen, detail: t`准确性优先` },
     { value: "sense_voice", label: senseVoice, detail: t`轻量快速` },
   ] as const;
-
-  const read = useCallback(async () => {
-    const token = ++revision.current;
-    setError(null);
-    try {
-      const value = await commands.transcriptionPreference(null);
-      if (token === revision.current) setPreference(value);
-    } catch {
-      if (token === revision.current) setError("read");
-    }
-  }, []);
-
-  useEffect(() => {
-    void read();
-    return () => {
-      revision.current++;
-    };
-  }, [read]);
-
-  async function save(next: TranscriptionPreference) {
-    if (!preference || next === preference || saving) return;
-    setSaving(true);
-    setError(null);
-    try {
-      setPreference(await commands.transcriptionPreference(next));
-    } catch {
-      setError("save");
-    } finally {
-      setSaving(false);
-    }
-  }
 
   return (
     <>

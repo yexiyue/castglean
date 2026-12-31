@@ -23,13 +23,13 @@
 
 - [x] 3.1 新建 `src/lib/models.ts`（externally-tagged 判别/字节格式化/文案映射）与 `use-model-resources`（快照 + 事件合并，无轮询）；删除 `preview-models.ts`，`model-select`/`voice-library`/`voice-detail-sheet`/`change-voice-dialog`/`model-center`/`voice-studio-page` 与示例音色绑定夹具 id 全部改接真实目录（夹具 id → `moss/nano-candle`）；`pnpm build` 通过
 - [x] 3.2 `/models` 重写：五态（未下载/下载中进度/部分就绪/已就绪/失败含类型化原因）、取消、重试/续传、下载前确认（待下载体积 + 存储设置入口 + 空间不足拦截）、空目录/搜索空态；zh 源文案就位，en 目录 49 条新消息待翻译填充
-- [x] 3.3 `engine-storage-settings` 组件：缓存目录系统选择器（官方 `@tauri-apps/plugin-dialog` 前端 API + `dialog:default` 权限）+ 恢复默认共享缓存、镜像端点与凭据保存（校验后生效）；持久化经宿主 `engine.json`（重启保持随 4.1 人工验收）
+- [x] 3.3 `engine-storage-settings` 组件：缓存目录系统选择器（官方 `@tauri-apps/plugin-dialog` 前端 API + `dialog:default` 权限）+ 恢复默认共享缓存。下载源选择与目录在[存储管理]中统一保存(../harden-download-sources/tasks.md)；持久化经宿主 `engine.json`（重启保持随 4.1 人工验收）
 - [x] 3.4 已就绪模型的"验证可用性"按钮（`verify_model`：加载成功即释放，进行中禁用）；无常驻加载状态
 - [x] 3.5 模型中心移除失实"示例"文案，保留未接入项说明（更新/移除）；音色创建页"模型能力为界面示例"保留（创建流程仍为夹具，文案属实）；无新增 app-states 变体（复用既有空/搜索/错误态）
 
 ## 4. 集成验收与文档
 
 - [ ] 4.1 端到端人工验收并记录：官方端点与镜像端点各完成一次真实下载（含进度显示）、中途取消 → 部分就绪 → 续齐 → 已就绪 → 重启后状态一致
-- [ ] 4.2 失败路径人工验收并记录：断网中断（重试入口）、无效 token（引导设置）均给出类型化反馈且已就绪文件不受损
+- [ ] 4.2 失败路径人工验收并记录：断网中断（重试入口）、下载源拒绝匿名访问（引导更换来源）均给出类型化反馈且已就绪文件不受损
 - [x] 4.3 文档更新：README（当前状态/`/models` 预览/路线图 B1 勾选）、`docs/desktop-studio/interaction-design.md` 模型中心章节改「已接入」并保留未完成项（更新/移除/云端分类/引用检查）、AGENTS.md 补引擎集成形态（path 依赖/patch 重复声明/引擎线程边界/hf-hub 共享缓存）、talechime CHANGELOG Unreleased 段
 - [x] 4.4 质量门全绿：castglean（cargo fmt/clippy 0/test 14/specta 导出、pnpm build、biome——仅剩 ui/sidebar.tsx 既有 cookie 告警非本变更引入）；talechime（fmt/clippy 0 默认与全特性/测试 56+2 与 facade 63/rustdoc 0）

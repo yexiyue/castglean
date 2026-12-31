@@ -140,14 +140,14 @@ export function TelemetryPrivacyFields({
               </li>
               <li>
                 <Trans>
-                  绝不上报小说正文、书名、章节名、角色名、音频、API Key、HF
-                  Token 或本地文件路径。
+                  绝不上报小说正文、书名、章节名、角色名、音频、API Key
+                  或本地文件路径。
                 </Trans>
               </li>
               <li>
                 <Trans>
                   随时可在「设置 →
-                  通用」中关闭，关闭后立即停止上报并清空待发队列。
+                  通用设置」中关闭，关闭后立即停止上报并清空待发队列。
                 </Trans>
               </li>
             </ul>

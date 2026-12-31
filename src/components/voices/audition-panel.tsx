@@ -647,7 +647,7 @@ function AuditionForm({
             )}
           </p>
         )}
-      {model && !resources.error && (
+      {model && model.available_devices.length > 0 && !resources.error && (
         <InlineModelPrompt
           key={modelId(model)}
           entry={model}
@@ -657,7 +657,7 @@ function AuditionForm({
           }
         />
       )}
-      {model?.resource === "Ready" && !device && (
+      {model && !resources.error && !device && (
         <p role="status" className="text-xs text-muted-foreground">
           {values.device && model.available_devices.length > 0 ? (
             <Trans>已选设备不可用，请重新选择。</Trans>

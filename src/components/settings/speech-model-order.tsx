@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { MotionConfig, Reorder, useDragControls } from "motion/react";
-import { useId, useRef, useState } from "react";
+import { type PointerEventHandler, useId, useRef, useState } from "react";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -24,7 +24,13 @@ import type {
   SpeechModelKey,
   SpeechModelRow_Serialize as SpeechModelRow,
 } from "@/lib/bindings";
-import { formatBytes, missingBytes, synthesisDeviceLabel } from "@/lib/models";
+import {
+  formatBytes,
+  missingBytes,
+  resourceLabel,
+  synthesisDeviceLabel,
+  variantOf,
+} from "@/lib/models";
 import { cn } from "@/lib/utils";
 
 export type SpeechOrderRow = SpeechModelRow & { id: string; entry: ModelEntry };
@@ -51,9 +57,11 @@ function ModelFacts({
     switch (blocker) {
       case "not_ready":
         facts.push(
-          missing != null && missing > 0
+          variantOf(row.entry.resource) === "Missing" &&
+            missing != null &&
+            missing > 0
             ? t`需下载 ${formatBytes(missing)}`
-            : t`未就绪`,
+            : t(resourceLabel(row.entry.resource)),
         );
         break;
       case "device":
@@ -87,6 +95,27 @@ function ModelFacts({
   );
 }
 
+function OrderGrip({
+  onPointerDown,
+}: {
+  onPointerDown?: PointerEventHandler<HTMLSpanElement>;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      onPointerDown={onPointerDown}
+      className={cn(
+        "flex shrink-0 p-1 text-muted-foreground",
+        onPointerDown
+          ? "cursor-grab touch-none hover:text-foreground active:cursor-grabbing"
+          : "cursor-default opacity-40",
+      )}
+    >
+      <GripVerticalIcon className="size-4" />
+    </span>
+  );
+}
+
 function OrderRow({
   row,
   index,
@@ -116,18 +145,9 @@ function OrderRow({
       aria-describedby={hintId}
       className="flex items-center gap-3 border-b border-border py-2 pr-1 outline-none last:border-b-0 focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <span
-        aria-hidden="true"
-        onPointerDown={(event) => {
-          if (!locked) controls.start(event);
-        }}
-        className={cn(
-          "flex shrink-0 touch-none rounded-md p-1 text-muted-foreground hover:text-foreground",
-          locked ? "cursor-default" : "cursor-grab active:cursor-grabbing",
-        )}
-      >
-        <GripVerticalIcon className="size-4" />
-      </span>
+      <OrderGrip
+        onPointerDown={locked ? undefined : (event) => controls.start(event)}
+      />
       <ModelLogo backend={row.backend} size="sm" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium" title={name}>
@@ -316,7 +336,7 @@ export function SpeechModelOrder({
                 key={row.id}
                 className="flex items-center gap-3 border-b border-border py-2 pr-1 last:border-b-0"
               >
-                <span className="w-6 shrink-0" aria-hidden="true" />
+                <OrderGrip />
                 <ModelLogo backend={row.backend} size="sm" />
                 <div className="min-w-0 flex-1">
                   <p
@@ -336,7 +356,13 @@ export function SpeechModelOrder({
                       variant: "outline",
                     })}
                   >
-                    <Trans comment="到模型中心准备该模型的资源">前往准备</Trans>
+                    {variantOf(row.entry.resource) === "Missing" ? (
+                      <Trans comment="到模型中心准备该模型的资源">
+                        前往准备
+                      </Trans>
+                    ) : (
+                      <Trans>查看详情</Trans>
+                    )}
                   </Link>
                 )}
               </li>

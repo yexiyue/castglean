@@ -3,13 +3,11 @@ import { isTauri } from "@tauri-apps/api/core";
 import { useId, useMemo, useState } from "react";
 import { AppState } from "@/components/app-state";
 import { CudaRuntimeControl } from "@/components/models/cuda-runtime-control";
-import { InlineModelPrompt } from "@/components/models/inline-model-prompt";
 import { ModelInventoryRefresh } from "@/components/models/model-inventory-progress";
 import { useSpeechReasons } from "@/components/models/speech-recommendation";
 import { ListRefreshError, ListResults } from "@/components/resource-list";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
@@ -24,25 +22,17 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useModelResources } from "@/hooks/use-model-resources";
 import { useSpeechModelOrder } from "@/hooks/use-speech-model-order";
-import { useStyleAnalysisMode } from "@/hooks/use-style-analysis-mode";
-import type {
-  Language,
-  SpeechPreference,
-  StyleAnalysisMode,
-} from "@/lib/bindings";
+import type { Language, SpeechPreference } from "@/lib/bindings";
 import { useWorkspaceState } from "@/lib/desktop-session";
-import { modelId, transcriptionModels } from "@/lib/models";
-import {
-  STYLE_ANALYSIS_MODES,
-  styleAnalysisModeLabels,
-} from "@/lib/narration-style";
+import { modelId } from "@/lib/models";
+import { SentenceBreakSettings } from "./sentence-break-settings";
 import { SpeechModelOrder } from "./speech-model-order";
+import { StyleAnalysisSettings } from "./style-analysis-settings";
 import { TranscriptionSettings } from "./transcription-settings";
 
-/** 设置里的「朗读」分区：默认旁白与自动选择朗读模型的顺序。 */
+/** 设置里的「朗读设置」分区：默认旁白与自动选择朗读模型的顺序。 */
 export function SpeechSettings() {
-  const { t, i18n } = useLingui();
-  const styleModeId = useId();
+  const { t } = useLingui();
   const preferenceId = useId();
   const [savingPreference, setSavingPreference] = useState(false);
   const [preferenceFailed, setPreferenceFailed] = useState(false);
@@ -60,18 +50,7 @@ export function SpeechSettings() {
   const language: Language =
     stored === "english" || stored === "other" ? stored : "chinese";
   const speech = useSpeechModelOrder(true, language);
-  const styleMode = useStyleAnalysisMode();
-  const styleDescriptionId = `${styleModeId}-desc`;
-  const styleErrorId = `${styleModeId}-error`;
   const analysisModels = useModelResources("analysis");
-  const { qwen, senseVoice } = transcriptionModels(analysisModels.entries);
-  const emotionModel = analysisModels.entries.find(
-    (entry) => entry.purpose === "emotion",
-  );
-  const styleModeOptions = STYLE_ANALYSIS_MODES.map((value) => ({
-    value,
-    label: i18n._(styleAnalysisModeLabels[value]),
-  }));
   const initialLoading = speech.pending && !speech.order;
   const loadingLabel = t`正在读取朗读模型…`;
   const errorTitle = t`朗读模型读取失败`;
@@ -307,100 +286,14 @@ export function SpeechSettings() {
         )}
       </section>
       <Separator />
-      <section
-        className="flex flex-col gap-3"
-        data-slot="settings-style-analysis"
-      >
-        <Field className="gap-2" data-invalid={!!styleMode.error || undefined}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <FieldLabel htmlFor={styleModeId} className="text-sm font-medium">
-              <Trans comment="多角色章节分析产出朗读语气的方式">
-                朗读语气分析方式
-              </Trans>
-            </FieldLabel>
-            <Select
-              items={styleModeOptions}
-              value={styleMode.mode}
-              disabled={!styleMode.mode || styleMode.saving}
-              onValueChange={(value) => {
-                if (value) void styleMode.setMode(value as StyleAnalysisMode);
-              }}
-            >
-              <SelectTrigger
-                id={styleModeId}
-                size="sm"
-                className="w-fit max-w-full"
-                aria-invalid={!!styleMode.error || undefined}
-                aria-describedby={
-                  styleMode.error
-                    ? `${styleDescriptionId} ${styleErrorId}`
-                    : styleDescriptionId
-                }
-              >
-                <SelectValue placeholder={t`尚未读取`} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {styleModeOptions.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-          <FieldDescription
-            id={styleDescriptionId}
-            className="text-xs leading-5"
-          >
-            <Trans>
-              仅用于新的多角色分析。单音色旁白只用本地
-              Liudev，未下载时保持原声。
-            </Trans>
-          </FieldDescription>
-          {emotionModel && emotionModel.resource !== "Ready" && (
-            <InlineModelPrompt
-              entry={emotionModel}
-              onReady={() => void analysisModels.refresh()}
-              description={
-                <Trans>
-                  下载 {emotionModel.name} 后即可自动按段落情绪调整朗读语气。
-                </Trans>
-              }
-            />
-          )}
-          {styleMode.error === "read" && (
-            <div
-              id={styleErrorId}
-              role="alert"
-              className="flex flex-wrap items-center gap-2 text-xs"
-            >
-              <span className="text-destructive">
-                <Trans>朗读语气分析方式读取失败。</Trans>
-              </span>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void styleMode.refresh()}
-              >
-                <Trans>重试读取</Trans>
-              </Button>
-            </div>
-          )}
-          {styleMode.error === "save" && (
-            <p
-              id={styleErrorId}
-              role="alert"
-              className="text-xs text-destructive"
-            >
-              <Trans>朗读语气分析方式保存失败，请重试。</Trans>
-            </p>
-          )}
-        </Field>
-      </section>
-      {qwen?.resource === "Ready" && senseVoice?.resource === "Ready" && (
-        <TranscriptionSettings qwen={qwen.name} senseVoice={senseVoice.name} />
+      <StyleAnalysisSettings models={analysisModels} />
+      {analysisModels.hasSnapshot &&
+        !analysisModels.error &&
+        analysisModels.entries.some((entry) => entry.purpose === "prosody") && (
+          <SentenceBreakSettings models={analysisModels} />
+        )}
+      {analysisModels.hasSnapshot && !analysisModels.error && (
+        <TranscriptionSettings models={analysisModels} />
       )}
       {isTauri() && <CudaRuntimeControl />}
     </div>
