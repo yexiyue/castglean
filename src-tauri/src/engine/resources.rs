@@ -22,17 +22,20 @@ use super::{
 
 mod channel;
 mod gate;
+mod observation;
 mod transfer;
 pub(crate) use channel::EngineThread;
 use channel::Message;
 use channel::{EngineRequest, StopAction, respond};
 pub(crate) use gate::{ModelGate, ModelUse};
+use observation::DownloadObservation;
 
 /// Keep the effective source with the client, including when cancellation
 /// bypasses the normal transfer result and saving the checkpoint fails.
 #[derive(Clone)]
 struct TransferSource {
     progress: Rc<RefCell<Option<TransferReader>>>,
+    observation: DownloadObservation,
     endpoint: Option<String>,
     fallback_from: Option<&'static str>,
 }
@@ -52,6 +55,7 @@ impl TransferSource {
             endpoint,
             fallback_from: None,
             progress: Default::default(),
+            observation: Default::default(),
         }
     }
 
@@ -71,19 +75,6 @@ impl TransferSource {
             error,
             fallback_from: self.fallback_from,
         }
-    }
-
-    fn completed(&self, backend: &str, model: &str, duration_ms: u64) -> serde_json::Value {
-        let mut fields = serde_json::json!({
-            "backend": backend,
-            "model": model,
-            "endpoint_type": crate::telemetry::endpoint_type(self.endpoint.as_deref()),
-            "duration_ms": duration_ms,
-        });
-        if let Some(from) = self.fallback_from {
-            fields["fallback_from"] = serde_json::json!(from);
-        }
-        fields
     }
 }
 
@@ -310,6 +301,12 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<Message>) {
                                 // even when the write does not return success.
                                 settings_revision.advance();
                                 state.set_settings((&settings).into())
+                                    .map(|changed| {
+                                        if changed {
+                                            crate::telemetry::capture_analytics(&app, "download_strategy_changed",
+                                                serde_json::json!({"strategy": settings.download_strategy.kind()}));
+                                        }
+                                    })
                                     .inspect_err(|_| {
                                         tracing::error!(name: "host.engine_settings_failed", "engine settings write failed");
                                     })
@@ -654,8 +651,15 @@ async fn begin_prepare(
     let (task_backend, task_model) = key.clone();
     let active_tasks = tasks.clone();
     let downloads = registry.downloads().clone();
-    let prepare_started = std::time::Instant::now();
-    let configured = TransferSource::configured(config.endpoint.clone());
+    let mut configured = TransferSource::configured(config.endpoint.clone());
+    configured.observation = DownloadObservation::start(
+        &app,
+        analytics,
+        strategy.kind(),
+        matches!(saved_state, Some(ResourceState::Paused { .. })),
+        backend,
+        model_id,
+    );
     let mut source = configured.clone();
     let handle = tokio::task::spawn_local(async move {
         let key = (task_backend.clone(), task_model.clone());
@@ -694,26 +698,9 @@ async fn begin_prepare(
             return;
         }
         active_tasks.borrow_mut().remove(&key);
-        match &next {
-            ResourceState::Ready => {
-                if let Some(epoch) = analytics {
-                    let properties = source.completed(
-                        &task_backend,
-                        &task_model,
-                        prepare_started.elapsed().as_millis() as u64,
-                    );
-                    crate::telemetry::capture_owned(
-                        &app,
-                        &epoch,
-                        "model_prepare_completed",
-                        properties,
-                    );
-                }
-            }
-            ResourceState::Failed { error, .. } => {
-                source.failure(&task_backend, *error).capture(&app);
-            }
-            _ => {}
+        source.record_result(&app, &task_backend, &task_model, &next);
+        if let ResourceState::Failed { error, .. } = &next {
+            source.failure(&task_backend, *error).capture(&app);
         }
         ModelResourceUpdate::state(&task_backend, &task_model, next).publish_for(&app, task_id);
     });
@@ -837,6 +824,7 @@ async fn finish_stop(
         (_, Some(paused)) => paused,
         (result, None) => inventory::from_scan(result),
     };
+    source.record_result(app, backend, model, &next);
     ModelResourceUpdate::state(backend, model, next).publish(app)?;
     state
         .persist_resource_tasks()
@@ -1088,8 +1076,23 @@ mod fallback_tests {
             endpoint: Some(crate::download_sources::OFFICIAL_HF_ENDPOINT.into()),
             fallback_from: Some("mirror"),
             progress: Default::default(),
+            observation: Default::default(),
         };
-        let fields = source.completed("kokoro", "kokoro", 500);
+        source
+            .observation
+            .merge(super::super::progress::TransferSummary {
+                resumed: true,
+                platform_handoff: true,
+                platforms: [true, true, false],
+            });
+        source.observation.merge(Default::default());
+        let fields = source.result_fields("kokoro", "kokoro", 500);
+        assert_eq!(
+            fields["platforms"],
+            serde_json::json!(["ModelScope", "GitCode"])
+        );
+        assert_eq!(fields["resumed"], true);
+        assert_eq!(fields["platform_handoff"], true);
         assert_eq!(fields["endpoint_type"], "official");
         assert_eq!(fields["fallback_from"], "mirror");
         assert!(matches!(
@@ -1101,7 +1104,7 @@ mod fallback_tests {
             }
         ));
         let custom = TransferSource::configured(Some("https://private.example".into()))
-            .completed("kokoro", "kokoro", 500);
+            .result_fields("kokoro", "kokoro", 500);
         assert_eq!(custom["endpoint_type"], "custom");
         assert!(custom.get("fallback_from").is_none());
         assert!(!custom.to_string().contains("private.example"));

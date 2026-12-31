@@ -61,9 +61,21 @@ impl RateEstimator {
     }
 }
 
+/// Only bounded facts leave the per-file aggregator. A change of focus between
+/// two concurrent files is not a handoff.
+#[derive(Default, Clone, Copy)]
+pub(super) struct TransferSummary {
+    pub(super) resumed: bool,
+    pub(super) platform_handoff: bool,
+    pub(super) platforms: [bool; 3],
+}
+
+pub(super) const PLATFORMS: [&str; 3] = ["ModelScope", "GitCode", "Modelers"];
+
 #[derive(Default)]
 struct Aggregate {
-    samples: BTreeMap<String, (u32, u64)>,
+    samples: BTreeMap<String, TransferUpdate>,
+    summary: TransferSummary,
     rate: Option<RateEstimator>,
     transferred: u64,
 }
@@ -91,17 +103,28 @@ impl Aggregate {
         let mut verifying = 0;
         let mut reset = false;
         for (id, file) in files {
-            let previous = self
-                .samples
-                .insert(id.clone(), (file.attempt, file.covered));
+            let previous = self.samples.insert(id.clone(), *file);
             let baseline = match previous {
-                Some((attempt, value)) if attempt == file.attempt => value.max(file.baseline),
-                Some((attempt, _)) => {
-                    reset |= attempt > 0;
+                Some(old) if old.attempt == file.attempt => old.covered.max(file.baseline),
+                Some(old) => {
+                    reset |= old.attempt > 0;
+                    self.summary.platform_handoff |= old.platform.is_some()
+                        && file.platform.is_some()
+                        && old.platform != file.platform
+                        && file.baseline > 0;
                     file.baseline
                 }
                 None => file.baseline,
             };
+            if file.attempt > 0 && file.covered > file.baseline {
+                self.summary.resumed |= file.baseline > 0;
+                if let Some(index) = PLATFORMS
+                    .iter()
+                    .position(|name| Some(*name) == file.platform)
+                {
+                    self.summary.platforms[index] = true;
+                }
+            }
             if file.attempt > 0 {
                 self.transferred += file.covered.saturating_sub(baseline);
             }
@@ -152,9 +175,9 @@ impl Aggregate {
     }
 }
 
-pub(crate) async fn forward(
+pub(super) async fn forward(
     mut rx: watch::Receiver<TransferSnapshot>,
-    mut publish: impl FnMut(&str, DownloadMetrics),
+    mut publish: impl FnMut(&str, DownloadMetrics, TransferSummary),
 ) {
     let mut aggregate = Aggregate::default();
     let started = tokio::time::Instant::now();
@@ -177,7 +200,7 @@ pub(crate) async fn forward(
         if closed || dirty || now.saturating_sub(last) >= Duration::from_secs(1) {
             let snapshot = rx.borrow_and_update().clone();
             if let Some((name, metrics)) = aggregate.sample(now, &snapshot) {
-                publish(name, metrics);
+                publish(name, metrics, aggregate.summary);
             }
             dirty = false;
             last = now;
@@ -310,7 +333,31 @@ mod tests {
             a.sample(Duration::from_secs(2 * i as u64 + 1), &files)
                 .unwrap();
             assert_eq!(a.transferred, 20);
+            assert!(a.summary.resumed);
+            assert_eq!(a.summary.platform_handoff, i > 0);
         }
+    }
+
+    #[test]
+    fn concurrent_platforms_do_not_count_as_handoffs_or_resumes() {
+        let mut a = Aggregate::default();
+        let mut first = file(TransferPhase::Http, 1, 0, 10);
+        first.platform = Some("ModelScope");
+        let second = TransferUpdate {
+            platform: Some("GitCode"),
+            ..first
+        };
+        let cached = file(TransferPhase::Complete, 0, 100, 100);
+        a.sample(
+            Duration::ZERO,
+            &TransferSnapshot::from([
+                ("one".into(), first),
+                ("two".into(), second),
+                ("cached".into(), cached),
+            ]),
+        );
+        assert_eq!(a.summary.platforms, [true, true, false]);
+        assert!(!a.summary.resumed && !a.summary.platform_handoff);
     }
 
     #[test]
@@ -339,7 +386,7 @@ mod tests {
         }
         drop(tx);
         let mut values = Vec::new();
-        forward(rx, |_, m| values.push(m.downloaded)).await;
+        forward(rx, |_, m, _| values.push(m.downloaded)).await;
         assert_eq!(values.last(), Some(&100));
         assert!(values.len() <= 2);
     }

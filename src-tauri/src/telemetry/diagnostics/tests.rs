@@ -454,6 +454,15 @@ fn named_terminal_failures_have_distinct_codes_and_exclude_raw_messages() {
 
 #[test]
 fn model_failure_names_the_source_actually_tried_and_whence_it_fell_back() {
+    let unselected = Failure::Model {
+        backend: "kokoro",
+        endpoint: None,
+        error: PrepareFailure::Network,
+        fallback_from: None,
+    }
+    .project()
+    .unwrap();
+    assert_eq!(unselected.fields["endpoint_type"], json!("unselected"));
     let report = Failure::Model {
         backend: "kokoro",
         endpoint: Some("https://huggingface.co"),

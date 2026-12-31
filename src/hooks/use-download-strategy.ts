@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { captureAnalyticsEvent } from "@/lib/telemetry";
 import {
   commands,
   type DownloadStrategy,
@@ -111,7 +112,13 @@ export function useDownloadStrategy(
     checking,
     unavailable,
     blocked: invalid || (dirty && fixed && (checking || !!unavailable)),
-    recheck: () => refresh((n) => n + 1),
+    recheck: () => {
+      if (!strategy || checking || invalid) return;
+      captureAnalyticsEvent("download_source_rechecked", {
+        strategy: strategy.kind,
+      });
+      refresh((n) => n + 1);
+    },
     select: draft.select,
     address: draft.address ?? (saved?.kind === "custom" ? saved.endpoint : ""),
   };

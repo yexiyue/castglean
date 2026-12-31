@@ -176,10 +176,17 @@ fn app_channel() -> &'static str {
     }
 }
 
-/// Bucketed for dashboards. The same classifier decides whether a credential may be
-/// attached, so the reported kind always matches what the download actually used.
+/// A missing effective endpoint means no source was selected. Automatic
+/// tasks register the official URL explicitly if it wins the probe.
 pub(crate) fn endpoint_type(endpoint: Option<&str>) -> &'static str {
-    crate::engine::config::source_kind(endpoint).as_str()
+    match endpoint {
+        None => "unselected",
+        Some(url) => match crate::download_sources::known_source_id(Some(url)) {
+            Some("official") => "official",
+            Some(_) => "mirror",
+            None => "custom",
+        },
+    }
 }
 
 pub(crate) fn chapter_count_bucket(count: usize) -> &'static str {
@@ -742,9 +749,13 @@ mod tests {
 
     #[test]
     fn endpoint_type_redacts_custom_hosts() {
-        assert_eq!(endpoint_type(None), "official");
+        assert_eq!(endpoint_type(None), "unselected");
         assert_eq!(endpoint_type(Some("https://huggingface.co")), "official");
         assert_eq!(endpoint_type(Some("https://hf-mirror.com")), "mirror");
+        assert_eq!(
+            endpoint_type(Some("https://huggingface.co.example.net")),
+            "custom"
+        );
         assert_eq!(
             endpoint_type(Some("https://private.corp.internal/hf")),
             "custom"

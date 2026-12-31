@@ -535,7 +535,8 @@ impl EngineState {
             .save(&states, true)
     }
 
-    pub(crate) fn set_settings(&self, settings: config::EngineSettings) -> anyhow::Result<()> {
+    /// Returns whether the committed download strategy changed.
+    pub(crate) fn set_settings(&self, settings: config::EngineSettings) -> anyhow::Result<bool> {
         let _usage = self.model_gate.enter().map_err(anyhow::Error::msg)?;
         settings.validate().map_err(anyhow::Error::msg)?;
         let mut current = self
@@ -560,10 +561,8 @@ impl EngineState {
                 .app_cache_dir
                 .as_ref()
                 .unwrap_or(&self.app_cache_dir);
-        let source_changed = cache_changed
-            || data_changed
-            || app_cache_changed
-            || current.download_strategy != settings.download_strategy;
+        let strategy_changed = current.download_strategy != settings.download_strategy;
+        let source_changed = cache_changed || data_changed || app_cache_changed || strategy_changed;
         anyhow::ensure!(
             !source_changed || self.active_preparations().map_err(anyhow::Error::msg)? == 0,
             "请先完成或取消资源准备，再更改设置"
@@ -628,7 +627,7 @@ impl EngineState {
             self.model_stream.clear();
         }
         *current = settings;
-        Ok(())
+        Ok(strategy_changed)
     }
 }
 
@@ -653,6 +652,23 @@ pub(crate) fn init(app: &tauri::AppHandle) -> Result<(), tauri::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn download_strategy_change_only_reports_a_new_committed_choice() {
+        let root = tempfile::tempdir().unwrap();
+        let state = EngineState::new(
+            root.path().join("settings.json"),
+            root.path().join("hub"),
+            root.path().join("data/engine"),
+            root.path().join("app-cache/engine"),
+        );
+        let mut settings = state.settings().unwrap();
+        settings.cache_dir = Some(root.path().join("different-hub"));
+        assert!(!state.set_settings(settings.clone()).unwrap());
+        settings.download_strategy = crate::download_sources::DownloadStrategy::Official;
+        assert!(state.set_settings(settings.clone()).unwrap());
+        assert!(!state.set_settings(settings).unwrap());
+    }
 
     #[test]
     fn changing_engine_data_and_cache_roots_preserves_old_files_and_rejects_overlap() {

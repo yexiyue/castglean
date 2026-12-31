@@ -367,7 +367,7 @@ mod tests {
             )
             .unwrap();
         let (tx, rx) = tokio::sync::watch::channel(Default::default());
-        let forward = super::super::progress::forward(rx, |file, metrics| {
+        let forward = super::super::progress::forward(rx, |file, metrics, _| {
             let update = ModelResourceUpdate::progress(
                 "local",
                 "fixture",
@@ -525,7 +525,7 @@ mod tests {
         let (tx, rx) = tokio::sync::watch::channel(Default::default());
         let plan = resolved.resource_plan().await.unwrap();
         let operation = async {
-            let forward = super::super::progress::forward(rx, |file, metrics| {
+            let forward = super::super::progress::forward(rx, |file, metrics, _| {
                 let update = ModelResourceUpdate::progress(
                     "moss",
                     "realtime-1.7b",

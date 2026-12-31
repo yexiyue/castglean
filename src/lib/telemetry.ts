@@ -76,6 +76,7 @@ export type FrontendAnalyticsEvents = DirectEvents & {
   };
 
   setup_step_viewed: { step: number; step_name: string };
+  download_source_rechecked: { strategy: SetupEndpointType };
   setup_endpoint_saved: { endpoint_type: SetupEndpointType };
   casting_blind_compare_used: { action: "generate" | "vote" };
   book_mode_guide_shown: {
@@ -127,6 +128,7 @@ const analyticsFields = {
   step: true,
   step_name: true,
   endpoint_type: true,
+  strategy: true,
   trigger: true,
   llm_configured: true,
   changed: true,

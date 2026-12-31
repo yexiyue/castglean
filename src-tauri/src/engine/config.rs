@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 
-use crate::download_sources::{DownloadStrategy, known_source_id, stored_endpoint};
+use crate::download_sources::{DownloadStrategy, stored_endpoint};
 const VERSION: u32 = 2;
 
 // Ignore unrecognized settings so removing a field cannot reset the storage roots.
@@ -197,31 +197,6 @@ impl EngineSettings {
             // TaleChime passes this to HFClient::maybe_token, disabling ambient discovery.
             token: None,
         })
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum SourceKind {
-    Official,
-    Mirror,
-    Custom,
-}
-
-impl SourceKind {
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Self::Official => "official",
-            Self::Mirror => "mirror",
-            Self::Custom => "custom",
-        }
-    }
-}
-
-pub(crate) fn source_kind(endpoint: Option<&str>) -> SourceKind {
-    match known_source_id(endpoint) {
-        Some("official") => SourceKind::Official,
-        Some(_) => SourceKind::Mirror,
-        None => SourceKind::Custom,
     }
 }
 
@@ -566,37 +541,6 @@ mod tests {
             let config = settings.download_config(&shared).unwrap();
             assert_eq!(config.endpoint.as_deref(), endpoint);
             assert!(config.token.is_none());
-        }
-    }
-
-    #[test]
-    fn source_kind_matches_the_telemetry_bucket() {
-        assert_eq!(source_kind(None), SourceKind::Official);
-        assert_eq!(
-            source_kind(Some("https://huggingface.co")),
-            SourceKind::Official
-        );
-        assert_eq!(
-            source_kind(Some("https://hf-mirror.com")),
-            SourceKind::Mirror
-        );
-        assert_eq!(
-            source_kind(Some("https://private.corp.internal/hf")),
-            SourceKind::Custom
-        );
-        assert_eq!(
-            source_kind(Some("https://huggingface.co.example.net")),
-            SourceKind::Custom
-        );
-        for endpoint in [
-            None,
-            Some("https://hf-mirror.com"),
-            Some("https://x.example"),
-        ] {
-            assert_eq!(
-                crate::telemetry::endpoint_type(endpoint),
-                source_kind(endpoint).as_str()
-            );
         }
     }
 

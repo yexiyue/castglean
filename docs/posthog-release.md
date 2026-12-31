@@ -33,9 +33,22 @@
 
 桌面宿主、WebView、首启补报和错误报告的每个事件都带布尔属性 `is_internal`。开发机在「设置 → 通用设置」开启「标记为内部测试安装」，CI 与脚本化验收设置 `TALETWILL_ANALYTICS_INTERNAL=1`。看板过滤条件用 `is_internal != true`：旧事件没有该字段，用 `= false` 会排除全部历史数据。0.3.9 的克隆新图按正式渠道过滤，挡不住开发机，需追加该条件。设计见 [内部安装标记](knowledge/decisions/internal-install-marking.md)。
 
-### 下载源与 `fallback_from`（2026-12-31）
+### v0.3.10 模型下载
 
-`model_prepare_completed` / `model_prepare_failed` 的 `endpoint_type` 记录实际使用的来源。已知社区镜像限流后宿主自动回退一次，此时额外带 `fallback_from`（来源 id，如 `mirror`）；没有回退时没有该字段，现有稳定性告警的分组不受影响。各来源统一匿名访问。设计见[匿名下载与限流回退](knowledge/decisions/download-sources.md)。
+[策略与断点复用](https://us.posthog.com/project/844644/insights/APRqi0pn)和[限流换源结果](https://us.posthog.com/project/844644/insights/E8w5ZN8t)加入「下载与首次收听」看板，分别为 18 和 19。按事件数统计，继承看板时间窗口，默认近 30 天。
+
+产品分析和自动错误报告分别授权。产品分析按任务开始时的授权记录，撤销后不补发。仅使用宿主识别的模型和来源分类，不采集文件标识、自定义地址、路径、原始异常、凭据或文本。详见[来源策略](knowledge/decisions/download-sources.md)和[任务观测](../src-tauri/src/engine/resources/observation.rs)。
+
+| 事件 | 触发和统计口径 |
+| --- | --- |
+| `download_source_rechecked` | 用户主动重新检测，记录策略类别。进入页面的自动探测不计入。 |
+| `download_strategy_changed` | 引导或设置成功落盘且策略有变化。目录变更和回执重放不重复计数。`setup_endpoint_saved` 单独衡量首启。 |
+| `model_prepare_started` | 注册有缺失文件的任务后一次。记录策略、模型和是否从暂停操作继续。 |
+| `model_download_fallback` | 自动模式遇到限流并已切换主源，记录 `fallback_from` 和 `fallback_to`。同源重试不计。 |
+| `model_prepare_completed` / `model_prepare_stopped` | 就绪或未完成。后者区分暂停、取消和失败。按策略、主源类别、耗时及平台汇总。进程意外退出可能缺少终态。 |
+| `model_prepare_failed` | 独立错误报告，携带领域错误代码、主源类别及可选回退来源。探测失败时为 `unselected`。避免与产品分析的失败次数相加。 |
+
+`continued` 表示用户操作，`resumed` 表示某次尝试基于有效断点获得新增覆盖。`platforms` 只统计观测到新增覆盖的候选平台。`platform_handoff` 要求同一文件的两次尝试来自不同命名平台，后一次有非零基线。不同文件并行、单纯切换焦点或主源限流不计。快照合并可能漏掉极短的尝试。分析应排除 `is_internal = true`，按版本和渠道区分。
 
 [织声看板](https://us.posthog.com/project/844644/dashboard/2565735)分开看官网选择、桌面激活与更新。默认回看 30 天。官网的随机标识仅存在于同一标签页会话，桌面按已有随机安装标识去重。不要用两者相除估算同一批人的安装率。GitHub 资产下载计数还包含重试、自动更新和发布校验。
 

@@ -30,7 +30,9 @@ impl ConfirmedTransfer<'_> {
         let approved = plan.missing_identities();
         let primary = report.primary()?;
         // Automatic local inventory uses the official client. Reuse its plan when possible.
-        if primary != OFFICIAL_HF_ENDPOINT {
+        if primary == OFFICIAL_HF_ENDPOINT {
+            self.register(registry, source, primary, None)?;
+        } else {
             plan = self
                 .retarget(
                     registry,
@@ -58,6 +60,7 @@ impl ConfirmedTransfer<'_> {
         let remaining = self
             .retarget(registry, source, endpoint, Some(from), &approved, missing)
             .await?;
+        source.record_fallback(self.app, from);
         self.attempt(registry, remaining, source).await
     }
 
@@ -101,7 +104,19 @@ impl ConfirmedTransfer<'_> {
                 && registry.downloads().cache_dir() == next.downloads().cache_dir(),
             PlanChanged
         );
-        // Register the client and the source together before any new transfer can start.
+        self.register(&next, source, endpoint, fallback_from)?;
+        *registry = next;
+        Ok(plan.with_automatic_weight_sources(fallback_from.is_none()))
+    }
+
+    // Keep cancellation, diagnostics and the active client on the same source.
+    fn register(
+        &self,
+        registry: &talechime::Registry,
+        source: &mut TransferSource,
+        endpoint: String,
+        fallback_from: Option<&'static str>,
+    ) -> anyhow::Result<()> {
         let mut tasks = self.tasks.borrow_mut();
         let task = tasks
             .get_mut(self.key)
@@ -109,9 +124,8 @@ impl ConfirmedTransfer<'_> {
             .ok_or(PlanChanged)?;
         source.endpoint = Some(endpoint);
         source.fallback_from = fallback_from;
-        task.kind = TaskKind::Download(next.downloads().clone(), source.clone());
-        *registry = next;
-        Ok(plan.with_automatic_weight_sources(fallback_from.is_none()))
+        task.kind = TaskKind::Download(registry.downloads().clone(), source.clone());
+        Ok(())
     }
 }
 
@@ -138,7 +152,8 @@ async fn run_transfer(
         _ => DownloadProvider::Other,
     };
     // Forwarding belongs to this task and drops with cancellation.
-    let forward = progress::forward(rx, |resource, mut metrics| {
+    let forward = progress::forward(rx, |resource, mut metrics, summary| {
+        source.observation.merge(summary);
         if let Some(activity) = &mut metrics.activity {
             activity.switched = source.fallback_from.is_some();
             activity.platform.get_or_insert(provider);

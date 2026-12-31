@@ -208,6 +208,16 @@ pub(crate) enum DownloadStrategy {
 }
 
 impl DownloadStrategy {
+    /// Stable analytics dimension. Never serialize the configuration as event data.
+    pub(crate) fn kind(&self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Official => "official",
+            Self::Mirror { .. } => "mirror",
+            Self::Custom { .. } => "custom",
+        }
+    }
+
     pub(crate) fn automatic(&self) -> bool {
         matches!(self, Self::Auto)
     }
