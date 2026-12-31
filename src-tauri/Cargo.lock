@@ -1309,7 +1309,7 @@ dependencies = [
 [[package]]
 name = "candle-core"
 version = "0.11.1"
-source = "git+https://github.com/yexiyue/candle?rev=02188fcc002560363e4cd549eb734ac95790dff4#02188fcc002560363e4cd549eb734ac95790dff4"
+source = "git+https://github.com/yexiyue/candle?rev=9d8617ea724b4cb0d057433cdb1de20e757c53e6#9d8617ea724b4cb0d057433cdb1de20e757c53e6"
 dependencies = [
  "accelerate-src",
  "byteorder",
@@ -1339,7 +1339,7 @@ dependencies = [
 [[package]]
 name = "candle-metal-kernels"
 version = "0.11.1"
-source = "git+https://github.com/yexiyue/candle?rev=02188fcc002560363e4cd549eb734ac95790dff4#02188fcc002560363e4cd549eb734ac95790dff4"
+source = "git+https://github.com/yexiyue/candle?rev=9d8617ea724b4cb0d057433cdb1de20e757c53e6#9d8617ea724b4cb0d057433cdb1de20e757c53e6"
 dependencies = [
  "block2 0.6.2",
  "half",
@@ -1354,7 +1354,7 @@ dependencies = [
 [[package]]
 name = "candle-nn"
 version = "0.11.1"
-source = "git+https://github.com/yexiyue/candle?rev=02188fcc002560363e4cd549eb734ac95790dff4#02188fcc002560363e4cd549eb734ac95790dff4"
+source = "git+https://github.com/yexiyue/candle?rev=9d8617ea724b4cb0d057433cdb1de20e757c53e6#9d8617ea724b4cb0d057433cdb1de20e757c53e6"
 dependencies = [
  "candle-core",
  "candle-metal-kernels",
@@ -1371,7 +1371,7 @@ dependencies = [
 [[package]]
 name = "candle-transformers"
 version = "0.11.1"
-source = "git+https://github.com/yexiyue/candle?rev=02188fcc002560363e4cd549eb734ac95790dff4#02188fcc002560363e4cd549eb734ac95790dff4"
+source = "git+https://github.com/yexiyue/candle?rev=9d8617ea724b4cb0d057433cdb1de20e757c53e6#9d8617ea724b4cb0d057433cdb1de20e757c53e6"
 dependencies = [
  "byteorder",
  "candle-core",

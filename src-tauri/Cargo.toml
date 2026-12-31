@@ -126,10 +126,10 @@ talechime = { path = "../../talechime/crates/talechime", default-features = fals
 # 0.11.1 而不是 talechime 依赖的 fork（见 talechime/Cargo.toml 与其
 # docs/legal/candle/SOURCE.md）。
 [patch.crates-io]
-candle-core = { git = "https://github.com/yexiyue/candle", rev = "02188fcc002560363e4cd549eb734ac95790dff4", package = "candle-core" }
-candle-nn = { git = "https://github.com/yexiyue/candle", rev = "02188fcc002560363e4cd549eb734ac95790dff4", package = "candle-nn" }
-candle-transformers = { git = "https://github.com/yexiyue/candle", rev = "02188fcc002560363e4cd549eb734ac95790dff4", package = "candle-transformers" }
-candle-metal-kernels = { git = "https://github.com/yexiyue/candle", rev = "02188fcc002560363e4cd549eb734ac95790dff4", package = "candle-metal-kernels" }
+candle-core = { git = "https://github.com/yexiyue/candle", rev = "9d8617ea724b4cb0d057433cdb1de20e757c53e6", package = "candle-core" }
+candle-nn = { git = "https://github.com/yexiyue/candle", rev = "9d8617ea724b4cb0d057433cdb1de20e757c53e6", package = "candle-nn" }
+candle-transformers = { git = "https://github.com/yexiyue/candle", rev = "9d8617ea724b4cb0d057433cdb1de20e757c53e6", package = "candle-transformers" }
+candle-metal-kernels = { git = "https://github.com/yexiyue/candle", rev = "9d8617ea724b4cb0d057433cdb1de20e757c53e6", package = "candle-metal-kernels" }
 
 
 # Model inventory verifies multi-GB Hub blobs even in development. Keep the
