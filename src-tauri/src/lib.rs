@@ -16,6 +16,7 @@ mod desktop_window;
 mod diagnostics;
 mod download_sources;
 mod engine;
+mod file_drop;
 mod generation;
 mod jobs;
 mod llm;
@@ -26,6 +27,7 @@ mod prosody;
 mod request_registry;
 mod setup;
 mod storage;
+mod support_cache;
 mod telemetry;
 mod timestamp;
 mod tts_routing;
@@ -239,6 +241,11 @@ desktop_commands![
     desktop_updates::desktop_update_intent,
     desktop_updates::desktop_update_request_install,
     desktop_updates::desktop_update_install,
+    file_drop::take_support_images,
+    support_cache::support_cache_generation,
+    support_cache::save_support_image,
+    support_cache::load_support_image,
+    support_cache::clear_support_session,
     desktop_window::desktop_platform,
     desktop_window::window_close_context,
     desktop_window::confirm_window_close,
@@ -425,6 +432,7 @@ pub fn run() {
                 );
             },
         )
+        .manage(file_drop::Dropped::default())
         .manage(desktop_window::WindowLifecycle::default())
         .manage(desktop_updates::UpdateState::default())
         .manage(engine::removal::Confirmations::default())

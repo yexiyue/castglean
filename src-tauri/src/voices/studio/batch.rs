@@ -1,40 +1,18 @@
 //! One-shot grants from native drop events. IPC never accepts filesystem paths.
 use super::{StagedReferenceAudio, StudioState, reference, store::Store};
+use crate::file_drop::Dropped;
 use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
-    time::{Duration, Instant},
 };
 use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
 
-pub(super) const MAX_FILES: usize = 8;
+pub(super) const MAX_FILES: usize = crate::file_drop::MAX_FILES;
 pub(super) const MAX_BYTES: usize = 100 * 1024 * 1024;
-#[derive(Default)]
-pub(crate) struct Dropped(Mutex<Option<(Instant, Vec<PathBuf>)>>);
-impl Dropped {
-    pub(crate) fn remember(&self, paths: &[PathBuf]) {
-        if let Ok(mut pending) = self.0.lock() {
-            *pending = Some((
-                Instant::now(),
-                paths.iter().take(MAX_FILES + 1).cloned().collect(),
-            ));
-        }
-    }
-    fn take(&self) -> Result<Vec<PathBuf>, String> {
-        self.0
-            .lock()
-            .map_err(|_| "unavailable")?
-            .take()
-            .filter(|(at, _)| at.elapsed() < Duration::from_secs(5))
-            .map(|(_, paths)| paths)
-            .ok_or_else(|| "expired".into())
-    }
-}
-
 // The slot covers the picker as well as decoding. A late cancel cannot
 // interrupt a different drop, even when the original caller has gone away.
 struct Import {
@@ -288,7 +266,7 @@ mod tests {
     }
 
     #[test]
-    fn bounded_input_rejects_decoded_expansion_and_expired_grants() {
+    fn bounded_input_rejects_decoded_expansion() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("sample.wav");
         let wav =
@@ -322,8 +300,5 @@ mod tests {
         assert!(reference::import_duration(&damaged, &cancel).is_err());
         cancel.store(true, Ordering::Release);
         assert!(reference::import_duration(&wav, &cancel).is_err());
-        let dropped = Dropped::default();
-        *dropped.0.lock().unwrap() = Some((Instant::now() - Duration::from_secs(6), vec![path]));
-        assert!(dropped.take().is_err());
     }
 }

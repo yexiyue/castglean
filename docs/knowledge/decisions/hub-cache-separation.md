@@ -1,5 +1,7 @@
 # Hub 缓存与应用数据分离
 
+2026-12-31 更新。应用缓存现包括[反馈图片](../../../openspec/changes/add-support-images/validation.md)。匿名历史没有可用的用户附件地址，清理会失去本机预览，无法从文件名还原原图。存储管理清理当前生效的缓存根，断开仅清理可识别的本机会话。旧目录不迁移，切换前可先清理。
+
 2026-12-26 更新。下文 11 月关于不提供删除的决定已由[单模型回收提案](../../../openspec/changes/add-model-removal/proposal.md)替代。应用缓存清理仍不涉及 Hub。设计和合成有时是同一资源的两个入口，确认时必须展示另一入口，完成后通过同一事件序号更新两行。不同资源共用的编解码器则必须保留。见[身份映射](../../../src-tauri/src/engine/designs.rs)、[删除命令](../../../src-tauri/src/engine/removal.rs)及[验证清单](../../../openspec/changes/add-model-removal/tasks.md)。
 
 2026-12-26 补充。五类本地模型均由 TaleChime 解析共享 Hub 缓存，应用负责下载确认与任务恢复。见[资源归属](../plans/local-model-boundaries.md)。

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createSupportClient, type SupportClient } from "@/lib/support/client";
-import type { Message, Ticket } from "@/lib/support/model";
+import { UploadError } from "@/lib/support/images";
+import { appendSent, type Message, type Ticket } from "@/lib/support/model";
 import {
   forgetSession,
   readSession,
@@ -10,6 +11,8 @@ import {
 import { useSupportPoll } from "./use-support-poll";
 
 type View = "inbox" | "new" | "forget" | { id: string; sent?: Message[] };
+type Draft = { text: string; images: File[] };
+const emptyDraft: Draft = { text: "", images: [] };
 type Client = SupportClient | "unavailable" | null;
 
 function restore(project: string): Client {
@@ -25,8 +28,8 @@ export function useSupportInbox(project: string | null) {
   const [client, setClient] = useState<Client>(null);
   const [tickets, setTickets] = useState<Ticket[]>();
   const [view, setView] = useState<View | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [error, setError] = useState<"storage" | "send">();
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [error, setError] = useState<"storage" | "send" | "upload">();
   const [sending, setSending] = useState(false);
   const pending = useRef<AbortController | null>(null);
 
@@ -58,7 +61,14 @@ export function useSupportInbox(project: string | null) {
   const connected = client === "unavailable" ? null : client;
   const thread = typeof view === "object" ? view : null;
   const key = thread?.id ?? "new";
-  const text = drafts[key] ?? "";
+  const { images, text } = drafts[key] ?? emptyDraft;
+  function updateDraft(change: Partial<Draft>) {
+    setError(undefined);
+    setDrafts((current) => ({
+      ...current,
+      [key]: { ...(current[key] ?? emptyDraft), ...change },
+    }));
+  }
   const active = project && connected && !sending && !thread;
   const interval = view ? 15_000 : 60_000;
   const loadTickets = useCallback(
@@ -87,53 +97,70 @@ export function useSupportInbox(project: string | null) {
     [client, navigate],
   );
 
-  function forget() {
-    if (!project) return;
-    try {
-      forgetSession(project);
-      reset(null);
-    } catch {
-      setError("storage");
-    }
-  }
-
-  async function send() {
-    if (!project || pending.current || !text.trim() || client === "unavailable")
-      return;
-    let api = client;
-    if (!api) {
-      try {
-        api = createSupportClient(project, startSession(project));
-        setClient(api);
-      } catch {
-        setError("storage");
-        return;
-      }
-    }
+  async function runExclusive(
+    failure: "storage" | "send",
+    action: (signal: AbortSignal) => Promise<void>,
+  ) {
+    if (pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
     setSending(true);
     setError(undefined);
     try {
-      const receipt = await api.send(
-        thread?.id ?? null,
-        text,
-        controller.signal,
-      );
-      if (controller.signal.aborted) return;
-      setDrafts((current) => ({ ...current, [key]: "" }));
-      setView({
-        id: receipt.ticketId,
-        sent: [...(thread?.sent ?? []), receipt.sent],
-      });
-    } catch {
-      if (!controller.signal.aborted) setError("send");
+      await action(controller.signal);
+    } catch (error) {
+      if (!controller.signal.aborted)
+        setError(error instanceof UploadError ? "upload" : failure);
     } finally {
       if (pending.current === controller) {
         pending.current = null;
         setSending(false);
       }
     }
+  }
+
+  async function forget() {
+    if (!project) return;
+    await runExclusive("storage", async (signal) => {
+      if (connected && !(await connected.clearImages()))
+        throw new Error("Image cleanup failed");
+      if (signal.aborted) return;
+      // A different window may have replaced the session during cleanup.
+      if (connected && !connected.ownsSession(readSession(project))) {
+        reset(restore(project));
+        return;
+      }
+      forgetSession(project);
+      reset(null);
+    });
+  }
+
+  async function send() {
+    if (
+      !project ||
+      (!text.trim() && !images.length) ||
+      client === "unavailable"
+    )
+      return;
+    await runExclusive("send", async (signal) => {
+      let api = client;
+      if (!api) {
+        try {
+          api = createSupportClient(project, startSession(project));
+          setClient(api);
+        } catch {
+          setError("storage");
+          return;
+        }
+      }
+      const receipt = await api.send(thread?.id ?? null, text, signal, images);
+      if (signal.aborted) return;
+      updateDraft(emptyDraft);
+      setView({
+        id: receipt.ticketId,
+        sent: appendSent(thread?.sent ?? [], receipt.sent),
+      });
+    });
   }
 
   return {
@@ -151,10 +178,9 @@ export function useSupportInbox(project: string | null) {
     storageUnavailable: client === "unavailable",
     connected,
     error,
-    setText(value: string) {
-      setError(undefined);
-      setDrafts((current) => ({ ...current, [key]: value }));
-    },
+    images,
+    setImages: (images: File[]) => updateDraft({ images }),
+    setText: (text: string) => updateDraft({ text }),
   };
 }
 export type SupportInbox = ReturnType<typeof useSupportInbox>;

@@ -255,7 +255,7 @@ pub(crate) fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent
     crate::voices::studio::listen::on_event(window, event);
     if window.label() == "main"
         && let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event
-        && let Some(drop) = window.try_state::<crate::voices::studio::batch::Dropped>()
+        && let Some(drop) = window.try_state::<crate::file_drop::Dropped>()
     {
         drop.remember(paths);
     }

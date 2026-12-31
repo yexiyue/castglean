@@ -201,3 +201,33 @@ it("separates local AI failures from commands, cancellation and host failure rep
     restore,
   );
 });
+
+it("routes native drops to feedback only inside the composer and never imports behind it", () => {
+  const book = vi.fn();
+  const images = vi.fn();
+  const closest = vi.fn().mockReturnValue(true);
+  const elementFromPoint = vi.fn(() => ({ closest }));
+  vi.stubGlobal("document", { querySelector: () => true, elementFromPoint });
+  vi.stubGlobal("window", { devicePixelRatio: 2 });
+  host.drag.mockResolvedValue(vi.fn());
+  render(() => {
+    useDragImport(book);
+    useDragImport(images, "support");
+  });
+  const stops = effects.map((effect) => effect());
+  function drop() {
+    for (const [handler] of host.drag.mock.calls)
+      handler({
+        payload: { type: "drop", paths: ["a.png"], position: { x: 40, y: 80 } },
+      });
+  }
+  drop();
+  expect(elementFromPoint).toHaveBeenCalledWith(20, 40);
+  expect(images).toHaveBeenCalledTimes(1);
+  expect(book).not.toHaveBeenCalled();
+  closest.mockReturnValue(null);
+  drop();
+  expect(images).toHaveBeenCalledTimes(1);
+  expect(book).not.toHaveBeenCalled();
+  for (const stop of stops) stop?.();
+});

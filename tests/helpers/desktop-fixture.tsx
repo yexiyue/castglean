@@ -412,7 +412,30 @@ if (params.get("fixture") === "desktop") {
   let hasResidue = params.has("residue");
   let removalPlans = 0;
   let partialRemoval = params.has("partialRemoval");
+  // Simulate the native cache across reloads. Never record image bytes in the IPC trace.
+  const imagePrefix = "fixture.support.image.";
+  let generation = 0;
+  function clearImages(scope = "") {
+    generation++;
+    const keys = Object.keys(sessionStorage).filter((key) => key.startsWith(imagePrefix + scope));
+    for (const key of keys) sessionStorage.removeItem(key);
+    return keys.length;
+  }
   mockIPC((command, args) => {
+    if (command === "support_cache_generation") return generation;
+    if (command === "save_support_image") {
+      if (generation !== args.generation || params.has("cacheSaveFails")) return false;
+      sessionStorage.setItem(imagePrefix + args.scope + "." + args.key, args.encoded);
+      return true;
+    }
+    if (command === "load_support_image") {
+      return sessionStorage.getItem(imagePrefix + args.scope + "." + args.key);
+    }
+    if (command === "clear_support_session") {
+      if (params.has("cacheClearFails")) return false;
+      clearImages(args.scope + ".");
+      return true;
+    }
     window.fixture.calls.push({ command, args });
     if (command === "has_model_residue") return hasResidue;
     if (command === "plan_model_removal") {
@@ -1651,7 +1674,7 @@ if (params.get("fixture") === "desktop") {
       return engineSettingsView();
     }
     if (command === "storage_locations") return { active_data: "/synthetic/data", active_cache: "/synthetic/app-cache", default_data: "/synthetic/data", default_cache: "/synthetic/app-cache" };
-    if (command === "clear_application_cache" && params.has("storageFixture")) return 2;
+    if (command === "clear_application_cache" && params.has("storageFixture")) return 2 + clearImages();
     if (command === "plugin:dialog|open" && params.has("storageFixture")) return window.fixture.cancelDirectory ? null : "/synthetic/new-data";
     if (command === "get_storage_status") return { cache_dir: "/synthetic/cache", available_bytes: 10000000000 };
     if ((args?.backend === "design" && args.model === engines[0]?.id) ||

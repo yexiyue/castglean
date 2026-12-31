@@ -10,9 +10,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
 import type { SupportInbox } from "@/hooks/use-support-inbox";
-import { messageLimit } from "@/lib/support/model";
+import { Composer } from "./support-composer";
 import { SupportThread } from "./support-thread";
 
 function History({ inbox }: { inbox: SupportInbox }) {
@@ -97,49 +96,6 @@ function History({ inbox }: { inbox: SupportInbox }) {
   );
 }
 
-function Composer({ inbox }: { inbox: SupportInbox }) {
-  const { t } = useLingui();
-  const isNew = inbox.screen === "new";
-  const action = isNew ? t`发送反馈` : t`发送回复`;
-  return (
-    <div className="grid gap-2 px-5 py-4">
-      <Textarea
-        aria-label={t`反馈内容`}
-        maxLength={messageLimit}
-        className={
-          isNew ? "max-h-48 min-h-28 resize-none" : "max-h-28 resize-none"
-        }
-        value={inbox.text}
-        disabled={inbox.sending}
-        onChange={(e) => inbox.setText(e.target.value)}
-        placeholder={
-          isNew ? t`描述遇到的问题，或告诉我们你的建议…` : t`补充信息或回复…`
-        }
-      />
-      {inbox.error && (
-        <p role="alert" className="text-sm text-destructive">
-          {inbox.error === "storage" ? (
-            <Trans>无法保存本机会话，消息未发送。请检查存储权限。</Trans>
-          ) : (
-            <Trans>无法确认送达，请先查看对话记录再重试。</Trans>
-          )}
-        </p>
-      )}
-      <div className="flex items-center justify-between">
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {inbox.text.length} / {messageLimit}
-        </span>
-        <Button
-          disabled={inbox.sending || !inbox.text.trim()}
-          onClick={() => void inbox.send()}
-        >
-          {inbox.sending ? t`发送中…` : action}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 export function SupportDialog({ inbox }: { inbox: SupportInbox }) {
   const { t } = useLingui();
   const { screen, thread, connected, sending, navigate } = inbox;
@@ -157,6 +113,7 @@ export function SupportDialog({ inbox }: { inbox: SupportInbox }) {
       }}
     >
       <DialogContent
+        data-support-dialog=""
         scrollable="standard"
         className={thread ? "h-[min(36rem,80dvh)]" : undefined}
         showCloseButton={!sending}
@@ -183,9 +140,15 @@ export function SupportDialog({ inbox }: { inbox: SupportInbox }) {
           <>
             <DialogBody>
               <DialogDescription>
-                <Trans>
-                  断开后，本机将无法再查看这些对话，未发送的草稿也会清空。开发团队仍保留已收到的消息。
-                </Trans>
+                {inbox.storageUnavailable ? (
+                  <Trans>
+                    无法识别本机会话。断开后，请在存储管理中清理残留的反馈图片。开发团队仍保留已收到的消息。
+                  </Trans>
+                ) : (
+                  <Trans>
+                    断开后，本机将无法再查看这些对话，并会清空草稿和本次会话的图片缓存。开发团队仍保留已收到的消息。
+                  </Trans>
+                )}
               </DialogDescription>
               {inbox.error && (
                 <p role="alert">
@@ -194,10 +157,18 @@ export function SupportDialog({ inbox }: { inbox: SupportInbox }) {
               )}
             </DialogBody>
             <DialogFooter>
-              <Button variant="outline" onClick={() => navigate("inbox")}>
+              <Button
+                disabled={sending}
+                variant="outline"
+                onClick={() => navigate("inbox")}
+              >
                 <Trans>取消</Trans>
               </Button>
-              <Button variant="destructive" onClick={inbox.forget}>
+              <Button
+                disabled={sending}
+                variant="destructive"
+                onClick={inbox.forget}
+              >
                 <Trans>确认断开</Trans>
               </Button>
             </DialogFooter>
@@ -223,8 +194,8 @@ export function SupportDialog({ inbox }: { inbox: SupportInbox }) {
               sent={thread.sent}
               acknowledge={inbox.acknowledge}
             />
-            <div className="max-h-[52%] overflow-y-auto border-t">
-              <Composer inbox={inbox} />
+            <div className="max-h-[65%] overflow-y-auto border-t">
+              <Composer key={thread.id} inbox={inbox} />
             </div>
           </>
         )}

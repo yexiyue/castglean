@@ -21,9 +21,15 @@ async function mockRelease(page) {
   await page.route("https://*.i.posthog.com/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
-    const body = request.postDataJSON();
+
     const path = url.pathname.split("/widget/").at(-1);
     server.calls.push(path);
+    if (path === "attachments") {
+      (server.uploads ??= []).push(request.postDataBuffer().toString("latin1"));
+      if (server.rejectUpload) return route.fulfill({status:429});
+      return route.fulfill({json:{id:crypto.randomUUID()}});
+    }
+    const body = request.postDataJSON();
     if (path.endsWith("/config"))
       return route.fulfill({ json: { conversations: { enabled: true, token: "test-only" } } });
     const widget = body?.widget_session_id ?? url.searchParams.get("widget_session_id");
@@ -41,12 +47,15 @@ async function mockRelease(page) {
       };
       const message = {
         id: String(server.sent.length),
-        content: body.message,
+        attachments: (body.attachment_ids ?? []).map((_, i) => ({
+          name: `image-${i + 1}.png`, content_type: "image/png",
+        })),
+        content: [body.message, ...(body.attachment_ids ?? []).map((_, i) => `image-${i+1}.png`)].filter(Boolean).join("\n\n"),
         created_at: new Date().toISOString(),
         author_type: "customer",
       };
       ticket.messages.push(message);
-      ticket.last_message = body.message;
+      ticket.last_message = message.content;
       server.tickets.set(id, ticket);
       return route.fulfill({
         json: { message_id: message.id, ticket_id: id, created_at: message.created_at },
@@ -140,6 +149,7 @@ test("two-way feedback survives reload without analytics; read and disconnect ar
   await button(page, "取消").click();
   await button(page, "断开本机").click();
   await button(page, "确认断开").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.reload();
   await trigger(page).click();
   await expect(button(page, "发送反馈")).toBeVisible();
@@ -160,6 +170,10 @@ test("ticket drafts and delayed reads never cross conversations", async ({ page 
     await button(page, "发送反馈").click();
     await expect(page.getByRole("log").getByText(text)).toBeVisible();
     await field.fill(text + "草稿");
+    if (text === "第一条") {
+      await imageEvent(field, "paste");
+      await expect(button(page, "预览图片 1")).toBeVisible();
+    }
     await button(page, "返回反馈列表").click();
     if (text === "第一条") await button(page, "新建反馈").click();
   }
@@ -170,10 +184,12 @@ test("ticket drafts and delayed reads never cross conversations", async ({ page 
   });
   await page.getByText("第一条", { exact: true }).click();
   await expect(field).toHaveValue("第一条草稿");
+  await expect(button(page, "预览图片 1")).toBeVisible();
   await button(page, "返回反馈列表").click();
   await page.getByText("第二条", { exact: true }).click();
   finish();
   await expect(field).toHaveValue("第二条草稿");
+  await expect(button(page, "预览图片 1")).toHaveCount(0);
   await expect(page.getByRole("log")).toHaveText(/第二条/);
   await expect(page.getByRole("log")).not.toContainText("第一条");
 });
@@ -208,12 +224,15 @@ test("disconnect in another window revokes the active thread and draft", async (
   await button(page, "发送反馈").click();
   await expect(page.getByRole("log")).toContainText("第一台设备");
   await field.fill("仅本次会话可见");
+  await imageEvent(field, "paste");
+  await expect(button(page, "预览图片 1")).toBeVisible();
   const other = await page.context().newPage();
   await mockRelease(other);
   await other.goto(about);
   await trigger(other).click();
   await button(other, "断开本机").click();
   await button(other, "确认断开").click();
+  await expect(other.getByRole("dialog")).toHaveCount(0);
   await other.close();
   await expect(page.getByRole("dialog")).toBeHidden();
   await trigger(page).click();
@@ -264,4 +283,238 @@ test("a blurred window does not mark a new reply read when the log scrolls", asy
     window.dispatchEvent(new Event("focus"));
   });
   await expect.poll(() => server.reads).toEqual([first]);
+});
+
+async function imageEvent(field, kind) {
+  await field.evaluate(async (el, event) => {
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#0e5666";
+    ctx.fillRect(0, 0, 300, 150);
+    ctx.fillStyle = "white";
+    ctx.font = "32px sans-serif";
+    ctx.fillText("QA 7319", 70, 90);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([blob], "private-name.png", { type: "image/png" }));
+    el.dispatchEvent(
+      event === "paste"
+        ? new ClipboardEvent(event, { clipboardData: transfer, bubbles: true, cancelable: true })
+        : new DragEvent(event, { dataTransfer: transfer, bubbles: true, cancelable: true }),
+    );
+  }, kind);
+}
+
+test("paste, inspect, drop, retry and reply with images alone", async ({ page }, info) => {
+  const server = await mockRelease(page);
+  await page.setViewportSize({ width: 1024, height: 680 });
+  await page.goto(about);
+  await trigger(page).click();
+  const field = page.getByRole("textbox", { name: "反馈内容" });
+  await imageEvent(field, "paste");
+  await button(page, "预览图片 1").click();
+  await expect(page.getByRole("dialog", { name: "预览图片 1" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(button(page, "发送反馈")).toBeEnabled();
+  await imageEvent(field, "drop");
+  await button(page, "移除图片 1").click();
+  await expect(button(page, "预览图片 2")).toHaveCount(0);
+  await field.fill("设备检测");
+  await page.keyboard.press("Escape");
+  await trigger(page).click();
+  await expect(button(page, "预览图片 1")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("images.png") });
+  expect(server.calls).toEqual([]);
+  server.rejectUpload = true;
+  await button(page, "发送反馈").click();
+  await expect(page.getByRole("alert")).toContainText("图片上传失败");
+  expect(server.sent).toEqual([]);
+  expect(await cachedFiles(page)).toHaveLength(0);
+  expect(server.uploads[0]).not.toContain("private-name");
+  await expect(field).toHaveValue("设备检测");
+  server.rejectUpload = false;
+  await button(page, "发送反馈").click();
+  await expect(page.getByRole("log")).toContainText("image-1.png");
+  expect(server.uploads[1]).toContain(server.sent[0].widget_session_id);
+  expect(server.sent[0].attachment_ids).toHaveLength(1);
+  await expect(page.getByRole("log").locator("img")).toHaveCount(1);
+  await expect(button(page, "发送回复")).toBeDisabled();
+  await imageEvent(field, "paste");
+  await button(page, "发送回复").click();
+  await expect.poll(() => server.sent.length).toBe(2);
+  expect(server.sent[1]).toMatchObject({ message: "", ticket_id: first });
+  await expect(page.getByRole("log").getByText("image-1.png", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("private-name");
+});
+
+test("small English dialog validates picked files before sending", async ({ page }, info) => {
+  const server = await mockRelease(page);
+  await page.setViewportSize({ width: 600, height: 450 });
+  await page.goto(about + "&locale=en&theme=dark");
+  await button(page, "Feedback").click();
+  const input = page.locator("[data-support-composer] input[type=file]");
+  await input.setInputFiles({
+    name: "broken.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("not png"),
+  });
+  await expect(page.getByRole("alert")).toContainText("valid images");
+  const valid = { name: "test.png", mimeType: "image/png", buffer: await page.screenshot() };
+  await input.setInputFiles(Array(6).fill(valid));
+  await expect(button(page, "Send feedback")).toBeDisabled();
+  await input.setInputFiles(Array(5).fill(valid));
+  await expect(button(page, "Preview image 5")).toBeVisible();
+  await expect(button(page, "Send feedback")).toBeInViewport();
+  await page.screenshot({ path: info.outputPath("images-dark.png") });
+  expect(server.calls).toEqual([]);
+});
+
+test("team inline images survive reload, open in place and reject untrusted sources", async ({
+  page,
+}, info) => {
+  const server = await mockRelease(page);
+  await page.setViewportSize({ width: 1024, height: 680 });
+  await page.goto(about);
+  await trigger(page).click();
+  await page.getByRole("textbox", { name: "反馈内容" }).fill("如何设置？");
+  await button(page, "发送反馈").click();
+  await expect(page.getByRole("log")).toContainText("如何设置？");
+  const png = await page.getByRole("dialog").screenshot();
+  const ticket = server.tickets.get(first);
+  const media = "https://us-media.posthog.com/uploaded_media/";
+  const touches = [];
+  await page.route("https://us-media.posthog.com/**", (route) => {
+    touches.push(route.request().url());
+    expect(route.request().headers().referer).toBeUndefined();
+    return route.request().url() === media + first
+      ? route.fulfill({ contentType: "image/png", body: png })
+      : route.fulfill({ status: 404 });
+  });
+  await page.route("https://tracker.invalid/**", (route) => {
+    touches.push(route.request().url());
+    return route.abort();
+  });
+  const img = (src) => ({ type: "image", attrs: { src } });
+  ticket.messages.push({
+    id: "team1",
+    author_type: "support",
+    content: "请按图操作",
+    created_at: new Date().toISOString(),
+    rich_content: {
+      type: "doc",
+      content: [img(media + first), img("https://tracker.invalid/a.png"), img(media + second)],
+    },
+    attachments: [{ name: "example.png", content_type: "image/png" }],
+  });
+  ticket.last_message = "请按图操作";
+  await page.reload();
+  await trigger(page).click();
+  await page.getByText("请按图操作").click();
+  const log = page.getByRole("log");
+  await expect(log).toContainText("example.png");
+  await expect(log).toContainText("图片无法加载");
+  await expect(log).toContainText("此图片无法在当前会话中查看");
+  await expect(log.locator("img")).toHaveCount(1);
+  await expect.poll(() => log.locator("img").evaluate((el) => el.naturalWidth)).toBeGreaterThan(0);
+  await page.screenshot({ path: info.outputPath("team.png") });
+  await log.getByRole("button", { name: "预览图片 1" }).click();
+  await expect(page.getByRole("dialog", { name: "预览图片 1" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(log).toBeVisible();
+  expect(new Set(touches)).toEqual(new Set([media + first, media + second]));
+});
+
+async function cachedFiles(page) {
+  return page.evaluate(() =>
+    Object.keys(sessionStorage).filter((key) => key.startsWith("fixture.support.image.")),
+  );
+}
+
+test("sent images survive reopening and reload until cache cleanup or disconnect", async ({page}, info) => {
+  const server = await mockRelease(page);
+  await page.setViewportSize({ width: 1024, height: 680 });
+  await page.goto(about);
+  await trigger(page).click();
+  const field = page.getByRole("textbox", {name:"反馈内容"});
+  await field.fill("音色预览");
+  await imageEvent(field, "paste");
+  await button(page, "发送反馈").click();
+  const log = page.getByRole("log");
+  const preview = log.getByRole("button", {name:"预览图片 1"});
+  await expect(preview).toBeVisible();
+  expect(await cachedFiles(page)).toHaveLength(1);
+  await button(page,"返回反馈列表").click();
+  await page.getByRole("button", { name: /音色预览/ }).click();
+  await expect(preview).toBeVisible();
+  await page.reload();
+  await trigger(page).click();
+  await page.getByRole("button", { name: /音色预览/ }).click();
+  await expect(preview).toBeVisible();
+  await expect.poll(() => log.locator("img").evaluate((img) => img.naturalWidth)).toBe(300);
+  await page.screenshot({path:info.outputPath("restored.png")});
+  await preview.click();
+  await expect(page.getByRole("dialog", {name:"预览图片 1"})).toBeVisible();
+  await page.goto("/settings?section=storage&fixture=desktop&storageFixture=1&analyticsOff=1");
+  await button(page, "清理应用缓存").click();
+  await expect(page.getByText("已清理 3 项缓存。")).toBeVisible();
+  expect(await cachedFiles(page)).toHaveLength(0);
+  await page.screenshot({path:info.outputPath("cleared.png")});
+  await page.goto(about);
+  await trigger(page).click();
+  await page.getByRole("button", { name: /音色预览/ }).click();
+  await expect(log).toContainText("image-1.png");
+  await expect(preview).toHaveCount(0);
+  await imageEvent(field, "paste");
+  await button(page, "发送回复").click();
+  await expect(preview).toBeVisible();
+  expect(await cachedFiles(page)).toHaveLength(1);
+  await button(page, "返回反馈列表").click();
+  await button(page, "断开本机").click();
+  await button(page, "确认断开").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await cachedFiles(page)).toHaveLength(0);
+  expect(server.sent).toHaveLength(2);
+});
+
+test("failed storage never retries a sent image or claims a failed disconnect", async ({page}) => {
+  const server = await mockRelease(page);
+  await page.goto(about + "&cacheSaveFails&cacheClearFails");
+  await trigger(page).click();
+  await imageEvent(page.getByRole("textbox", {name:"反馈内容"}), "paste");
+  await button(page, "发送反馈").click();
+  await expect(page.getByRole("log")).toContainText("image-1.png");
+  expect(await cachedFiles(page)).toHaveLength(0);
+  await button(page, "返回反馈列表").click();
+  await button(page, "断开本机").click();
+  await button(page, "确认断开").click();
+  await expect(page.getByRole("alert")).toContainText("断开失败");
+  await button(page,"取消").click();
+  await page.getByText("image-1.png", {exact:true}).click();
+  await expect(page.getByRole("log")).toContainText("image-1.png");
+  await expect(page.getByRole("log").locator("img")).toHaveCount(0);
+  expect(server.sent).toHaveLength(1);
+});
+
+test("an unreadable session can disconnect without claiming to remove unidentifiable images", async ({ page }) => {
+  await mockRelease(page);
+  await page.goto(about);
+  await trigger(page).click();
+  await imageEvent(page.getByRole("textbox", {name:"反馈内容"}), "paste");
+  await button(page, "发送反馈").click();
+  await expect(page.getByRole("log")).toContainText("image-1.png");
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((key) => key.startsWith("castglean.support."));
+    localStorage.setItem(key, "broken");
+  });
+  await page.reload();
+  await trigger(page).click();
+  await button(page, "断开本机").click();
+  await expect(page.getByRole("dialog")).toContainText("清理残留的反馈图片");
+  await button(page, "确认断开").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await cachedFiles(page)).toHaveLength(1);
+  await page.goto("/settings?section=storage&fixture=desktop&storageFixture=1&analyticsOff=1");
+  await button(page, "清理应用缓存").click();
+  await expect(page.getByText("已清理 3 项缓存。")).toBeVisible();
+  expect(await cachedFiles(page)).toHaveLength(0);
 });

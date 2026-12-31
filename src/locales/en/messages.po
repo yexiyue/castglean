@@ -3820,7 +3820,7 @@ msgstr "Blind comparison"
 #~ msgid "反馈（选填）"
 #~ msgstr "Feedback (optional)"
 
-#: src/components/support/support-dialog.tsx
+#: src/components/support/support-composer.tsx
 msgid "反馈内容"
 msgstr "Your feedback"
 
@@ -3860,7 +3860,7 @@ msgstr "Start a new comparison"
 msgid "发送"
 msgstr "Send"
 
-#: src/components/support/support-dialog.tsx
+#: src/components/support/support-composer.tsx
 msgid "发送中…"
 msgstr "Sending…"
 
@@ -3868,11 +3868,11 @@ msgstr "Sending…"
 msgid "发送助手消息"
 msgstr "Send assistant message"
 
-#: src/components/support/support-dialog.tsx
+#: src/components/support/support-composer.tsx
 msgid "发送反馈"
 msgstr "Send feedback"
 
-#: src/components/support/support-dialog.tsx
+#: src/components/support/support-composer.tsx
 msgid "发送回复"
 msgstr "Send reply"
 
@@ -4423,6 +4423,10 @@ msgstr "Play selection"
 msgid "回复已排队，尚未发送"
 msgstr "Reply queued, not sent yet"
 
+#: src/components/support/support-composer.tsx
+msgid "回复或粘贴截图…"
+msgstr "Reply or paste a screenshot…"
+
 #: src/components/voices/listen/window.tsx
 msgid "回工作室"
 msgstr "Back to studio"
@@ -4450,6 +4454,14 @@ msgstr "Rule fallback"
 #: src/components/onboarding/setup-wizard.tsx
 #~ msgid "国内镜像"
 #~ msgstr "China mirror"
+
+#: src/components/support/support-composer.tsx
+msgid "图片上传失败，消息未发送。请稍后重试。"
+msgstr "Image upload failed. Your message was not sent. Try again later."
+
+#: src/components/support/support-picture.tsx
+msgid "图片无法加载"
+msgstr "Image failed to load"
 
 #: src/components/models/model-center.tsx
 msgid "在「本书音频设置」中开启「自动朗读风格」，让支持的预置音色按情绪朗读旁白和台词。分析角色归属时，大语言模型也可按需查询情绪。"
@@ -6265,8 +6277,13 @@ msgstr "Deleted {0, plural, one {# recording version} other {# recording version
 
 #. placeholder {0}: cacheFeedback.items
 #: src/components/settings/engine-storage-settings.tsx
-msgid "已清理 {0} 项：旧试听临时文件和设备校准数据。"
-msgstr "Cleared {0} items: stale audition temp files and device calibration data."
+#~ msgid "已清理 {0} 项：旧试听临时文件和设备校准数据。"
+#~ msgstr "Cleared {0} items: stale audition temp files and device calibration data."
+
+#. placeholder {0}: cacheFeedback.items
+#: src/components/settings/engine-storage-settings.tsx
+msgid "已清理 {0} 项缓存。"
+msgstr "Cache items cleared: {0}."
 
 #: src/components/settings/llm-settings.tsx
 msgid "已清理旧密钥"
@@ -8002,8 +8019,12 @@ msgid "描述未保存，请检查存储位置后重试。"
 msgstr "The description was not saved. Check the storage location and try again."
 
 #: src/components/support/support-dialog.tsx
-msgid "描述遇到的问题，或告诉我们你的建议…"
-msgstr "Describe a problem or share a suggestion…"
+#~ msgid "描述遇到的问题，或告诉我们你的建议…"
+#~ msgstr "Describe a problem or share a suggestion…"
+
+#: src/components/support/support-composer.tsx
+msgid "描述遇到的问题，或粘贴、拖入截图…"
+msgstr "Describe the issue, or paste or drop a screenshot…"
 
 #: src/components/assistant-ui/tools/tool-presentation.ts
 msgid "提交候选方案"
@@ -8789,8 +8810,12 @@ msgid "断句设置读取失败。"
 msgstr "Could not load the sentence splitting setting."
 
 #: src/components/support/support-dialog.tsx
-msgid "断开后，本机将无法再查看这些对话，未发送的草稿也会清空。开发团队仍保留已收到的消息。"
-msgstr "This device will lose access to these conversations and all unsent drafts. The team will keep messages you’ve already sent."
+msgid "断开后，本机将无法再查看这些对话，并会清空草稿和本次会话的图片缓存。开发团队仍保留已收到的消息。"
+msgstr "Disconnecting removes access to these conversations on this device and clears your drafts and cached images for this session. The team keeps messages already received."
+
+#: src/components/support/support-dialog.tsx
+#~ msgid "断开后，本机将无法再查看这些对话，未发送的草稿也会清空。开发团队仍保留已收到的消息。"
+#~ msgstr "This device will lose access to these conversations and all unsent drafts. The team will keep messages you’ve already sent."
 
 #: src/components/support/support-dialog.tsx
 msgid "断开失败，请检查存储权限。"
@@ -9011,7 +9036,7 @@ msgstr "Could not save your listening position. Installation stopped. Try again.
 msgid "无法保存更新，请检查磁盘空间和写入权限。"
 msgstr "Could not save the update. Check disk space and write permissions."
 
-#: src/components/support/support-dialog.tsx
+#: src/components/support/support-composer.tsx
 msgid "无法保存本机会话，消息未发送。请检查存储权限。"
 msgstr "Couldn’t save the session. Check storage permissions before sending."
 
@@ -9145,7 +9170,7 @@ msgstr "Could not confirm automatic casting permission. Refresh the voice librar
 msgid "无法确认这些文件可以安全删除。请检查模型缓存目录。"
 msgstr "Can’t verify that these files are safe to delete. Check the model cache folder."
 
-#: src/components/support/support-dialog.tsx
+#: src/components/support/support-composer.tsx
 msgid "无法确认送达，请先查看对话记录再重试。"
 msgstr "Delivery unconfirmed. Check your conversation history before retrying."
 
@@ -9164,6 +9189,10 @@ msgstr "Could not assign voices automatically"
 #: src/components/models/model-center.tsx
 #~ msgid "无法获取资源准备计划，请关闭后重试。"
 #~ msgstr "Could not load the resource preparation plan. Close this dialog and try again."
+
+#: src/components/support/support-dialog.tsx
+msgid "无法识别本机会话。断开后，请在存储管理中清理残留的反馈图片。开发团队仍保留已收到的消息。"
+msgstr "This session could not be identified. After disconnecting, clear any remaining feedback images in Storage. The team keeps messages already received."
 
 #: src/lib/voice-messages.ts
 msgid "无法读写音色文件，请检查磁盘和文件权限。"
@@ -12330,6 +12359,10 @@ msgstr "Manuscript display"
 #~ msgid "此回复已中断，内容尚未完成。"
 #~ msgstr "This reply was interrupted and is incomplete."
 
+#: src/components/support/support-thread.tsx
+msgid "此图片无法在当前会话中查看"
+msgstr "Image unavailable in this conversation"
+
 #: src/components/analysis/boundary-editor.tsx
 msgid "此处显示片段开头，后续原文保留。"
 msgstr "Only the beginning is shown here. The remaining source is preserved."
@@ -12813,6 +12846,10 @@ msgstr "Add reference version"
 msgid "添加参考音频"
 msgstr "Add reference audio"
 
+#: src/components/support/support-composer.tsx
+msgid "添加图片"
+msgstr "Add images"
+
 #: src/components/voices/library-voice-editor.tsx
 msgid "添加声音特征描述，便于配音匹配…"
 msgstr "Add voice traits to help casting matches…"
@@ -12881,8 +12918,12 @@ msgid "清理旧密钥"
 msgstr "Clean up old keys"
 
 #: src/components/settings/engine-storage-settings.tsx
-msgid "清理旧试听临时文件与设备校准数据；模型、音色与当前试听不受影响。"
-msgstr "Clears old audition temp files and device calibration data; models, voices, and the current audition are untouched."
+#~ msgid "清理旧试听临时文件与设备校准数据；模型、音色与当前试听不受影响。"
+#~ msgstr "Clears old audition temp files and device calibration data; models, voices, and the current audition are untouched."
+
+#: src/components/settings/engine-storage-settings.tsx
+msgid "清理旧试听文件、设备校准数据和反馈图片缓存。清理后，你发送的图片只显示文件名。模型、音色与当前试听不受影响。"
+msgstr "Clear old preview files, device calibration data, and cached feedback images. Only filenames will remain for images you sent. Models, voices, and active previews are unaffected."
 
 #: src/components/projects/listening-storage.tsx
 msgid "清理范围"
@@ -13796,6 +13837,10 @@ msgstr "Remove source reference"
 #: src/components/voices/reference-recording-form.tsx
 #~ msgid "移除参考音频"
 #~ msgstr "Remove reference audio"
+
+#: src/components/support/support-composer.tsx
+msgid "移除图片 {index}"
+msgstr "Remove image {index}"
 
 #: src/components/settings/llm-connection-dialog.tsx
 msgid "移除密钥，改用无密钥连接"
@@ -14746,8 +14791,8 @@ msgid "获取音色包（{0}/{1}）"
 msgstr "Getting voice bundles ({0}/{1})"
 
 #: src/components/support/support-dialog.tsx
-msgid "补充信息或回复…"
-msgstr "Write a reply…"
+#~ msgid "补充信息或回复…"
+#~ msgstr "Write a reply…"
 
 #: src/components/projects/workspace-assistant-composer.tsx
 #~ msgid "补充说明的接收者"
@@ -15664,6 +15709,10 @@ msgstr "The request did not finish. Existing analyses and edits are kept."
 msgid "请求超时，请稍后重试。"
 msgstr "Request timed out. Try again later."
 
+#: src/components/support/support-composer.tsx
+msgid "请添加可打开的图片，最多 5 张，每张不超过 10 MB。"
+msgstr "Choose up to 5 valid images, no more than 10 MB each."
+
 #: src/components/settings/desktop-update-settings.tsx
 #~ msgid "请等待制作任务结束，再安装更新。"
 #~ msgstr "Wait for the production tasks to finish before installing the update."
@@ -15829,6 +15878,14 @@ msgstr "Select a model"
 #: src/components/projects/design-candidates.tsx
 msgid "请选择绑定目标"
 msgstr "Select a binding target"
+
+#: src/components/support/support-composer.tsx
+msgid "请遮挡敏感信息。发送后，图片会缓存在本机，可在存储管理中清理。"
+msgstr "Hide sensitive information. Sent images are cached on this device. You can clear them in Storage."
+
+#: src/components/support/support-composer.tsx
+#~ msgid "请遮挡敏感信息。重开对话后，你发送的图片只显示文件名。"
+#~ msgstr "Hide sensitive details. When you reopen this chat, your images appear as file names only."
 
 #: src/components/voices/voice-library.tsx
 msgid "请重新读取模型资源目录。"
@@ -18562,6 +18619,10 @@ msgstr "Preset voices, voice-pack import and voice creation rely on local models
 #: src/components/voices/voice-library.tsx
 msgid "预置音色读取失败"
 msgstr "Could not load preset voices"
+
+#: src/components/support/support-picture.tsx
+msgid "预览图片 {index}"
+msgstr "Preview image {index}"
 
 #: src/lib/voice-messages.ts
 msgid "预览已失效，请重新检查音色包。"

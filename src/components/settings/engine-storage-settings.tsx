@@ -158,14 +158,14 @@ export function EngineStorageSettings({
             </FieldTitle>
             <FieldDescription>
               <Trans>
-                清理旧试听临时文件与设备校准数据；模型、音色与当前试听不受影响。
+                清理旧试听文件、设备校准数据和反馈图片缓存。清理后，你发送的图片只显示文件名。模型、音色与当前试听不受影响。
               </Trans>
             </FieldDescription>
             {typeof cacheFeedback === "object" && "kind" in cacheFeedback && (
               <FieldDescription role="status">
                 {/* 清理回执展示真实回收条目数；0 项也是诚实结果 */}
                 {cacheFeedback.items > 0
-                  ? t`已清理 ${cacheFeedback.items} 项：旧试听临时文件和设备校准数据。`
+                  ? t`已清理 ${cacheFeedback.items} 项缓存。`
                   : t`没有需要清理的缓存。`}
               </FieldDescription>
             )}

@@ -23,6 +23,7 @@ cc = "1.10"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+base64 = "0.22.1"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 talechime-ort = { path = "../../talechime/crates/talechime-ort" }
 ag-ui = { version = "=1.0.0", default-features = false }

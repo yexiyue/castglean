@@ -28,7 +28,7 @@ v0.3.7 使用 [TaleChime 预编译引擎](../knowledge/decisions/parallel-gpu-bu
 
 [收听与设备分析](../../openspec/changes/measure-listening-activation/validation.md)分别统计生成、实际开播和到达章末，记录设备能力与实际合成设备。引导与通用设置提供独立的匿名使用分析和错误报告开关。
 
-[应用内反馈](../../openspec/changes/add-in-app-feedback/design.md)入口在共享侧栏底部。应用内支持匿名文本工单、本机历史、未读提示和追问。草稿随窗口会话保存，断开本机需确认。「设置 → 关于」保留公开的 GitHub Issues。
+[应用内反馈](../../openspec/changes/add-in-app-feedback/design.md)入口在共享侧栏底部。应用内支持匿名工单、本机历史、未读提示和追问。[开发版](../../openspec/changes/add-support-images/validation.md)可在新建和追问时粘贴、拖入或选择图片，发送前可放大、移除。重开工单时，本机缓存命中的已发送图片和客服发来的可信内嵌图都能放大查看。用户图片缓存上限为 200 MiB，可从存储管理清理。草稿随窗口会话保存，断开本机需确认。「设置 → 关于」保留公开的 GitHub Issues。
 
 书籍试听和章节生成共用中文断句设置。Qwen、VoxCPM、Nano、Kokoro、MOSS Realtime、OmniVoice、IndexTTS 和 CosyVoice3 可在相同声音和风格下连续朗读，可在模型中心的分析模型中下载或移除 WeTTS Baker，默认在需要拆分的中文长句上预测停顿。未安装、预测失败或无安全候选时使用规则，选择「仅用规则」后不调用 WeTTS。音色中心的快速试听保留引擎原生断句。进度展示实际阶段，详情区分预测、语气标注、传入的指令和沿用的音频。见[安装及声音策略](../knowledge/decisions/narration-boundaries.md)。
 

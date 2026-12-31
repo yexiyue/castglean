@@ -1,5 +1,14 @@
 import { z } from "zod";
 import { US_INGEST } from "@/lib/posthog-config";
+import { supportImageCache } from "./cache";
+import {
+  customerImageSlots,
+  imageTypes,
+  maxImageBytes,
+  maxImages,
+  replyPictures,
+  UploadError,
+} from "./images";
 import { type Message, messageLimit, type Ticket } from "./model";
 import type { SupportSession } from "./session";
 
@@ -32,9 +41,14 @@ function messageAuthor(type: string): Message["author"] {
 const message = z.object({
   id: z.string().min(1),
   author_type: z.string(),
-  content: z.string(),
+  content: z
+    .string()
+    .nullish()
+    .transform((text) => text ?? ""),
   created_at: timestamp,
   is_private: z.boolean().optional(),
+  rich_content: z.unknown().optional(),
+  attachments: z.unknown().optional(),
 });
 const inboxPage = z.object({ results: z.array(ticket), count: z.number() });
 const threadPage = z.object({
@@ -43,6 +57,7 @@ const threadPage = z.object({
   has_more: z.boolean(),
   unread_count: z.number(),
 });
+const uploadReceipt = z.object({ id: z.guid() });
 const receipt = z.object({
   ticket_id: ticketId,
   message_id: z.string().min(1),
@@ -63,7 +78,10 @@ async function json(
 ): Promise<unknown> {
   const response = await fetch(url, {
     ...init,
-    signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
+    signal: AbortSignal.any([
+      signal,
+      AbortSignal.timeout(init?.body instanceof FormData ? 45000 : 12000),
+    ]),
     credentials: "omit",
     referrerPolicy: "no-referrer",
     redirect: "error",
@@ -76,11 +94,12 @@ async function json(
 // Public PostHog widget protocol. The regular analytics SDK would also attach
 // the project URL, analytics identity and session context.
 export function createSupportClient(project: string, session: SupportSession) {
+  const cache = supportImageCache(project, session);
   let token: string | undefined;
   async function request(
     path: string,
     signal: AbortSignal,
-    data?: Record<string, unknown>,
+    data?: Record<string, unknown> | FormData,
   ) {
     if (!token) {
       const config = await json(
@@ -91,15 +110,18 @@ export function createSupportClient(project: string, session: SupportSession) {
     }
     const url = new URL(`${US_INGEST}/api/conversations/v1/widget/${path}`);
     const headers = new Headers({ "X-Conversations-Token": token });
+    let body: FormData | string | undefined;
     if (!data) url.searchParams.set("widget_session_id", session.widget);
-    else headers.set("Content-Type", "application/json");
+    else if (data instanceof FormData) body = data;
+    else {
+      headers.set("Content-Type", "application/json");
+      body = JSON.stringify({ ...data, widget_session_id: session.widget });
+    }
     try {
       return await json(url.href, signal, {
         method: data ? "POST" : "GET",
         headers,
-        body: data
-          ? JSON.stringify({ ...data, widget_session_id: session.widget })
-          : undefined,
+        body,
       });
     } catch (error) {
       if (!signal.aborted) token = undefined;
@@ -107,7 +129,38 @@ export function createSupportClient(project: string, session: SupportSession) {
     }
   }
 
+  async function uploadImages(images: File[], signal: AbortSignal) {
+    const ids: string[] = [];
+    const names: string[] = [];
+    try {
+      for (const image of images) {
+        signal.throwIfAborted();
+        const body = new FormData();
+        body.set("widget_session_id", session.widget);
+        const name = `image-${ids.length + 1}.${image.type.split("/")[1]}`;
+        body.set("file", image, name);
+        const upload = uploadReceipt.parse(
+          await request("attachments", signal, body),
+        );
+        if (ids.includes(upload.id)) throw new UploadError();
+        ids.push(upload.id);
+        names.push(name);
+      }
+    } catch {
+      throw new UploadError();
+    }
+    return { ids, names };
+  }
+
   return {
+    cachedImage: cache.load,
+    clearImages: cache.clear,
+    ownsSession(current: SupportSession | null) {
+      return (
+        current?.widget === session.widget &&
+        current.contact === session.contact
+      );
+    },
     async tickets(signal: AbortSignal) {
       const items: Ticket[] = [];
       while (true) {
@@ -134,6 +187,9 @@ export function createSupportClient(project: string, session: SupportSession) {
               id: row.id,
               author: messageAuthor(row.author_type),
               text: row.content,
+              ...(row.author_type === "customer"
+                ? { imageSlots: customerImageSlots(row.attachments) }
+                : replyPictures(row.rich_content, row.attachments)),
               createdAt: row.created_at,
             });
         }
@@ -148,23 +204,51 @@ export function createSupportClient(project: string, session: SupportSession) {
         after = next;
       }
     },
-    async send(id: string | null, text: string, signal: AbortSignal) {
+    async send(
+      id: string | null,
+      text: string,
+      signal: AbortSignal,
+      images: File[] = [],
+    ) {
       const content = text.trim();
-      if (!content || text.length > messageLimit)
+      if (
+        (!content && !images.length) ||
+        text.length > messageLimit ||
+        images.length > maxImages ||
+        images.some(
+          (f) =>
+            !f.size ||
+            f.size > maxImageBytes ||
+            !imageTypes.split(",").includes(f.type),
+        )
+      )
         throw new Error("Invalid message");
+      const ticket = ticketId.nullable().parse(id);
+      const generation = images.length ? await cache.generation() : null;
+      const { ids, names } = await uploadImages(images, signal);
+      signal.throwIfAborted();
       const result = receipt.parse(
         await request("message", signal, {
           message: content,
-          ticket_id: ticketId.nullable().parse(id),
+          ...(ids.length ? { attachment_ids: ids } : {}),
+          ticket_id: ticket,
           distinct_id: session.contact,
           traits: { name: null, email: null },
         }),
       );
       if (id && result.ticket_id !== id) throw new Error("Unexpected ticket");
+      if (generation !== null && !signal.aborted)
+        await cache.save(
+          result.ticket_id,
+          result.message_id,
+          images,
+          generation,
+        );
       const sent: Message = {
         id: result.message_id,
         author: "me",
-        text: content,
+        ...(images.length ? { pictures: images } : {}),
+        text: [content, names.join("\n")].filter(Boolean).join("\n\n"),
         createdAt: result.created_at,
       };
       return { ticketId: result.ticket_id, sent };

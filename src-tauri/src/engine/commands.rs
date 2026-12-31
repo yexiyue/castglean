@@ -103,7 +103,7 @@ pub(crate) async fn update_engine_settings(
         })
 }
 
-/// 清理当前生效的应用校准缓存及失去租约的旧试听会话。
+/// 清理当前生效的校准、过期试听和反馈图片缓存。
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn clear_application_cache(

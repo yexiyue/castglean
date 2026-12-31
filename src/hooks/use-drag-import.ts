@@ -11,7 +11,7 @@ import { desktop } from "@/lib/local-projects";
  */
 export function useDragImport(
   onDrop: (paths: string[]) => void,
-  category: "import_error" | "clone_error" = "import_error",
+  category: "import_error" | "clone_error" | "support" = "import_error",
 ) {
   const [dragging, setDragging] = useState(false);
   const onDropRef = useRef(onDrop);
@@ -24,7 +24,27 @@ export function useDragImport(
     let unlisten: (() => void) | undefined;
     void getCurrentWebview()
       .onDragDropEvent((event) => {
+        if (disposed) return;
         const payload = event.payload;
+        // The feedback dialog owns the drop while open. Never also import
+        // the same files into a book or a voice behind it.
+        if (category === "support") {
+          if (
+            payload.type === "leave" ||
+            !document
+              .elementFromPoint(
+                payload.position.x / window.devicePixelRatio,
+                payload.position.y / window.devicePixelRatio,
+              )
+              ?.closest("[data-support-composer]")
+          ) {
+            setDragging(false);
+            return;
+          }
+        } else if (document.querySelector("[data-support-dialog]")) {
+          setDragging(false);
+          return;
+        }
         if (payload.type === "enter" || payload.type === "over") {
           setDragging(true);
           return;
@@ -37,7 +57,7 @@ export function useDragImport(
         else unlisten = stop;
       })
       .catch((error) => {
-        if (!disposed && !isCancellation(error))
+        if (!disposed && category !== "support" && !isCancellation(error))
           reportFrontendFault(category, error);
       });
     return () => {

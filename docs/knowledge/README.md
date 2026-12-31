@@ -44,6 +44,8 @@
 
 [设备来源与收听漏斗](decisions/listening-analytics.md)说明跨端安装去重、采集覆盖与合成和收听的区别。2026-12-27 补充个人克隆音色的版本核验、七日窗口、重听、撤回和首版四项看板口径。
 
+[反馈图片与匿名历史](../../openspec/changes/add-support-images/validation.md)记录图片上传、后台原图核验、匿名用户上传与客服内嵌图的回看差异、本机缓存的隔离与清理，以及与导入页面共用原生拖放的边界。
+
 [匿名反馈与工单访问](../../openspec/changes/add-in-app-feedback/design.md)说明为何隔离客服身份与分析身份，以及[线上工单往返](../../openspec/changes/add-in-app-feedback/validation.md#线上工单往返)中发现的远端 GUID 校验差异与原生验证边界。
 
 [可变队列与收听位置](decisions/playback-bar-zones.md#2026-12-26-可变队列)记录制作排序、自动接播、定时与资源回收的边界。

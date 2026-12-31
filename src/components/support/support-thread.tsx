@@ -1,10 +1,48 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useSupportThread } from "@/hooks/use-support-thread";
 import type { SupportClient } from "@/lib/support/client";
 import type { Message } from "@/lib/support/model";
 import { cn } from "@/lib/utils";
+import { SupportPicture } from "./support-picture";
+
+// Only touch the LRU when the user scrolls near this attachment.
+function CachedPicture({
+  client,
+  ticket,
+  message,
+  index,
+}: {
+  client: SupportClient;
+  ticket: string;
+  message: string;
+  index: number;
+}) {
+  const marker = useRef<HTMLSpanElement>(null);
+  const [file, setFile] = useState<File | null>();
+  useEffect(() => {
+    if (!marker.current) return;
+    let disposed = false;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (disposed || !entries.some((entry) => entry.isIntersecting)) return;
+        observer.disconnect();
+        void client.cachedImage(ticket, message, index).then((image) => {
+          if (!disposed) setFile(image);
+        });
+      },
+      { rootMargin: "160px" },
+    );
+    observer.observe(marker.current);
+    return () => {
+      disposed = true;
+      observer.disconnect();
+    };
+  }, [client, ticket, message, index]);
+  if (file === undefined) return <span ref={marker} className="size-px" />;
+  return file ? <SupportPicture picture={file} index={index + 1} /> : null;
+}
 
 export function SupportThread({
   client,
@@ -30,7 +68,13 @@ export function SupportThread({
   );
   useLayoutEffect(() => {
     const el = pane.current;
-    if (el && atEnd && visible?.length) el.scrollTop = el.scrollHeight;
+    if (!el || !atEnd || !visible?.length) return;
+    const follow = () => {
+      el.scrollTop = el.scrollHeight;
+    };
+    follow();
+    el.addEventListener("load", follow, true);
+    return () => el.removeEventListener("load", follow, true);
   }, [atEnd, visible?.length]);
 
   return (
@@ -64,14 +108,43 @@ export function SupportThread({
                   })}
                 </time>
               </div>
-              <p
-                className={cn(
-                  "max-w-[88%] wrap-anywhere whitespace-pre-wrap select-text",
-                  mine && "rounded-lg bg-muted px-3 py-2",
-                )}
-              >
-                {item.text}
-              </p>
+              {item.text && (
+                <p
+                  className={cn(
+                    "max-w-[88%] wrap-anywhere whitespace-pre-wrap select-text",
+                    mine && "rounded-lg bg-muted px-3 py-2",
+                  )}
+                >
+                  {item.text}
+                </p>
+              )}
+              {item.pictures?.map((picture, i) => (
+                <SupportPicture
+                  key={typeof picture === "string" ? picture : picture.name}
+                  picture={picture}
+                  index={i + 1}
+                />
+              ))}
+              {mine &&
+                !item.pictures?.length &&
+                item.imageSlots?.map((index) => (
+                  <CachedPicture
+                    key={index}
+                    client={client}
+                    ticket={id}
+                    message={item.id}
+                    index={index}
+                  />
+                ))}
+              {item.unavailable?.map((name) => (
+                <p
+                  key={name}
+                  className="max-w-[88%] text-xs wrap-anywhere text-muted-foreground"
+                >
+                  {name && !item.text.includes(name) && <span>{name} · </span>}
+                  <Trans>此图片无法在当前会话中查看</Trans>
+                </p>
+              ))}
             </div>
           );
         })}

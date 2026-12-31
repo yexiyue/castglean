@@ -3820,7 +3820,7 @@ msgstr "双样本盲听"
 #~ msgid "反馈（选填）"
 #~ msgstr "反馈（选填）"
 
-#: src/components/support/support-dialog.tsx
+#: src/components/support/support-composer.tsx
 msgid "反馈内容"
 msgstr "反馈内容"
 
@@ -3860,7 +3860,7 @@ msgstr "发起新一轮盲听"
 msgid "发送"
 msgstr "发送"
 
-#: src/components/support/support-dialog.tsx
+#: src/components/support/support-composer.tsx
 msgid "发送中…"
 msgstr "发送中…"
 
@@ -3868,11 +3868,11 @@ msgstr "发送中…"
 msgid "发送助手消息"
 msgstr "发送助手消息"
 
-#: src/components/support/support-dialog.tsx
+#: src/components/support/support-composer.tsx
 msgid "发送反馈"
 msgstr "发送反馈"
 
-#: src/components/support/support-dialog.tsx
+#: src/components/support/support-composer.tsx
 msgid "发送回复"
 msgstr "发送回复"
 
@@ -4423,6 +4423,10 @@ msgstr "回听当前选段"
 msgid "回复已排队，尚未发送"
 msgstr "回复已排队，尚未发送"
 
+#: src/components/support/support-composer.tsx
+msgid "回复或粘贴截图…"
+msgstr "回复或粘贴截图…"
+
 #: src/components/voices/listen/window.tsx
 msgid "回工作室"
 msgstr "回工作室"
@@ -4450,6 +4454,14 @@ msgstr "回退到规则"
 #: src/components/onboarding/setup-wizard.tsx
 #~ msgid "国内镜像"
 #~ msgstr "国内镜像"
+
+#: src/components/support/support-composer.tsx
+msgid "图片上传失败，消息未发送。请稍后重试。"
+msgstr "图片上传失败，消息未发送。请稍后重试。"
+
+#: src/components/support/support-picture.tsx
+msgid "图片无法加载"
+msgstr "图片无法加载"
 
 #: src/components/models/model-center.tsx
 msgid "在「本书音频设置」中开启「自动朗读风格」，让支持的预置音色按情绪朗读旁白和台词。分析角色归属时，大语言模型也可按需查询情绪。"
@@ -6265,8 +6277,13 @@ msgstr "已清理 {0} 个录音版本。"
 
 #. placeholder {0}: cacheFeedback.items
 #: src/components/settings/engine-storage-settings.tsx
-msgid "已清理 {0} 项：旧试听临时文件和设备校准数据。"
-msgstr "已清理 {0} 项：旧试听临时文件和设备校准数据。"
+#~ msgid "已清理 {0} 项：旧试听临时文件和设备校准数据。"
+#~ msgstr "已清理 {0} 项：旧试听临时文件和设备校准数据。"
+
+#. placeholder {0}: cacheFeedback.items
+#: src/components/settings/engine-storage-settings.tsx
+msgid "已清理 {0} 项缓存。"
+msgstr "已清理 {0} 项缓存。"
 
 #: src/components/settings/llm-settings.tsx
 msgid "已清理旧密钥"
@@ -8002,8 +8019,12 @@ msgid "描述未保存，请检查存储位置后重试。"
 msgstr "描述未保存，请检查存储位置后重试。"
 
 #: src/components/support/support-dialog.tsx
-msgid "描述遇到的问题，或告诉我们你的建议…"
-msgstr "描述遇到的问题，或告诉我们你的建议…"
+#~ msgid "描述遇到的问题，或告诉我们你的建议…"
+#~ msgstr "描述遇到的问题，或告诉我们你的建议…"
+
+#: src/components/support/support-composer.tsx
+msgid "描述遇到的问题，或粘贴、拖入截图…"
+msgstr "描述遇到的问题，或粘贴、拖入截图…"
 
 #: src/components/assistant-ui/tools/tool-presentation.ts
 msgid "提交候选方案"
@@ -8789,8 +8810,12 @@ msgid "断句设置读取失败。"
 msgstr "断句设置读取失败。"
 
 #: src/components/support/support-dialog.tsx
-msgid "断开后，本机将无法再查看这些对话，未发送的草稿也会清空。开发团队仍保留已收到的消息。"
-msgstr "断开后，本机将无法再查看这些对话，未发送的草稿也会清空。开发团队仍保留已收到的消息。"
+msgid "断开后，本机将无法再查看这些对话，并会清空草稿和本次会话的图片缓存。开发团队仍保留已收到的消息。"
+msgstr "断开后，本机将无法再查看这些对话，并会清空草稿和本次会话的图片缓存。开发团队仍保留已收到的消息。"
+
+#: src/components/support/support-dialog.tsx
+#~ msgid "断开后，本机将无法再查看这些对话，未发送的草稿也会清空。开发团队仍保留已收到的消息。"
+#~ msgstr "断开后，本机将无法再查看这些对话，未发送的草稿也会清空。开发团队仍保留已收到的消息。"
 
 #: src/components/support/support-dialog.tsx
 msgid "断开失败，请检查存储权限。"
@@ -9011,7 +9036,7 @@ msgstr "无法保存收听位置，已停止安装。请重试。"
 msgid "无法保存更新，请检查磁盘空间和写入权限。"
 msgstr "无法保存更新，请检查磁盘空间和写入权限。"
 
-#: src/components/support/support-dialog.tsx
+#: src/components/support/support-composer.tsx
 msgid "无法保存本机会话，消息未发送。请检查存储权限。"
 msgstr "无法保存本机会话，消息未发送。请检查存储权限。"
 
@@ -9145,7 +9170,7 @@ msgstr "无法确认自动配音权限，请刷新音色库。"
 msgid "无法确认这些文件可以安全删除。请检查模型缓存目录。"
 msgstr "无法确认这些文件可以安全删除。请检查模型缓存目录。"
 
-#: src/components/support/support-dialog.tsx
+#: src/components/support/support-composer.tsx
 msgid "无法确认送达，请先查看对话记录再重试。"
 msgstr "无法确认送达，请先查看对话记录再重试。"
 
@@ -9164,6 +9189,10 @@ msgstr "无法自动分配音色"
 #: src/components/models/model-center.tsx
 #~ msgid "无法获取资源准备计划，请关闭后重试。"
 #~ msgstr "无法获取资源准备计划，请关闭后重试。"
+
+#: src/components/support/support-dialog.tsx
+msgid "无法识别本机会话。断开后，请在存储管理中清理残留的反馈图片。开发团队仍保留已收到的消息。"
+msgstr "无法识别本机会话。断开后，请在存储管理中清理残留的反馈图片。开发团队仍保留已收到的消息。"
 
 #: src/lib/voice-messages.ts
 msgid "无法读写音色文件，请检查磁盘和文件权限。"
@@ -12330,6 +12359,10 @@ msgstr "正文显示"
 #~ msgid "此回复已中断，内容尚未完成。"
 #~ msgstr "此回复已中断，内容尚未完成。"
 
+#: src/components/support/support-thread.tsx
+msgid "此图片无法在当前会话中查看"
+msgstr "此图片无法在当前会话中查看"
+
 #: src/components/analysis/boundary-editor.tsx
 msgid "此处显示片段开头，后续原文保留。"
 msgstr "此处显示片段开头，后续原文保留。"
@@ -12813,6 +12846,10 @@ msgstr "添加参考版本"
 msgid "添加参考音频"
 msgstr "添加参考音频"
 
+#: src/components/support/support-composer.tsx
+msgid "添加图片"
+msgstr "添加图片"
+
 #: src/components/voices/library-voice-editor.tsx
 msgid "添加声音特征描述，便于配音匹配…"
 msgstr "添加声音特征描述，便于配音匹配…"
@@ -12881,8 +12918,12 @@ msgid "清理旧密钥"
 msgstr "清理旧密钥"
 
 #: src/components/settings/engine-storage-settings.tsx
-msgid "清理旧试听临时文件与设备校准数据；模型、音色与当前试听不受影响。"
-msgstr "清理旧试听临时文件与设备校准数据；模型、音色与当前试听不受影响。"
+#~ msgid "清理旧试听临时文件与设备校准数据；模型、音色与当前试听不受影响。"
+#~ msgstr "清理旧试听临时文件与设备校准数据；模型、音色与当前试听不受影响。"
+
+#: src/components/settings/engine-storage-settings.tsx
+msgid "清理旧试听文件、设备校准数据和反馈图片缓存。清理后，你发送的图片只显示文件名。模型、音色与当前试听不受影响。"
+msgstr "清理旧试听文件、设备校准数据和反馈图片缓存。清理后，你发送的图片只显示文件名。模型、音色与当前试听不受影响。"
 
 #: src/components/projects/listening-storage.tsx
 msgid "清理范围"
@@ -13796,6 +13837,10 @@ msgstr "移除原文引用"
 #: src/components/voices/reference-recording-form.tsx
 #~ msgid "移除参考音频"
 #~ msgstr "移除参考音频"
+
+#: src/components/support/support-composer.tsx
+msgid "移除图片 {index}"
+msgstr "移除图片 {index}"
 
 #: src/components/settings/llm-connection-dialog.tsx
 msgid "移除密钥，改用无密钥连接"
@@ -14746,8 +14791,8 @@ msgid "获取音色包（{0}/{1}）"
 msgstr "获取音色包（{0}/{1}）"
 
 #: src/components/support/support-dialog.tsx
-msgid "补充信息或回复…"
-msgstr "补充信息或回复…"
+#~ msgid "补充信息或回复…"
+#~ msgstr "补充信息或回复…"
 
 #: src/components/projects/workspace-assistant-composer.tsx
 #~ msgid "补充说明的接收者"
@@ -15664,6 +15709,10 @@ msgstr "请求未完成，已有分析与修改保留。"
 msgid "请求超时，请稍后重试。"
 msgstr "请求超时，请稍后重试。"
 
+#: src/components/support/support-composer.tsx
+msgid "请添加可打开的图片，最多 5 张，每张不超过 10 MB。"
+msgstr "请添加可打开的图片，最多 5 张，每张不超过 10 MB。"
+
 #: src/components/settings/desktop-update-settings.tsx
 #~ msgid "请等待制作任务结束，再安装更新。"
 #~ msgstr "请等待制作任务结束，再安装更新。"
@@ -15829,6 +15878,14 @@ msgstr "请选择模型"
 #: src/components/projects/design-candidates.tsx
 msgid "请选择绑定目标"
 msgstr "请选择绑定目标"
+
+#: src/components/support/support-composer.tsx
+msgid "请遮挡敏感信息。发送后，图片会缓存在本机，可在存储管理中清理。"
+msgstr "请遮挡敏感信息。发送后，图片会缓存在本机，可在存储管理中清理。"
+
+#: src/components/support/support-composer.tsx
+#~ msgid "请遮挡敏感信息。重开对话后，你发送的图片只显示文件名。"
+#~ msgstr "请遮挡敏感信息。重开对话后，你发送的图片只显示文件名。"
 
 #: src/components/voices/voice-library.tsx
 msgid "请重新读取模型资源目录。"
@@ -18562,6 +18619,10 @@ msgstr "预置音色、音色包导入与音色创建依赖本机模型和文件
 #: src/components/voices/voice-library.tsx
 msgid "预置音色读取失败"
 msgstr "预置音色读取失败"
+
+#: src/components/support/support-picture.tsx
+msgid "预览图片 {index}"
+msgstr "预览图片 {index}"
 
 #: src/lib/voice-messages.ts
 msgid "预览已失效，请重新检查音色包。"

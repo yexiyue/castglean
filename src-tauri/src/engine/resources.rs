@@ -344,7 +344,8 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<Message>) {
                                 )?;
                                 let stale = crate::voices::studio::clear_stale_cache(&cache)?;
                                 let calibration = state.registry()?.clear_calibration_cache()?;
-                                Ok(u32::try_from(stale.saturating_add(calibration))
+                                let images = crate::support_cache::clear(&cache, None)?;
+                                Ok(u32::try_from(stale.saturating_add(calibration).saturating_add(images))
                                     .unwrap_or(u32::MAX))
                             })()
                             .inspect_err(|_| {

@@ -31,7 +31,6 @@ pub(crate) struct StudioState {
 impl StudioState {
     pub(crate) fn init(app: &tauri::AppHandle) -> anyhow::Result<()> {
         listen::init(app);
-        app.manage(batch::Dropped::default());
         app.manage(batch::Imports::default());
         app.manage(Self {
             store: Mutex::new(store::Store::new(crate::storage::cache(app))?),

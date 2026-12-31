@@ -173,6 +173,11 @@ export const commands = {
 	desktopUpdateIntent: (version: string, intent: UpdateIntent) => __TAURI_INVOKE<void>("desktop_update_intent", { version, intent }),
 	desktopUpdateRequestInstall: (revision: number) => __TAURI_INVOKE<null>("desktop_update_request_install", { revision }),
 	desktopUpdateInstall: (revision: number) => __TAURI_INVOKE<null>("desktop_update_install", { revision }),
+	takeSupportImages: () => __TAURI_INVOKE<string[]>("take_support_images"),
+	supportCacheGeneration: () => __TAURI_INVOKE<number>("support_cache_generation"),
+	saveSupportImage: (scope: string, key: string, generation: number, encoded: string) => __TAURI_INVOKE<boolean>("save_support_image", { scope, key, generation, encoded }),
+	loadSupportImage: (scope: string, key: string) => __TAURI_INVOKE<string | null>("load_support_image", { scope, key }),
+	clearSupportSession: (scope: string) => __TAURI_INVOKE<boolean>("clear_support_session", { scope }),
 	desktopPlatform: () => __TAURI_INVOKE<DesktopPlatform>("desktop_platform"),
 	windowCloseContext: () => __TAURI_INVOKE<WindowCloseContext>("window_close_context"),
 	/**  唯一确认出口。前端不获得 destroy / exit 权限，原生与自绘按钮共用此边界。 */
@@ -261,7 +266,7 @@ export const commands = {
 	unsubscribeModelResources: (subscription: number) => __TAURI_INVOKE<void>("unsubscribe_model_resources", { subscription }),
 	/**  路径只取宿主当前生效的配置，不接受前端任意路径。 */
 	openModelCache: () => __TAURI_INVOKE<null>("open_model_cache"),
-	/**  清理当前生效的应用校准缓存及失去租约的旧试听会话。 */
+	/**  清理当前生效的校准、过期试听和反馈图片缓存。 */
 	clearApplicationCache: () => __TAURI_INVOKE<number>("clear_application_cache"),
 	getEngineSettings: () => __TAURI_INVOKE<EngineSettingsView_Serialize>("get_engine_settings"),
 	updateEngineSettings: (settings: EngineSettingsChange_Deserialize, operationId: string) => __TAURI_INVOKE<EngineSettingsView_Serialize>("update_engine_settings", { settings, operationId }),
