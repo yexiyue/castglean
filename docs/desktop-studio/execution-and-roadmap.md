@@ -26,7 +26,7 @@
 
 2026-12-27 [运营项目](../../openspec/changes/operate-desktop-posthog/validation.md)已在 PostHog 配置 5 条指标告警、普通周报、8 个动态分群、工单响应期限和默认关闭的暂停开关。0.2.0 已完成源码映射上传和发布标注，客户端异常还原与远程暂停实际生效仍待单独验证。
 
-2026-12-31 开发版增加[反馈图片附件](../../openspec/changes/add-support-images/validation.md)。内部匿名工单已核验上传、后台原图、匿名历史和客服回图。本机已发送图片接入应用缓存清理，断开只清理当前会话。缓存行为由宿主单测和模拟桌面浏览器回归验证。各平台正式包的剪贴板和系统拖入仍需验收。
+2026-12-31，[v0.3.11](../../.github/release-notes/v0.3.11.md) 增加[反馈图片附件](../../openspec/changes/add-support-images/validation.md)。内部匿名工单已核验上传、后台原图、匿名历史和客服回图。本机已发送图片接入应用缓存清理，断开只清理当前会话。缓存行为由宿主单测和模拟桌面浏览器回归验证。各平台正式包的剪贴板和系统拖入仍需验收。
 
 2026-12-26 [应用内反馈](../../openspec/changes/add-in-app-feedback/validation.md)接入 PostHog Support，项目已启用自定义会话，单向问卷已停用。macOS 隔离调试窗口已验证线上工单收发、跨启动未读、追问、解决状态同步和断开。Windows 与正式安装包待验证。
 

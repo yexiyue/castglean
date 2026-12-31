@@ -61,7 +61,7 @@ macOS 应用使用临时签名，未经 Apple 公证。Windows 应用和安装�
 
 语音合成在本机完成，工程和录音也保存在本机。启用在线分析或助手后，相关文本会发送给你配置的服务商，可能产生费用。
 
-在「意见反馈」中点击发送，消息会通过 PostHog Support 交给开发团队。[开发版支持截图](openspec/changes/add-support-images/validation.md)，发送前请遮挡敏感内容。你发出的图片会缓存在本机，重开对话仍可放大查看。在「设置 → 存储管理 → 清理应用缓存」中清除后，只显示附件名。
+在「意见反馈」中点击发送，消息会通过 PostHog Support 交给开发团队。[v0.3.11 支持截图](openspec/changes/add-support-images/validation.md)，发送前请遮挡敏感内容。你发出的图片会缓存在本机，重开对话仍可放大查看。在「设置 → 存储管理 → 清理应用缓存」中清除后，只显示附件名。
 
 桌面发行版首次安装时默认开启匿名使用分析和自动错误报告，可在初始设置或「设置 → 通用设置」里分别关闭。自动上报不含书籍正文和录音。官网征得同意后才统计访问、试听和下载点击，可随时在[隐私与统计](https://yexiyue.github.io/taletwill/privacy/#analytics)撤回。网站偏好与桌面设置彼此独立。网站统计按标签页会话汇总，桌面按匿名安装汇总，两端不关联。[查看统计范围和撤回方式](docs/posthog-release.md#下载与首次收听)。
 
@@ -89,6 +89,7 @@ v0.3.9 增加[听声克隆和本地转写](.github/release-notes/v0.3.9.md)。�
 
 | 进度 | 功能 |
 | --- | --- |
+| [v0.3.11](.github/release-notes/v0.3.11.md) | 新建反馈和追问可粘贴、拖入或选择图片。可放大查看客服回图和本机缓存的已发送图片，缓存可从存储管理清理。 |
 | [v0.3.10](.github/release-notes/v0.3.10.md) | 首次设置和「设置 → 存储管理」共用[下载策略](docs/knowledge/decisions/download-sources.md)。默认自动，每次下载前检查官方、hf-mirror.com 与 hf-mirror.net，限流最多换源一次。匹配的文件可在魔搭、GitCode、魔乐间续传并校验。仅官方、指定镜像和自定义地址均固定来源。所有请求匿名。自定义源支持[同路径 HTTP 文件](docs/desktop-studio/download-task-design.md)，Xet 接收量和文件进度分开显示，校验独立计数，五秒无新进度只隐藏速度和剩余时间。开发与测试设备可在「设置 → 通用设置」开启[内部安装标记](docs/knowledge/decisions/internal-install-marking.md)。 |
 | 已发布 | [单章制作、重录与导出](.github/release-notes/v0.1.0.md)、[连播队列、收听记录和睡眠定时](.github/release-notes/v0.2.0.md)、[录音克隆、全书旁白与应用内更新](.github/release-notes/v0.3.0.md)、[Linux 版、Kokoro CUDA 加速与新版音色许可](.github/release-notes/v0.3.1.md) |
 | v0.3.9 | [听声克隆](openspec/changes/add-listen-and-clone/validation.md)从音色中心直接进入「音色克隆」，与「文字设计」独立。小窗统一录制电脑声音和麦克风，支持与导入文件混合追加，在工作室核对并按需选择试听模型，保存后打开对应音色详情。可选本机 Bandit v2 提取人声。各平台采集和实际克隆听感待验收。 |
