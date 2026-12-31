@@ -59,7 +59,7 @@ macOS 应用使用临时签名，未经 Apple 公证。Windows 应用和安装�
 
 语音合成在本机完成，工程和录音也保存在本机。启用在线分析或助手后，相关文本会发送给你配置的服务商，可能产生费用。
 
-桌面发行版首次安装时默认开启匿名使用分析和自动错误报告，可在初始设置或「设置 → 通用」里分别关闭。自动上报不含书籍正文和录音。官网征得同意后才统计访问、试听和下载点击，可随时在[隐私与统计](https://yexiyue.github.io/taletwill/privacy/#analytics)撤回。网站偏好与桌面设置彼此独立。网站统计按标签页会话汇总，桌面按匿名安装汇总，两端不关联。开发与测试设备可在「设置 → 通用」标记为内部测试安装，或设置 `TALETWILL_ANALYTICS_INTERNAL`，事件会带 `is_internal`，看板用 `is_internal != true` 排除。[查看统计范围和撤回方式](docs/posthog-release.md#下载与首次收听)。
+桌面发行版首次安装时默认开启匿名使用分析和自动错误报告，可在初始设置或「设置 → 通用」里分别关闭。自动上报不含书籍正文和录音。官网征得同意后才统计访问、试听和下载点击，可随时在[隐私与统计](https://yexiyue.github.io/taletwill/privacy/#analytics)撤回。网站偏好与桌面设置彼此独立。网站统计按标签页会话汇总，桌面按匿名安装汇总，两端不关联。[查看统计范围和撤回方式](docs/posthog-release.md#下载与首次收听)。
 
 ## 从源码运行
 
@@ -83,6 +83,7 @@ v0.3.9 增加[听声克隆和本地转写](.github/release-notes/v0.3.9.md)。�
 
 | 进度 | 功能 |
 | --- | --- |
+| 开发版 | 首次设置显示[下载源连通性与限流状态](docs/knowledge/decisions/download-sources.md)，社区镜像限流时可自动换源一次。开发与测试设备可在「设置 → 通用」开启[内部安装标记](docs/knowledge/decisions/internal-install-marking.md)。 |
 | 已发布 | [单章制作、重录与导出](.github/release-notes/v0.1.0.md)、[连播队列、收听记录和睡眠定时](.github/release-notes/v0.2.0.md)、[录音克隆、全书旁白与应用内更新](.github/release-notes/v0.3.0.md)、[Linux 版、Kokoro CUDA 加速与新版音色许可](.github/release-notes/v0.3.1.md) |
 | v0.3.9 | [听声克隆](openspec/changes/add-listen-and-clone/validation.md)从音色中心直接进入「音色克隆」，与「文字设计」独立。小窗统一录制电脑声音和麦克风，支持与导入文件混合追加，在工作室核对并按需选择试听模型，保存后打开对应音色详情。可选本机 Bandit v2 提取人声。各平台采集和实际克隆听感待验收。 |
 | v0.3.8 | [首听准备、自动配音与分析失败恢复](.github/release-notes/v0.3.8.md) |

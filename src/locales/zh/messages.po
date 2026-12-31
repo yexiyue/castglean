@@ -702,7 +702,7 @@ msgstr "HF 下载源"
 #~ msgid "Hugging Face Token（可选）"
 #~ msgstr "Hugging Face Token（可选）"
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "Hugging Face 端点"
 msgstr "Hugging Face 端点"
 
@@ -4438,7 +4438,7 @@ msgstr "基础检查通过"
 #~ msgid "填入服务商提供的模型 ID；显示名称可留空，留空时以 ID 显示。"
 #~ msgstr "填入服务商提供的模型 ID；显示名称可留空，留空时以 ID 显示。"
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "填写兼容 Hugging Face 接口的镜像地址。"
 msgstr "填写兼容 Hugging Face 接口的镜像地址。"
 
@@ -4845,7 +4845,7 @@ msgstr "官方来源"
 msgid "官方标识"
 msgstr "官方标识"
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "官方源"
 msgstr "官方源"
 
@@ -6783,6 +6783,10 @@ msgstr "当前模型需要 1 至 {limit} 秒的参考录音。请更换模型或
 #~ msgid "当前步骤尚无可用进度。"
 #~ msgstr "当前步骤尚无可用进度。"
 
+#: src/components/onboarding/setup-download-sources.tsx
+msgid "当前没有可用的下载源，模型下载会失败。请检查网络或使用自定义镜像。"
+msgstr "当前没有可用的下载源，模型下载会失败。请检查网络或使用自定义镜像。"
+
 #: src/components/projects/project-library.tsx
 #~ msgid "当前没有已采用的音频。先回到章节制作，生成并采用满意的候选。"
 #~ msgstr "当前没有已采用的音频。先回到章节制作，生成并采用满意的候选。"
@@ -6878,7 +6882,7 @@ msgstr "当前绑定 · 默认版本"
 msgid "当前绑定的音色不可用。"
 msgstr "当前绑定的音色不可用。"
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "当前网络不可达"
 msgstr "当前网络不可达"
 
@@ -7744,7 +7748,7 @@ msgstr "排除"
 msgid "推开窗，清晨的阳光正好落在桌上。我翻开昨天没读完的书，慢慢读了起来。"
 msgstr "推开窗，清晨的阳光正好落在桌上。我翻开昨天没读完的书，慢慢读了起来。"
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "推荐"
 msgstr "推荐"
 
@@ -11503,7 +11507,7 @@ msgstr "正在执行工具"
 #~ msgid "正在拼接整章"
 #~ msgstr "正在拼接整章"
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "正在探测连通性…"
 msgstr "正在探测连通性…"
 
@@ -13343,7 +13347,7 @@ msgstr "示例不含音频"
 msgid "示例工程仅供阅读；在真实工程中可管理角色与声音。"
 msgstr "示例工程仅供阅读；在真实工程中可管理角色与声音。"
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "社区镜像"
 msgstr "社区镜像"
 
@@ -13585,7 +13589,7 @@ msgstr "第 {number} 段"
 #~ msgid "第 {position} 个单元的音频格式与前面不一致"
 #~ msgstr "第 {position} 个单元的音频格式与前面不一致"
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "第三方公益镜像，下载请求会经过它。"
 msgstr "第三方公益镜像，下载请求会经过它。"
 
@@ -14268,11 +14272,12 @@ msgstr "自定义规则"
 msgid "自定义连接"
 msgstr "自定义连接"
 
+#: src/components/onboarding/setup-download-sources.tsx
 #: src/components/onboarding/setup-wizard.tsx
 msgid "自定义镜像"
 msgstr "自定义镜像"
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "自定义镜像地址"
 msgstr "自定义镜像地址"
 
@@ -14374,6 +14379,7 @@ msgid "表现力好"
 msgstr "表现力好"
 
 #. 下载源限流
+#: src/components/onboarding/setup-download-sources.tsx
 #: src/lib/models.ts
 msgid "被限流"
 msgstr "被限流"
@@ -16210,7 +16216,7 @@ msgstr "连接模型后，即可推荐或设计音色。"
 msgid "连接正在使用中，请等待任务结束后再试。"
 msgstr "连接正在使用中，请等待任务结束后再试。"
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "连接正常"
 msgstr "连接正常"
 
@@ -17539,7 +17545,7 @@ msgstr "需检查"
 #~ msgid "需要回答"
 #~ msgstr "需要回答"
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "需要能直接访问官方站点。"
 msgstr "需要能直接访问官方站点。"
 

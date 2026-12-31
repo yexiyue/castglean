@@ -9,7 +9,7 @@
 
 #### Scenario: CI 与脚本化验收
 - **WHEN** 以 `TALETWILL_ANALYTICS_INTERNAL=1` 启动应用
-- **THEN** 本进程的全部事件带 `is_internal=true`，设置页显示环境变量已强制标记且开关不可更改，偏好文件不被写入
+- **THEN** 本进程的全部事件带 `is_internal=true`，即使本地偏好也已开启，设置页仍显示环境变量已强制标记且开关不可更改，偏好文件不被写入
 
 #### Scenario: 普通安装
 - **WHEN** 未开启标记且未设置环境变量

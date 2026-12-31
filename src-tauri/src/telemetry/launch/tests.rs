@@ -54,7 +54,7 @@ async fn retry_after_restart_preserves_original_receipt_and_stops_on_success() {
     let original = timeout(Duration::from_secs(5), async {
         tokio::select! {
             value = receive(&listener, 429) => value,
-            _ = first.deliver(&config, ID, item, false) => panic!("missing launch"),
+            _ = first.deliver(&config, ID, item, || false) => panic!("missing launch"),
         }
     })
     .await
@@ -67,7 +67,7 @@ async fn retry_after_restart_preserves_original_receipt_and_stops_on_success() {
     let (retry, _) = timeout(Duration::from_secs(5), async {
         tokio::join!(
             receive(&listener, 200),
-            second.deliver(&config, ID, pending, false)
+            second.deliver(&config, ID, pending, || true)
         )
     })
     .await
@@ -78,6 +78,8 @@ async fn retry_after_restart_preserves_original_receipt_and_stops_on_success() {
     for field in ["uuid", "timestamp", "distinct_id", "event"] {
         assert_eq!(original[field], retry[field]);
     }
+    assert_eq!(original["properties"]["is_internal"], false);
+    assert_eq!(retry["properties"]["is_internal"], true);
     assert_eq!(retry["properties"]["app_version"], "0.3.0");
     assert_eq!(retry["properties"]["first_launch"], true);
     assert_eq!(retry["properties"]["cold_start_ms"], 42);
@@ -91,13 +93,17 @@ async fn transient_status_retries_and_permanent_error_stops() {
     let config = config(&listener.local_addr().unwrap().to_string());
     let delivery = Delivery::new(Some(dir.path().into()));
     let item = delivery.prepare(&config, ID, true, 0).unwrap();
+    let marked = std::cell::Cell::new(false);
     timeout(Duration::from_secs(8), async {
         tokio::join!(
             async {
-                let first = receive(&listener, 503).await;
+                let mut first = receive(&listener, 503).await;
+                assert_eq!(first["properties"]["is_internal"], false);
+                marked.set(true);
+                first["properties"]["is_internal"] = Value::Bool(true);
                 assert_eq!(first, receive(&listener, 400).await);
             },
-            delivery.deliver(&config, ID, item, false)
+            delivery.deliver(&config, ID, item, || marked.get())
         );
     })
     .await
@@ -112,7 +118,7 @@ async fn revocation_while_offline_prevents_replay() {
     let delivery = Delivery::new(Some(dir.path().into()));
     let item = delivery.prepare(&config, ID, true, 0).unwrap();
     let path = delivery.path.as_ref().unwrap();
-    tokio::join!(delivery.deliver(&config, ID, item, false), async {
+    tokio::join!(delivery.deliver(&config, ID, item, || false), async {
         timeout(Duration::from_secs(3), async {
             while delivery.prepare(&config, ID, false, 0).unwrap().attempts == 0 {
                 tokio::task::yield_now().await;

@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { classifyEndpointType } from "@/lib/telemetry";
 import {
   projectException,
   sanitizeErrorStack,
@@ -40,14 +39,6 @@ describe("telemetry privacy sanitization", () => {
     expect(sanitized).not.toContain("tauri://");
     expect(sanitized).toContain("<app>");
     expect(sanitized).toContain("<path>");
-  });
-
-  it("classifies HF endpoints without leaking custom hosts", () => {
-    expect(classifyEndpointType(null)).toBe("official");
-    expect(classifyEndpointType("")).toBe("official");
-    expect(classifyEndpointType("https://huggingface.co")).toBe("official");
-    expect(classifyEndpointType("https://hf-mirror.com")).toBe("mirror");
-    expect(classifyEndpointType("https://corp.internal/hf")).toBe("custom");
   });
 });
 

@@ -73,7 +73,8 @@ impl Report {
         owner: &str,
         internal: bool,
     ) {
-        let fields = self.attributes();
+        let mut fields = self.attributes();
+        fields.insert("is_internal".into(), json!(internal));
         let log = client
             .post(format!("{}/i/v1/logs", config.host))
             .bearer_auth(&config.api_key)

@@ -702,7 +702,7 @@ msgstr "HF download source"
 #~ msgid "Hugging Face Token（可选）"
 #~ msgstr "Hugging Face token (optional)"
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "Hugging Face 端点"
 msgstr "Hugging Face endpoint"
 
@@ -4438,7 +4438,7 @@ msgstr "Basic checks passed"
 #~ msgid "填入服务商提供的模型 ID；显示名称可留空，留空时以 ID 显示。"
 #~ msgstr "Enter the model ID from your provider. The display name is optional and falls back to the ID."
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "填写兼容 Hugging Face 接口的镜像地址。"
 msgstr "Enter the address of a mirror that speaks the Hugging Face API."
 
@@ -4845,7 +4845,7 @@ msgstr "Official source"
 msgid "官方标识"
 msgstr "Official ID"
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "官方源"
 msgstr "Official"
 
@@ -6783,6 +6783,10 @@ msgstr "This model needs 1 to {limit} seconds of reference audio. Switch models 
 #~ msgid "当前步骤尚无可用进度。"
 #~ msgstr "Progress is not yet available for this step."
 
+#: src/components/onboarding/setup-download-sources.tsx
+msgid "当前没有可用的下载源，模型下载会失败。请检查网络或使用自定义镜像。"
+msgstr "No download source is available. Model downloads will fail. Check your connection or use a custom mirror."
+
 #: src/components/projects/project-library.tsx
 #~ msgid "当前没有已采用的音频。先回到章节制作，生成并采用满意的候选。"
 #~ msgstr "No audio has been adopted yet. Return to chapter production to generate and choose a candidate."
@@ -6878,7 +6882,7 @@ msgstr "Current assignment · Default"
 msgid "当前绑定的音色不可用。"
 msgstr "The assigned voice is unavailable."
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "当前网络不可达"
 msgstr "Network unavailable"
 
@@ -7744,7 +7748,7 @@ msgstr "Exclude"
 msgid "推开窗，清晨的阳光正好落在桌上。我翻开昨天没读完的书，慢慢读了起来。"
 msgstr "I opened the window. The morning sun fell across the desk. I picked up the book I had started yesterday and settled down to read."
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "推荐"
 msgstr "Recommended"
 
@@ -11503,7 +11507,7 @@ msgstr "Running tool"
 #~ msgid "正在拼接整章"
 #~ msgstr "Joining chapter audio"
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "正在探测连通性…"
 msgstr "Checking connectivity…"
 
@@ -13343,7 +13347,7 @@ msgstr "The sample has no audio"
 msgid "示例工程仅供阅读；在真实工程中可管理角色与声音。"
 msgstr "The sample is read-only. Manage characters and voices in a real project."
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "社区镜像"
 msgstr "Community mirror"
 
@@ -13585,7 +13589,7 @@ msgstr "Segment {number}"
 #~ msgid "第 {position} 个单元的音频格式与前面不一致"
 #~ msgstr "Unit {position} produced a different audio format from earlier units"
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "第三方公益镜像，下载请求会经过它。"
 msgstr "A third-party community mirror; download requests pass through it."
 
@@ -14268,11 +14272,12 @@ msgstr "Custom rules"
 msgid "自定义连接"
 msgstr "Custom connection"
 
+#: src/components/onboarding/setup-download-sources.tsx
 #: src/components/onboarding/setup-wizard.tsx
 msgid "自定义镜像"
 msgstr "Custom mirror"
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "自定义镜像地址"
 msgstr "Custom mirror URL"
 
@@ -14374,6 +14379,7 @@ msgid "表现力好"
 msgstr "Expressive"
 
 #. 下载源限流
+#: src/components/onboarding/setup-download-sources.tsx
 #: src/lib/models.ts
 msgid "被限流"
 msgstr "Rate limited"
@@ -16210,7 +16216,7 @@ msgstr "Connect a model to suggest or design voices."
 msgid "连接正在使用中，请等待任务结束后再试。"
 msgstr "Connection in use. Wait for the task to finish, then try again."
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "连接正常"
 msgstr "Connected"
 
@@ -17539,7 +17545,7 @@ msgstr "Needs attention"
 #~ msgid "需要回答"
 #~ msgstr "Answer needed"
 
-#: src/components/onboarding/setup-wizard.tsx
+#: src/components/onboarding/setup-download-sources.tsx
 msgid "需要能直接访问官方站点。"
 msgstr "Requires direct access to the official site."
 

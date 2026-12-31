@@ -24,6 +24,7 @@ pub(crate) struct EngineSettings {
     /// 下载源端点（如镜像 `https://hf-mirror.com`）；`None` 为官方端点。
     pub download_endpoint: Option<String>,
     /// 可选的 Hub 访问凭据；仅保存在本地应用配置目录，不入 Git。
+    #[serde(alias = "downloadToken")]
     pub download_token: Option<String>,
 }
 
@@ -252,12 +253,7 @@ pub(crate) fn parse_endpoint(endpoint: &str) -> Option<tauri::Url> {
     .then_some(url)
 }
 
-/// Host equality, not `contains`: `huggingface.co.example.net` is not the official host.
-/// No endpoint means Hugging Face itself.
 pub(crate) fn source_kind(endpoint: Option<&str>) -> SourceKind {
-    if endpoint.is_none_or(|raw| raw.trim().is_empty()) {
-        return SourceKind::Official;
-    }
     match known_source_id(endpoint) {
         Some("official") => SourceKind::Official,
         Some(_) => SourceKind::Mirror,
@@ -265,18 +261,13 @@ pub(crate) fn source_kind(endpoint: Option<&str>) -> SourceKind {
     }
 }
 
-/// The table row an endpoint refers to, by host. `None` means the user typed it.
+/// Match the complete normalized base URL. A different scheme, port or path
+/// is a custom endpoint even if the hostname matches a known source.
 pub(crate) fn known_source_id(endpoint: Option<&str>) -> Option<&'static str> {
-    let host = parse_endpoint(endpoint?.trim())?
-        .host_str()?
-        .to_ascii_lowercase();
+    let url = parse_endpoint(endpoint.unwrap_or(crate::setup::OFFICIAL_HF_ENDPOINT))?;
     crate::setup::KNOWN_SOURCES
         .iter()
-        .find(|source| {
-            parse_endpoint(source.endpoint)
-                .and_then(|url| url.host_str().map(str::to_ascii_lowercase))
-                .is_some_and(|known| known == host)
-        })
+        .find(|source| url.as_str().strip_suffix('/') == Some(source.endpoint))
         .map(|source| source.id)
 }
 
@@ -590,6 +581,9 @@ mod tests {
             (None, true),
             (Some("https://huggingface.co"), true),
             (Some(" https://huggingface.co/ "), true),
+            (Some("http://huggingface.co"), false),
+            (Some("https://huggingface.co:8080"), false),
+            (Some("https://huggingface.co/custom"), false),
             (Some("https://hf-mirror.com"), false),
             (Some("https://hf-mirror.com/"), false),
             (Some("https://mirror.corp.internal/hf"), false),
@@ -657,7 +651,7 @@ mod tests {
                     "data_dir": null,
                     "app_cache_dir": null,
                     "download_endpoint": "https://hf-mirror.com",
-                    "download_token": "hf_private"
+                    "downloadToken": "hf_private"
                 }
             })
             .to_string(),

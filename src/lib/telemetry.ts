@@ -136,24 +136,13 @@ interface RuntimeState {
   initialized: boolean;
   analyticsEnabled: boolean;
   installId: string | null;
-  internal: boolean;
 }
 
 const runtime: RuntimeState = {
   initialized: false,
   analyticsEnabled: false,
   installId: null,
-  internal: false,
 };
-
-export function classifyEndpointType(
-  endpoint: string | null | undefined,
-): SetupEndpointType {
-  const trimmed = endpoint?.trim() ?? "";
-  if (!trimmed || trimmed.includes("huggingface.co")) return "official";
-  if (trimmed.includes("hf-mirror.com")) return "mirror";
-  return "custom";
-}
 
 function canSend(event: string) {
   if (!runtime.installId) return false;
@@ -232,10 +221,9 @@ export function currentCloneEpoch() {
 export function syncTelemetryState(
   prefs: TelemetryPreferences_Serialize,
   disabled: boolean,
-  internal = false,
+  internal = prefs.internalInstall,
 ): void {
   // Tagging only: never re-identifies, never touches consent or queues.
-  runtime.internal = internal;
   observeInternalInstall(internal);
   const id = disabled ? null : prefs.installId?.trim() || null;
   const analytics = !!id && prefs.analyticsEnabled;
@@ -350,6 +338,5 @@ export function _resetTelemetryRuntimeForTest(): void {
   runtime.initialized = false;
   runtime.analyticsEnabled = false;
   runtime.installId = null;
-  runtime.internal = false;
   observeInternalInstall(false);
 }

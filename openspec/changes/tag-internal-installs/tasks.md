@@ -8,10 +8,10 @@
 
 ## 2. WebView 与设置
 
-- [x] 2.1 重新生成 bindings；`onboarding-state.ts` 暴露 `telemetryInternal` 与 `setInternalInstall`；`telemetry.ts` 的 `syncTelemetryState` 接收内部标记并同步到 `direct-transport.ts` 的 `desktopContext()`。验证：单测断言直连事件与 SDK 事件都带 `is_internal`。
-- [ ] 2.2 `telemetry-privacy-fields.tsx` 的 settings 变体新增「标记为内部测试安装」开关，wizard 变体不展示；环境变量强制时显示说明并禁用。验证：单测覆盖两种变体与强制状态；核对中英文文案与亮暗主题。
+- [x] 2.1 重新生成 bindings；`onboarding-state.ts` 根据 `telemetryInternal` 同步有效值，暴露 `telemetryInternalForced` 与 `setInternalInstall`；`telemetry.ts` 的 `syncTelemetryState` 接收内部标记并同步到 `direct-transport.ts` 的 `desktopContext()`。验证：单测断言直连事件与 SDK 事件都带 `is_internal`。
+- [x] 2.2 `telemetry-privacy-fields.tsx` 的 settings 变体新增「标记为内部测试安装」开关，wizard 变体不展示；环境变量强制时显示说明并禁用。验证：Playwright 覆盖两种变体与强制状态；核对中英文文案与亮暗主题。
 
 ## 3. 验证与文档
 
-- [x] 3.1 `cargo fmt --check`、`cargo clippy` 与相关单测通过；`pnpm lint`、`pnpm typecheck` 与相关单测通过。
+- [x] 3.1 `cargo fmt --check`、`cargo clippy` 与相关单测通过；`pnpm lint`、`pnpm exec tsc --noEmit` 与相关单测通过。
 - [x] 3.2 `docs/posthog-release.md` 与知识库记录 `is_internal` 的过滤条件、环境变量与开关位置；`openspec validate tag-internal-installs --strict` 通过。

@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { desktopContext } from "./direct-transport";
-import { _resetTelemetryRuntimeForTest, syncTelemetryState } from "./telemetry";
+import {
+  _resetTelemetryRuntimeForTest,
+  captureAnalyticsEvent,
+  syncTelemetryState,
+} from "./telemetry";
 
 const sdk = vi.hoisted(() => ({
   init: vi.fn(),
@@ -65,6 +69,19 @@ describe("internal install marking on WebView events", () => {
     expect(sdk.identify).toHaveBeenCalledTimes(1);
     expect(sdk.opt_out_capturing).not.toHaveBeenCalled();
     expect(desktopContext().is_internal).toBe(false);
+  });
+
+  it("tags direct events at dispatch and honours withdrawal", () => {
+    const send = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("fetch", send);
+    syncTelemetryState(prefs, false, true);
+    captureAnalyticsEvent("setup_skipped_all", { first_run: true });
+    expect(JSON.parse(send.mock.calls[0][1].body).properties.is_internal).toBe(
+      true,
+    );
+    syncTelemetryState({ ...prefs, analyticsEnabled: false }, false, true);
+    captureAnalyticsEvent("setup_skipped_all", { first_run: true });
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("marks the context but still needs consent before the SDK starts", () => {

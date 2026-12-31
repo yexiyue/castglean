@@ -265,11 +265,18 @@ if (params.get("fixture") === "desktop") {
   const createdBooks = new Map();
   let bookmark = null;
   let telemetry = {
+    internalInstall: params.has("internalInstall"),
     analyticsEnabled: !params.has("analyticsOff"),
     errorReportingEnabled: !params.has("analyticsOff"),
     prompted: false,
     installId: "inst_fixture_0001",
   };
+  const telemetrySnapshot = () => ({
+    telemetry,
+    telemetryDisabled: params.has("telemetryDisabled"),
+    telemetryInternal: telemetry.internalInstall || params.has("internalForced"),
+    telemetryInternalForced: params.has("internalForced"),
+  });
   const persistCreated = () => { if (params.has("persistImport")) sessionStorage.setItem("fixture-created-project", JSON.stringify(created)); };
   window.fixture.advanceImportRevision = () => { created.revision++; persistCreated(); };
   const importReceipts = new Map();
@@ -644,8 +651,7 @@ if (params.get("fixture") === "desktop") {
         bookmark,
         bookmarks: {},
         onboardingCompleted: params.has("onboardingCompleted") || readFixtureOnboarding(),
-        telemetry,
-        telemetryDisabled: params.has("telemetryDisabled"),
+        ...telemetrySnapshot(),
       };
     }
     if (command === "listening_library") {
@@ -675,8 +681,7 @@ if (params.get("fixture") === "desktop") {
         bookmark,
         bookmarks: {},
         onboardingCompleted: true,
-        telemetry,
-        telemetryDisabled: false,
+        ...telemetrySnapshot(),
       };
     }
     if (command === "app_state_reset_onboarding") {
@@ -685,14 +690,14 @@ if (params.get("fixture") === "desktop") {
         bookmark,
         bookmarks: {},
         onboardingCompleted: false,
-        telemetry,
-        telemetryDisabled: false,
+        ...telemetrySnapshot(),
       };
     }
     if (command === "app_state_set_telemetry") {
       const analyticsEnabled = Boolean(args.analyticsEnabled);
       const errorReportingEnabled = Boolean(args.errorReportingEnabled);
       telemetry = {
+        ...telemetry,
         analyticsEnabled,
         errorReportingEnabled,
         prompted: true,
@@ -704,11 +709,19 @@ if (params.get("fixture") === "desktop") {
         bookmark,
         bookmarks: {},
         onboardingCompleted: params.has("onboardingCompleted") || readFixtureOnboarding(),
-        telemetry,
-        telemetryDisabled: false,
+        ...telemetrySnapshot(),
       };
     }
+    if (command === "app_state_set_internal_install") {
+      if (!params.has("internalForced")) telemetry.internalInstall = args.internalInstall;
+      return telemetrySnapshot();
+    }
+    if (command === "setup_probe_endpoint") {
+      return { id: "custom", endpoint: args.endpoint, reachable: true, rateLimited: false, latencyMs: 86 };
+    }
     if (command === "setup_preflight") {
+      const offline = params.has("offlineSources");
+      const throttled = params.has("throttledMirror");
       const tier = params.get("tier") ?? "standard";
       const isUltra = tier === "ultra";
       const isHigh = tier === "high";
@@ -745,9 +758,11 @@ if (params.get("fixture") === "desktop") {
         deviceProfile,
         cacheDir: engineSettings.cache_dir ?? "/synthetic/cache",
         diskFreeGb: 120.5,
-        official: { endpoint: "https://huggingface.co", host: "huggingface.co", reachable: true, latencyMs: 180 },
-        mirror: { endpoint: "https://hf-mirror.com", host: "hf-mirror.com", reachable: true, latencyMs: 42 },
-        recommendedEndpoint: "https://hf-mirror.com",
+        sources: [
+          { id: "official", endpoint: "https://huggingface.co", reachable: !offline, rateLimited: false, latencyMs: offline ? null : 180 },
+          { id: "mirror", endpoint: "https://hf-mirror.com", reachable: !offline, rateLimited: throttled, latencyMs: offline ? null : 42 },
+        ],
+        recommendedEndpoint: offline ? null : throttled ? "https://huggingface.co" : "https://hf-mirror.com",
       };
     }
     if (command === "local_project_delete") { if (window.fixture.blockBookDeletion) throw "busy"; createdBooks.delete(args.id); if (created?.id === args.id) created = null; return null; }

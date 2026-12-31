@@ -1,5 +1,7 @@
 # TaleTwill 桌面有声书工作台企划
 
+开发版的首次设置将[下载源探测](../knowledge/decisions/download-sources.md)结果放在来源选项旁。凭据只在「设置 → 存储位置」管理，[内部测试安装标记](../knowledge/decisions/internal-install-marking.md)只在「设置 → 通用」显示。
+
 v0.3.9 [首次设置](../../openspec/changes/group-local-setup-models/design.md)按设备推荐朗读模型，同时列出音色克隆、声线比对和朗读辅助资源。每项单独确认下载，共享模型中心的准备计划和进度。声线比对需同时准备特征提取模型和真人声线特征库。下载可在后台继续，所有模型均可跳过。
 
 [语音转写](../knowledge/decisions/reference-transcription.md)首次推荐 SenseVoiceSmall INT8。模型中心可分别管理它和 Qwen3-ASR 0.6B。只有一个就绪时直接使用它，两个都就绪时可在设置选择，默认用 Qwen。导入文件、电脑声音和麦克风录音共用这一偏好。切换只影响之后的转写。

@@ -28,6 +28,7 @@ pub(crate) struct AppStateSnapshot {
     pub telemetry_disabled: bool,
     /// Effective internal marking (preference or process flag) for WebView events.
     pub telemetry_internal: bool,
+    pub telemetry_internal_forced: bool,
 }
 
 /// 宿主持久化的遥测隐私偏好，旧状态缺失的选项保持关闭。
@@ -202,7 +203,7 @@ pub(crate) async fn app_state_set_internal_install(
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         state.set_internal_install(internal_install, |prefs| {
-            crate::telemetry::sync_from_app(&app, prefs)
+            crate::telemetry::set_internal_install(&app, prefs.internal_install)
         })
     })
     .await
@@ -348,7 +349,22 @@ mod tests {
         // A file written before the field existed reads as not internal.
         std::fs::write(&path, r#"{"version":1,"onboardingCompleted":true}"#).unwrap();
         let state = AppState::open(path.clone());
-        assert!(!state.snapshot().unwrap().telemetry_internal);
+        let initial = state.snapshot().unwrap();
+        assert!(!initial.telemetry.internal_install);
+        assert_eq!(
+            initial.telemetry_internal,
+            initial.telemetry_internal_forced
+        );
+        if initial.telemetry_internal_forced {
+            let before = std::fs::read(&path).unwrap();
+            let unchanged = state
+                .set_internal_install(true, |_| unreachable!())
+                .unwrap();
+            assert!(unchanged.telemetry_internal);
+            assert!(!unchanged.telemetry.internal_install);
+            assert_eq!(std::fs::read(&path).unwrap(), before);
+            return;
+        }
 
         let flagged = state.set_internal_install(true, |_| {}).unwrap();
         assert!(flagged.telemetry.internal_install && flagged.telemetry_internal);

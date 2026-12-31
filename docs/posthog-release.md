@@ -35,7 +35,7 @@
 
 ### 下载源与 `fallback_from`（2026-12-31）
 
-`model_prepare_completed` / `model_prepare_failed` 的 `endpoint_type` 记录实际使用的来源。已知社区镜像限流后宿主自动回退一次，此时额外带 `fallback_from`（来源 id，如 `mirror`）；没有回退时没有该字段，现有稳定性告警的分组不受影响。凭据只发 huggingface.co，镜像与自定义端点的请求不带 Token。设计见 [下载源、凭据与限流回退](knowledge/decisions/download-sources.md)。
+`model_prepare_completed` / `model_prepare_failed` 的 `endpoint_type` 记录实际使用的来源。已知社区镜像限流后宿主自动回退一次，此时额外带 `fallback_from`（来源 id，如 `mirror`）；没有回退时没有该字段，现有稳定性告警的分组不受影响。凭据只发官方 HTTPS 根地址 `https://huggingface.co/`，镜像与自定义端点的请求不带 Token。设计见 [下载源、凭据与限流回退](knowledge/decisions/download-sources.md)。
 
 [织声看板](https://us.posthog.com/project/844644/dashboard/2565735)分开看官网选择、桌面激活与更新。默认回看 30 天。官网的随机标识仅存在于同一标签页会话，桌面按已有随机安装标识去重。不要用两者相除估算同一批人的安装率。GitHub 资产下载计数还包含重试、自动更新和发布校验。
 

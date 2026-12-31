@@ -104,13 +104,15 @@ pub(crate) struct TelemetryState {
     receipts: Option<lifecycle::Receipts>,
 }
 
+fn enabled_flag(raw: &str) -> bool {
+    matches!(
+        raw.trim().to_ascii_lowercase().as_str(),
+        "1" | "true" | "yes" | "on"
+    )
+}
+
 fn env_flag(name: &str) -> bool {
-    std::env::var(name).ok().is_some_and(|raw| {
-        matches!(
-            raw.trim().to_ascii_lowercase().as_str(),
-            "1" | "true" | "yes" | "on"
-        )
-    })
+    std::env::var(name).is_ok_and(|raw| enabled_flag(&raw))
 }
 
 pub(crate) fn is_disabled_by_env() -> bool {
@@ -503,6 +505,14 @@ pub(crate) fn capture_update(
     }
 }
 
+pub(crate) fn set_internal_install(app: &tauri::AppHandle, value: bool) {
+    if let Some(state) = app.try_state::<Arc<TelemetryState>>()
+        && let Ok(mut inner) = state.inner.lock()
+    {
+        inner.internal_install = value;
+    }
+}
+
 pub(crate) fn sync_from_app(app: &tauri::AppHandle, prefs: &TelemetryPreferences) {
     if let Some(state) = app.try_state::<Arc<TelemetryState>>() {
         let previous = analytics_identity(app);
@@ -582,7 +592,7 @@ pub(crate) fn on_startup_complete(app: &tauri::AppHandle, cold_start_ms: u64) {
             if let Some(config) = &state.config {
                 state
                     .launch
-                    .deliver(config, &owner, pending, state.is_internal())
+                    .deliver(config, &owner, pending, || state.is_internal())
                     .await;
             }
         });
@@ -843,20 +853,11 @@ mod tests {
 
     #[test]
     fn internal_env_flag_accepts_documented_truthy_values() {
-        // A unique variable keeps this test independent of the others.
-        let name = "TALETWILL_TEST_INTERNAL_PROBE";
-        // SAFETY: nothing else reads this variable.
-        unsafe {
-            for raw in ["1", "true", "YES", " On "] {
-                std::env::set_var(name, raw);
-                assert!(env_flag(name), "{raw:?} must count as internal");
-            }
-            for raw in ["", "0", "false", "off", "no"] {
-                std::env::set_var(name, raw);
-                assert!(!env_flag(name), "{raw:?} must not count as internal");
-            }
-            std::env::remove_var(name);
+        for raw in ["1", "true", "YES", " On "] {
+            assert!(enabled_flag(raw));
         }
-        assert!(!env_flag(name));
+        for raw in ["", "0", "false", "off", "no"] {
+            assert!(!enabled_flag(raw));
+        }
     }
 }

@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: 下载源凭据边界
-系统 SHALL 只在有效下载源为 huggingface.co 时附带已保存的 Hub 凭据；镜像或自定义端点的任何请求 MUST NOT 携带凭据。固定清单中的全部资源 MUST 可匿名下载；若有资源改为需要凭据，MUST 作为独立变更提出。首次引导 MUST NOT 要求输入凭据。
+系统 SHALL 只在有效下载源为官方 HTTPS 根地址 https://huggingface.co 时附带已保存的 Hub 凭据；镜像或自定义端点的任何请求 MUST NOT 携带凭据。固定清单中的全部资源 MUST 可匿名下载；若有资源改为需要凭据，MUST 作为独立变更提出。首次引导 MUST NOT 要求输入凭据。
 
 #### Scenario: 选择镜像且已保存凭据
 - **WHEN** 下载源为社区镜像或自定义端点，且本机保存了凭据
@@ -10,6 +10,10 @@
 #### Scenario: 选择官方源
 - **WHEN** 下载源为 huggingface.co
 - **THEN** 请求附带已保存的凭据（若有）
+
+#### Scenario: 非标准端点
+- **WHEN** 官方或镜像使用明文 HTTP、其他端口或自定义路径
+- **THEN** 按自定义端点处理，不附带凭据，不自动切换来源
 
 #### Scenario: 旧设置文件
 - **WHEN** 读取含 `downloadToken` 字段的旧设置文件

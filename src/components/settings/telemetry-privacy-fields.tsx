@@ -27,7 +27,7 @@ export function TelemetryPrivacyFields({
   const {
     telemetry,
     telemetryDisabled,
-    telemetryInternal,
+    telemetryInternalForced: internalForced,
     telemetrySaving,
     setTelemetry,
     setInternalInstall,
@@ -36,8 +36,6 @@ export function TelemetryPrivacyFields({
   const idPrefix =
     variant === "wizard" ? "setup-telemetry" : "settings-telemetry";
   const rowPadding = variant === "wizard" ? "py-3.5" : "py-4";
-  // The host flags the process through TALETWILL_ANALYTICS_INTERNAL; the switch then only shows it.
-  const internalForced = telemetryInternal && !telemetry.internalInstall;
 
   const rows = (
     <>
@@ -122,7 +120,7 @@ export function TelemetryPrivacyFields({
             </Trans>
           </p>
         )}
-        {internalForced && (
+        {variant === "settings" && internalForced && (
           <p className="mb-2 text-xs text-muted-foreground">
             <Trans>
               已通过环境变量 TALETWILL_ANALYTICS_INTERNAL 标记为内部测试安装。

@@ -477,6 +477,7 @@ export type AppStateSnapshot_Deserialize = {
 	telemetryDisabled: boolean,
 	/**  Effective internal marking (preference or process flag) for WebView events. */
 	telemetryInternal: boolean,
+	telemetryInternalForced: boolean,
 };
 
 /**  前端可见的应用状态快照。 */
@@ -489,6 +490,7 @@ export type AppStateSnapshot_Serialize = {
 	telemetryDisabled: boolean,
 	/**  Effective internal marking (preference or process flag) for WebView events. */
 	telemetryInternal: boolean,
+	telemetryInternalForced: boolean,
 };
 
 export type Arrangement = {
@@ -1644,6 +1646,7 @@ export type EndpointProbe_Deserialize = {
 	id: string,
 	endpoint: string,
 	reachable: boolean,
+	rateLimited: boolean,
 	latencyMs?: number | null,
 };
 
@@ -1651,6 +1654,7 @@ export type EndpointProbe_Serialize = {
 	id: string,
 	endpoint: string,
 	reachable: boolean,
+	rateLimited: boolean,
 	latencyMs: number | null,
 };
 

@@ -98,10 +98,12 @@ test("sidebar navigation saves the selected download source", async ({
   page,
 }) => {
   await page.goto("/?fixture=desktop&empty=1");
-  await page
-    .locator("#setup-endpoint")
-    .getByText("自定义", { exact: true })
-    .click();
+  const group = page.getByRole("radiogroup", { name: "Hugging Face 端点" });
+  await expect(group.getByRole("radio", { name: /社区镜像/ })).toBeChecked({ timeout: 15000 });
+  await expect(group.getByText("推荐", { exact: true })).toHaveCount(1);
+  await expect(group.getByText("42 ms")).toBeVisible();
+  await expect(page.getByRole("group", { name: "下载源配置" }).locator('input[type="password"]')).toHaveCount(0);
+  await group.getByRole("radio", { name: /自定义镜像/ }).click();
   const field = page.locator("#setup-custom-endpoint");
   await field.fill("invalid");
   const local = page
@@ -111,7 +113,16 @@ test("sidebar navigation saves the selected download source", async ({
   await expect(
     page.getByText("请输入有效的 HTTP/HTTPS 镜像地址。"),
   ).toBeVisible();
+  await field.fill("https://mirror.invalid");
   await field.fill("https://example.org");
+  await field.press("ArrowLeft");
+  await expect(group.getByRole("radio", { name: /自定义镜像/ })).toBeChecked();
+  await expect(page.getByText("86 ms")).toBeVisible();
+  await expect(field).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: test.info().outputPath("custom.png") });
+  expect(await page.evaluate(() => window.fixture.calls
+    .filter(call => call.command === "setup_probe_endpoint")
+    .map(call => call.args.endpoint))).toEqual(["https://example.org"]);
   await local.click();
   await expect(page.getByRole("heading", { name: "本地模型" })).toBeVisible();
   expect(
@@ -119,6 +130,7 @@ test("sidebar navigation saves the selected download source", async ({
       window.fixture.calls.some(
         (call) =>
           call.command === "update_engine_settings" &&
+          call.args.settings.download_token.kind === "keep" &&
           call.args.settings.download_endpoint === "https://example.org",
       ),
     ),
@@ -356,4 +368,51 @@ test("optional downloads require confirmation and do not make speech ready", asy
   await jump(/开始使用/);
   await expect(page.getByText(/辅助资源已就绪 2 \/ 2 项/)).toBeVisible();
   await expect(page.getByText(/尚未下载朗读模型/)).toBeVisible();
+});
+
+test("unavailable sources leave the wizard unselected and an empty custom source cannot save", async ({ page }) => {
+  await page.goto("/?fixture=desktop&empty&offlineSources&internalForced");
+  await expect(page.getByText(/当前没有可用的下载源/)).toBeVisible();
+  await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
+  await expect(page.locator("#setup-telemetry-internal")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "初始设置向导" }).getByText(/TALETWILL_ANALYTICS_INTERNAL/)).toHaveCount(0);
+  await page.getByRole("radio", { name: /自定义镜像/ }).click();
+  await page.getByRole("button", { name: "下一步" }).click();
+  await expect(page.getByText("请输入有效的 HTTP/HTTPS 镜像地址。")).toBeVisible();
+  expect(await page.evaluate(() => window.fixture.calls.some(call =>
+    ["update_engine_settings", "setup_probe_endpoint"].includes(call.command)))).toBe(false);
+});
+
+test("rate-limited sources are distinguished from usable sources in a narrow window", async ({ page }) => {
+  await page.setViewportSize({ width: 730, height: 600 });
+  await page.goto("/?fixture=desktop&empty&locale=en&theme=dark&throttledMirror");
+  await expect(page.locator("#setup-endpoint-official")).toBeChecked();
+  await expect(page.getByRole("radio", { name: /Community mirror.*Rate limited 42 ms/ })).toBeVisible();
+  const group = page.getByRole("radiogroup");
+  await group.scrollIntoViewIfNeeded();
+  expect(await group.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath("sources.png") });
+});
+
+test("forced internal marking overrides an already enabled preference", async ({ page }) => {
+  await page.goto("/settings?section=general&fixture=desktop&onboardingCompleted&internalInstall&internalForced");
+  const toggle = page.locator("#settings-telemetry-internal");
+  await expect(toggle).toBeChecked();
+  await expect(toggle).toBeDisabled();
+  await expect(page.getByText(/TALETWILL_ANALYTICS_INTERNAL/)).toBeVisible();
+  await toggle.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath("forced.png") });
+});
+
+test("internal marking can change independently of analytics", async ({ page }) => {
+  await page.goto("/settings?section=general&fixture=desktop&onboardingCompleted&analyticsOff&locale=en&theme=dark");
+  const toggle = page.getByRole("switch", { name: "Mark as internal test installation" });
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await expect(page.locator("#settings-telemetry-analytics")).not.toBeChecked();
+  expect(await page.evaluate(() => window.fixture.calls.filter(c => c.command.startsWith("app_state_set_")).map(c => c.command))).toEqual([
+    "app_state_set_internal_install", "app_state_set_internal_install",
+  ]);
 });

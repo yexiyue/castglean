@@ -593,7 +593,7 @@ async fn webview_delivers_one_correlated_pair_and_preserves_only_bundle_frames()
     assert!(state.next_report().is_none());
     let worker = tokio::spawn(async move {
         report
-            .send(&http_client().unwrap(), &config, &owner, false)
+            .send(&http_client().unwrap(), &config, &owner, true)
             .await;
     });
     let mut log_id = None;
@@ -608,6 +608,7 @@ async fn webview_delivers_one_correlated_pair_and_preserves_only_bundle_frames()
             let payload: Value = serde_json::from_slice(&body).unwrap();
             let props = &payload["properties"];
             assert_eq!(payload["event"], "$exception");
+            assert_eq!(props["is_internal"], true);
             assert_eq!(props["source"], "web_frontend");
             assert_eq!(props["$process_person_profile"], false);
             assert!(props.get("$exception_fingerprint").is_none());
@@ -623,6 +624,13 @@ async fn webview_delivers_one_correlated_pair_and_preserves_only_bundle_frames()
             let msg = ExportLogsServiceRequest::decode(&body[..]).unwrap();
             let record = &msg.resource_logs[0].scope_logs[0].log_records[0];
             assert_eq!(record.severity_text, "ERROR");
+            assert!(
+                record
+                    .attributes
+                    .iter()
+                    .any(|attr| attr.key == "is_internal"
+                        && attr.value.as_ref().unwrap().value == Some(Attr::BoolValue(true)))
+            );
             for attr in &record.attributes {
                 if attr.key == "report_id"
                     && let Some(Attr::StringValue(id)) = &attr.value.as_ref().unwrap().value

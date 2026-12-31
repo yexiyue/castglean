@@ -7,7 +7,7 @@ use serde::Serialize;
 use specta::Type;
 
 use crate::engine::EngineState;
-use crate::engine::config::{SourceKind, parse_endpoint, source_kind};
+use crate::engine::config::parse_endpoint;
 use crate::tts_routing::hardware::{self, DeviceProfile};
 
 pub const OFFICIAL_HF_ENDPOINT: &str = "https://huggingface.co";
@@ -43,6 +43,7 @@ pub struct EndpointProbe {
     pub id: String,
     pub endpoint: String,
     pub reachable: bool,
+    pub rate_limited: bool,
     pub latency_ms: Option<u32>,
 }
 
@@ -82,14 +83,18 @@ fn probe_client(timeout: Duration) -> Result<reqwest::Client, reqwest::Error> {
 async fn probe_with(client: &reqwest::Client, id: &'static str, endpoint: &str) -> EndpointProbe {
     let url = format!("{}/{PROBE_PATH}", endpoint.trim_end_matches('/'));
     let start = Instant::now();
-    let reachable = matches!(
-        client.head(&url).send().await,
-        Ok(response) if probe_accepts(response.status().as_u16())
-    );
+    let status = client
+        .head(&url)
+        .send()
+        .await
+        .ok()
+        .map(|r| r.status().as_u16());
+    let reachable = status.is_some_and(probe_accepts);
     EndpointProbe {
         id: id.to_owned(),
         endpoint: endpoint.to_owned(),
         reachable,
+        rate_limited: status == Some(429),
         latency_ms: reachable.then(|| elapsed_ms(start)),
     }
 }
@@ -101,6 +106,7 @@ pub(crate) async fn probe_endpoint(id: &'static str, endpoint: &str) -> Endpoint
             id: id.to_owned(),
             endpoint: endpoint.to_owned(),
             reachable: false,
+            rate_limited: false,
             latency_ms: None,
         },
     }
@@ -129,41 +135,31 @@ fn available_gb(path: &Path) -> f64 {
     0.0
 }
 
-/// The fastest reachable source. `None` when nothing is usable, so the caller
-/// must not pretend a recommendation exists.
-pub(crate) fn choose_recommended(sources: &[EndpointProbe]) -> Option<String> {
+fn best_source(sources: &[EndpointProbe], prefer_official: bool) -> Option<String> {
     sources
         .iter()
-        .filter(|probe| probe.reachable)
-        .min_by_key(|probe| probe.latency_ms.unwrap_or(u32::MAX))
-        .map(|probe| probe.endpoint.clone())
-}
-
-/// Alternatives for the rate-limit fallback: official wins, otherwise the fastest
-/// reachable mirror. Custom endpoints are never chosen for the user.
-pub(crate) fn pick_fallback(sources: &[EndpointProbe]) -> Option<String> {
-    let reachable: Vec<_> = sources.iter().filter(|probe| probe.reachable).collect();
-    reachable
-        .iter()
-        .find(|probe| source_kind(Some(&probe.endpoint)) == SourceKind::Official)
-        .or_else(|| {
-            reachable
-                .iter()
-                .min_by_key(|probe| probe.latency_ms.unwrap_or(u32::MAX))
+        .filter(|probe| probe.reachable && !probe.rate_limited)
+        .min_by_key(|probe| {
+            (
+                prefer_official && probe.id != "official",
+                probe.latency_ms.unwrap_or(u32::MAX),
+            )
         })
         .map(|probe| probe.endpoint.clone())
 }
 
-/// Probe every known source other than the configured one, all at once.
-pub(crate) async fn fallback_endpoint(configured: Option<&str>) -> Option<String> {
-    let probes = join_all(
+async fn probe_sources(exclude: Option<&str>) -> Vec<EndpointProbe> {
+    join_all(
         KNOWN_SOURCES
             .iter()
-            .filter(|source| Some(source.endpoint) != configured.map(str::trim))
+            .filter(|source| Some(source.id) != exclude)
             .map(|source| probe_endpoint(source.id, source.endpoint)),
     )
-    .await;
-    pick_fallback(&probes)
+    .await
+}
+
+pub(crate) async fn fallback_endpoint(from: &str) -> Option<String> {
+    best_source(&probe_sources(Some(from)).await, true)
 }
 
 #[tauri::command]
@@ -176,15 +172,8 @@ pub(crate) async fn setup_preflight(
         .map(|cfg| cfg.cache_dir)
         .map_err(|err| err.to_string())?;
 
-    let (device_profile, sources) = tokio::join!(
-        hardware::detect_profile(),
-        join_all(
-            KNOWN_SOURCES
-                .iter()
-                .map(|source| probe_endpoint(source.id, source.endpoint)),
-        )
-    );
-    let recommended_endpoint = choose_recommended(&sources);
+    let (device_profile, sources) = tokio::join!(hardware::detect_profile(), probe_sources(None));
+    let recommended_endpoint = best_source(&sources, false);
 
     let disk_free_gb = available_gb(&cache_dir);
 
@@ -256,11 +245,20 @@ mod tests {
         result
     }
 
+    fn choose_recommended(sources: &[EndpointProbe]) -> Option<String> {
+        best_source(sources, false)
+    }
+
+    fn pick_fallback(sources: &[EndpointProbe]) -> Option<String> {
+        best_source(sources, true)
+    }
+
     fn canned(id: &'static str, endpoint: &str, reachable: bool, latency_ms: u32) -> EndpointProbe {
         EndpointProbe {
             id: id.into(),
             endpoint: endpoint.into(),
             reachable,
+            rate_limited: false,
             latency_ms: Some(latency_ms),
         }
     }
@@ -271,6 +269,11 @@ mod tests {
             let result = probe(Some(status)).await;
             assert!(result.reachable, "{status} must count as reachable");
             assert!(result.latency_ms.is_some());
+            assert_eq!(result.rate_limited, status == 429);
+            if result.rate_limited {
+                assert!(choose_recommended(std::slice::from_ref(&result)).is_none());
+                assert!(pick_fallback(&[result]).is_none());
+            }
         }
     }
 
@@ -361,15 +364,30 @@ mod tests {
         );
     }
 
-    #[test]
-    fn probe_rejects_endpoints_the_settings_would_reject() {
+    #[tokio::test]
+    async fn custom_probe_validates_before_sending_a_request() {
+        let (endpoint, seen, task) = serve(Some(200)).await;
+        let probe = setup_probe_endpoint(endpoint).await.unwrap();
+        assert!(probe.reachable);
+        assert_eq!(probe.id, "custom");
+        assert!(
+            !seen
+                .await
+                .unwrap()
+                .to_ascii_lowercase()
+                .contains("authorization:")
+        );
+        task.await.unwrap();
         for endpoint in [
             "ftp://hf-mirror.com",
             "https://user:pw@hf-mirror.com",
             "hf-mirror.com",
             "",
         ] {
-            assert!(parse_endpoint(endpoint).is_none(), "{endpoint:?}");
+            assert!(
+                setup_probe_endpoint(endpoint.into()).await.is_err(),
+                "{endpoint:?}"
+            );
         }
     }
 
