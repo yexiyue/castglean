@@ -1,6 +1,6 @@
 # 模型下载的文件身份、传输与进度
 
-2026-12-31，TaleTwill 0.3.9 后开发版已接入。[桌面构建配置](../../../.github/desktop-build.json)固定 [TaleChime 95dcd6a](https://github.com/yexiyue/talechime/commit/95dcd6a807950fecb0a71b4d8b05fc9d43a51145)，[宿主锁文件](../../../src-tauri/Cargo.lock)和 SDK 固定 [hf-hub-multi 0.1.0](https://crates.io/crates/hf-hub-multi/0.1.0)，两端 hf-xet 均为 1.8.2。原 Git 依赖 578450c 的验收作为历史基线。[验收记录](../../desktop-studio/model-progress-validation.md)区分回环、真实限额下载、缓存复用和原生窗口。[来源决策](../decisions/download-sources.md)和[进度复核](../lessons/download-progress-stall.md)同步更新。未部署额外服务，三家平台只作为权重候选。
+2026-12-31，TaleTwill 0.3.9 后开发版已接入。[桌面构建配置](../../../.github/desktop-build.json)固定 [TaleChime b8b67a7](https://github.com/yexiyue/talechime/commit/b8b67a71a566e4f668187aae4d2ce2ffd9ce3284)，[宿主锁文件](../../../src-tauri/Cargo.lock)和 SDK 固定 [hf-hub-multi 0.1.0](https://crates.io/crates/hf-hub-multi/0.1.0)，两端 hf-xet 均为 1.8.2。原 Git 依赖 578450c 的验收作为历史基线。[验收记录](../../desktop-studio/model-progress-validation.md)区分回环、真实限额下载、缓存复用和原生窗口。[来源决策](../decisions/download-sources.md)和[进度复核](../lessons/download-progress-stall.md)同步更新。未部署额外服务，三家平台只作为权重候选。
 
 ### 已落地的 Xet 观察边界
 
