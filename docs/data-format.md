@@ -149,7 +149,7 @@ SQLite `chapter_emotions` 的主键为 `(project_id, chapter_id)`。工程删除
 
 ## 引擎设置 engine.json v1
 
-`src-tauri/src/engine/config.rs` 实现的引擎设置文件保存在应用配置目录（`engine.json`），UTF-8 JSON、snake_case 字段：
+应用配置目录下的 `engine.json` 使用 UTF-8 JSON 和 snake_case 字段。以下为[匿名下载规格](../openspec/specs/native-model-preparation/spec.md)约定的 v1 格式。
 
 ```json
 {
@@ -159,12 +159,16 @@ SQLite `chapter_emotions` 的主键为 `(project_id, chapter_id)`。工程删除
     "data_dir": null,
     "app_cache_dir": null,
     "download_endpoint": null,
-    "download_token": null
+    "automatic_weight_sources": null
   }
 }
 ```
 
-`settings` 的五个字段均可空。`cache_dir` 为共享 Hugging Face Hub 缓存，`data_dir` 为应用持久数据根，`app_cache_dir` 为应用可再生缓存根；空值使用各自默认路径，非空值必须为绝对路径，三个根目录不得重叠。`download_endpoint` 为空使用官方端点，非空必须是无内嵌凭据的 http(s) URL；`download_token` 仅保存在本机应用配置目录，读取时也接受旧字段 `downloadToken`。只有默认源与规范化后等于 `https://huggingface.co/` 的地址可以使用凭据。切换至镜像不会删除本地凭据。设置通过同目录临时文件原子替换；版本、字段或值无效时按默认值处理。
+`settings` 的五个字段均可空。`cache_dir` 为共享 Hugging Face Hub 缓存，`data_dir` 为应用持久数据根，`app_cache_dir` 为应用可再生缓存根。空值使用各自默认路径，非空值必须为绝对路径，三个根目录不得重叠。`download_endpoint` 为空使用官方源，新保存的非空值为不含内嵌凭据、查询参数或片段的 HTTP/HTTPS 基地址，可带目录前缀。旧版含查询或片段的配置读入时保留原目录和来源，需修正地址才能通过新校验。手选镜像与自定义地址都只保存基地址。探测的入口状态、样本结果与协议选择均不写入设置。
+
+`automatic_weight_sources` 为可选布尔值。缺失或 null 沿用默认开启，false 表示关闭。官方、hf-mirror.com、hf-mirror.net 可启用。Beta 和自定义地址始终禁用，保留切回内置主源时的偏好。下载任务只记录可恢复进度，实际平台、样本和临时地址均不写入设置或暂停记录。
+
+所有来源匿名访问，设置不保存下载凭据。读取时忽略 `settings` 的多余字段，包括旧下载凭据，不为旧字段保留别名，不主动迁移或改写文件。下次正常保存只写上述五个字段，通过同目录临时文件原子替换。版本或已知字段值无效时按默认值处理。
 
 Hub 目录与下载源在没有模型任务时保存生效；应用数据和应用缓存目录在重启后整体切换，当前进程继续使用启动时的目录。切换不迁移或删除旧数据。数据库、工程来源、音色库和章节音频属于应用数据；引擎校准和试听临时文件属于应用缓存。设置可清理设备校准记录及失去租约的旧试听临时文件，不删除共享 Hub 资源或持久音色。模型中心的独立删除流程仅使用进程内的一次性确认，十分钟后过期，不保存文件清单或新增工程字段。再次盘点以 Hub 文件为准。旧 Hub 缓存下的 `castglean/` 原样保留，不自动迁移或读取。
 
@@ -233,7 +237,11 @@ Hub 目录与下载源在没有模型任务时保存生效；应用数据和应�
 `{ "kind": "design", "engine": "qwen-voicedesign" }` 、
 `{ "kind": "asr" }`（Qwen3-ASR）、`{ "kind": "sense_voice_asr" }`（SenseVoiceSmall INT8）和 `{ "kind": "emotion" }`（情绪分类），以及 `{ "kind": "voice_analysis", "model": "speaker-age" }`（同样支持 `speaker-gender`）。重启后未完成的下载恢复为暂停，继续前重新盘点。此记录不包含模型文件、凭据或正文。
 
+下载活跃期间按已同步的可恢复量写入原有 Paused 结构。暂停命令等待底层退出，断点失败报告本地错误。旧 Downloading 记录仍可恢复。实际续传以重新盘点及底层分片记录为准。
+
 ### 资源进度消息（仅运行时）
+
+`Downloading.activity` 可选，包含 `phase`（Connecting、Transferring、Verifying、Publishing）、`durable_bytes`、`verified_bytes`、`verification_total`。可选的 `received_bytes` 只表示当前文件本次尝试的载荷字节数，未知时省略，不参与百分比、速率、ETA 或任务持久化。传输量和校验量分开。旧 `stalled` 只使速率及 ETA 失效。样本探测的 `sampleVerified` 缺省表示没有做内容验证。快照不携带底层传输类型或地址。
 
 目录条目的 `purpose` 取 `speech`、`emotion`、`asr`、`voice_analysis` 或 `design`，设计条目的 `design` 仅携带输入约束和权重复用标志。设备、资源状态和模型身份统一从外层条目读取。完全共享合成权重的设计入口使用合成目标记账，两个用途收到相同任务 ID 与序号。独立设计计划使用设计目标。
 
@@ -390,9 +398,11 @@ LLM模型增加缺省可读的 `reasoning`（缺省 `lowest`）：宿主根据�
 
 应用配置 `app-state.json` 的 `bookAudio` 按书籍 ID 保存朗读模式、合成设备和布尔值 `autoStyle`。未保存或旧记录缺少此字段时默认开启（显式保存的 `false` 原样保留）。开关对单音色和多角色通用，影响新建合成计划、章节分析语气标注及可选 `analyze_emotion` 工具，不改变已采用的录音。多角色已有分析语气时无需本地分类器。不支持语气的音色按原声朗读，检查器提示限制。显式保存到 `chapter_emotions` 的语气覆盖在支持的预置音色上仍会生效。设备为空表示自动，由宿主在新任务中逐模型解析。助手开始多角色朗读时只更新该书的模式。预置音色引用包含后端、模型和音色 ID。`audioGuideSeen` 记录本机是否已打开朗读设置或确认其提示。
 
+`app-state.json` 的 `speech.sentenceBreakMode` 取 `wetts`（默认）或 `rules`，影响新计划和书籍试听。章节单元的冻结配置内可选 `report` 记录 WeTTS 有效预测和规则回退的句数、语气来源与实际指令数、跳过原因及加载、合成和音频毫秒数。预测以输入起点所在单元计一次，不表示所有候选都被保留。完成时与媒体引用同事务保存，匹配沿用条件不比较统计。局部重做沿用原单元记录，新任务汇总只统计本次完成的单元。无报告时不推算历史用量。试听和音色设计只在当前任务中保留报告。
+
 单音色模式下，`ChapterAudioCheck.narrator` 返回本次检查采用的 `VoiceRef`。若音色有问题，结合 `ready` 和阻塞项判断是否能用。书籍偏好不再保存或读取 voice。单章和批次 IPC 均不接受客户端旁白覆盖。新生成与语气编辑读取工程旁白绑定，只有没有绑定才按偏好选择可直接合成的预置。已确认库音色的模型及参考修订保存在绑定的 cloneRoute。批次在受理时保存已有旁白和 narrator_route。已提交的章节沿用原组合。后续章节构建计划时若克隆组合改变，报告 `narrator_changed`，不创建录音。已结束的队列重新提交时在工程事务内刷新旁白，保留已完成录音。续跑从任务恢复原音色，历史录音不参与新一轮选声。预检不写回本书设置，不替未绑定的参考确认克隆模型。多角色配音另按授权与设备条件建立库绑定。
 
-同一文件的 `speech.modelPriority` 保存本机自动选择朗读模型的顺序：每项含 `backend` 与 `model`，按先后排列；缺省或空列表表示全部沿用系统排序（见下方朗读偏好）。列表只列保存时已就绪且适用的模型，未列入的模型按系统顺序跟在后面，之后才准备好的模型排在末尾。默认旁白、未绑定角色和首次准备推荐共用这一顺序；设置「朗读」分区的「恢复自动顺序」清空该列表。它只记录用户给出的先后，不保存质量证据，证据仍在本地数据库。`speech.styleAnalysisMode`（缺省为 `prefer_local`，可选 `llm`、`local_only`）保存多角色章节分析产出受控 `Segment.cue` 的方式：`prefer_local` 在本地 Liudev 模型已下载时由本地批量分类以节省 LLM token，未下载时自动由归属 LLM 输出可选 `cue`；`llm` 始终由 LLM 输出可选 `cue`；`local_only` 绝不向 LLM 请求 `cue`。单音色旁白始终仅依赖本地 Liudev 模型，不调用 LLM。
+同一文件的 `speech.modelPriority` 保存本机自动选择朗读模型的顺序：每项含 `backend` 与 `model`，按先后排列；缺省或空列表表示全部沿用系统排序（见下方朗读偏好）。列表只列保存时已就绪且适用的模型，未列入的模型按系统顺序跟在后面，之后才准备好的模型排在末尾。默认旁白、未绑定角色和首次准备推荐共用这一顺序；设置「朗读设置」分区的「恢复自动顺序」清空该列表。它只记录用户给出的先后，不保存质量证据，证据仍在本地数据库。`speech.styleAnalysisMode`（缺省为 `prefer_local`，可选 `llm`、`local_only`）保存多角色章节分析产出受控 `Segment.cue` 的方式：`prefer_local` 在本地 Liudev 模型已下载时由本地批量分类以节省 LLM token，未下载时自动由归属 LLM 输出可选 `cue`；`llm` 始终由 LLM 输出可选 `cue`；`local_only` 绝不向 LLM 请求 `cue`。单音色旁白始终仅依赖本地 Liudev 模型，不调用 LLM。
 
 `speech.transcriptionPreference` 记录参考音频转写偏好，取值为 `qwen`（缺省）或 `sense_voice`。只有一个模型就绪时使用该模型，保留偏好。该项不影响章节回读和已核对的逐字稿。
 

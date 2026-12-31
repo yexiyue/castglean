@@ -1,10 +1,10 @@
 # TaleTwill 桌面有声书工作台企划
 
-开发版的首次设置将[下载源探测](../knowledge/decisions/download-sources.md)结果放在来源选项旁。凭据只在「设置 → 存储位置」管理，[内部测试安装标记](../knowledge/decisions/internal-install-marking.md)只在「设置 → 通用」显示。
+开发版的[下载源设计](../knowledge/decisions/download-sources.md)要求启动向导与「设置 → 存储管理」共用下拉框。向导未配置时在官方、hf-mirror.com 和通过样本校验的 hf-mirror.net 中按入口延迟推荐。Beta 手选后才探测。存储管理显示当前来源，空值显示官方源。下载源与目录一起保存或放弃。内置主源默认开启「自动选择权重来源」，匹配的权重按文件选择魔搭、GitCode 或魔乐，传输时显示平台名。其他文件沿用主源。自定义可用同路径 HTTP 文件源，向导会区分入口与样本验证。下载和校验分别显示进度，详见[实测边界](model-progress-validation.md)。[内部测试安装标记](../knowledge/decisions/internal-install-marking.md)只在「设置 → 通用设置」显示。
 
 v0.3.9 [首次设置](../../openspec/changes/group-local-setup-models/design.md)按设备推荐朗读模型，同时列出音色克隆、声线比对和朗读辅助资源。每项单独确认下载，共享模型中心的准备计划和进度。声线比对需同时准备特征提取模型和真人声线特征库。下载可在后台继续，所有模型均可跳过。
 
-[语音转写](../knowledge/decisions/reference-transcription.md)首次推荐 SenseVoiceSmall INT8。模型中心可分别管理它和 Qwen3-ASR 0.6B。只有一个就绪时直接使用它，两个都就绪时可在设置选择，默认用 Qwen。导入文件、电脑声音和麦克风录音共用这一偏好。切换只影响之后的转写。
+[语音转写](../knowledge/decisions/reference-transcription.md)首次推荐 SenseVoiceSmall INT8。模型中心可分别管理它和 Qwen3-ASR 0.6B。[朗读设置](../knowledge/decisions/model-resource-feedback.md)在两者均未就绪时提供下载入口，只有一个就绪时显示并使用该模型，两个都就绪时可选择，默认用 Qwen。导入文件、电脑声音和麦克风录音共用这一偏好。切换只影响之后的转写。
 
 v0.3.8 的播放栏支持在多角色模式下确认语音资源下载、取消自动播放或单独开始分析。参见[首听准备与恢复](../knowledge/decisions/listening-recovery.md)。
 
@@ -28,7 +28,7 @@ v0.3.7 使用 [TaleChime 预编译引擎](../knowledge/decisions/parallel-gpu-bu
 
 [应用内反馈](../../openspec/changes/add-in-app-feedback/design.md)入口在共享侧栏底部。应用内支持匿名文本工单、本机历史、未读提示和追问。草稿随窗口会话保存，断开本机需确认。「设置 → 关于」保留公开的 GitHub Issues。
 
-中文章节优先使用原标点。Qwen、VoxCPM、Nano、Kokoro、MOSS Realtime、OmniVoice、IndexTTS 和 CosyVoice3 可在相同声音和风格下连续朗读，可在模型中心的分析模型中下载或移除 WeTTS Baker，缺少断点时按需使用。见[安装及声音策略](../knowledge/decisions/narration-boundaries.md)。
+书籍试听和章节生成共用中文断句设置。Qwen、VoxCPM、Nano、Kokoro、MOSS Realtime、OmniVoice、IndexTTS 和 CosyVoice3 可在相同声音和风格下连续朗读，可在模型中心的分析模型中下载或移除 WeTTS Baker，默认在需要拆分的中文长句上预测停顿。未安装、预测失败或无安全候选时使用规则，选择「仅用规则」后不调用 WeTTS。音色中心的快速试听保留引擎原生断句。进度展示实际阶段，详情区分预测、语气标注、传入的指令和沿用的音频。见[安装及声音策略](../knowledge/decisions/narration-boundaries.md)。
 
 模型详情可单独移除合成、设计、情绪、转写及声线模型的独占资源。确认前检查缓存路径和共用入口。设置中的应用缓存清理范围保持不变。见[删除流程](../../openspec/changes/add-model-removal/design.md)。
 

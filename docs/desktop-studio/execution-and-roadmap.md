@@ -1,6 +1,6 @@
 # 执行边界与实施路线
 
-2026-12-31，开发版实现[下载源探测与镜像限流回退](../../openspec/changes/harden-download-sources/tasks.md)和[内部测试安装标记](../../openspec/changes/tag-internal-installs/tasks.md)。正式包的实际限流续传和线上事件字段待验证。
+2026-12-31，开发版实现[下载源探测与镜像限流回退](../../openspec/changes/harden-download-sources/tasks.md)和[内部测试安装标记](../../openspec/changes/tag-internal-installs/tasks.md)。向导与存储管理共用下载源下拉框、下载源与目录统一保存、匿名下载和[固定路径 HTTP 兼容](../../openspec/changes/adapt-model-download-feedback/tasks.md)已在本地接入。hf-mirror.net 通过固定样本校验后参与推荐和回退，Beta 只供手选。已接入[固定权重自动选源与跨平台断点](../../openspec/changes/route-pinned-platform-weights/tasks.md)，覆盖 29 条清单路径。macOS 原生窗口已验暂停、重启续传与离线复用，Windows 和 Linux 仍缺原生窗口验收。正式包的实际限流续传和线上事件字段待验证。
 
 2026-12-30，v0.3.9 [首次设置](../../openspec/changes/group-local-setup-models/tasks.md)保留设备适配的朗读推荐，新增五项可提前准备的辅助功能。语音与辅助资源分别统计。语音转写提供[两种离线模型](../knowledge/decisions/reference-transcription.md)，首启只推荐一项，原生窗口真实下载待验。
 
@@ -27,7 +27,7 @@
 
 2026-12-26 [设备、激活与收听留存](../../openspec/changes/measure-listening-activation/tasks.md)已建立 PostHog 看板，新增采集逻辑在开发工作区完成自动化验证。历史事件只支持部分指标，新增事件的发行包上报和留存窗口待验证。
 
-2026-12-26 [章节断句与音色](../knowledge/decisions/narration-boundaries.md)更新了早期 120 字分段策略。单音色和多角色中文新计划共用规则优先的候选断点、由模型中心管理的可选 WeTTS Baker 韵律预测和 Nano 本地回读。D 版在 Qwen、VoxCPM、Nano、Kokoro、MOSS Realtime、OmniVoice、IndexTTS 和 CosyVoice3 的中文单元上合并候选，按模型预算整段生成，缩短内部过长静音。
+2026-12-31 [章节断句与音色](../knowledge/decisions/narration-boundaries.md)更新了早期 120 字分段策略。单音色和多角色中文新计划与段落试听共用 WeTTS 优先、规则回退的长句断点，可切换为仅用规则。章节生成保留 Nano 本地回读。D 版在 Qwen、VoxCPM、Nano、Kokoro、MOSS Realtime、OmniVoice、IndexTTS 和 CosyVoice3 的中文单元上合并候选，按模型预算整段生成，缩短内部过长静音。
 
 2026-12-26 [单模型删除](../../openspec/changes/add-model-removal/tasks.md)进入验证。当前采用全局模型任务互斥，暂不支持并发删除、批量删除或自动淘汰。
 
@@ -222,7 +222,7 @@ RC 11 已通过两个目标的构建与候选草稿汇总。RC 10 Windows 调试
 
 验收分别覆盖结构、归属、跨片段衔接与主观听感。身份合并/拆分、任意旧章重分析仍按独立语义补齐。
 
-2026-12-15 [语气标注与音频制作](../../openspec/changes/apply-local-narration-style/design.md)已取代独立手动情绪查看流程。多角色章节分析默认优先使用本地 Liudev，缺少模型时由归属 LLM 同步给出语气。用户也可指定仅本地或始终使用 LLM。悬停浮条与片段属性可直接查看语气，切换音色不必重做分析。用户或助手修改语气后，符合条件的已采用录音会自动局部重录并采用，可撤销。
+2026-12-15 [语气标注与音频制作](../../openspec/changes/apply-local-narration-style/design.md)已取代独立手动情绪查看流程。多角色章节分析默认优先使用本地 Liudev，缺少模型时由归属 LLM 同步给出语气。用户也可指定仅本地或始终使用 LLM。2026-12-31，朗读设置按下载状态展示当前可选方式，自动切换单独勾选。未就绪时「暂不分析」会在模型就绪后恢复本地分析。悬停浮条与片段属性可直接查看语气，切换音色不必重做分析。用户或助手修改语气后，符合条件的已采用录音会自动局部重录并采用，可撤销。
 
 ### 后续探索
 

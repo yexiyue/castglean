@@ -1,6 +1,12 @@
 # 项目知识库
 
-[下载源、凭据与限流回退](decisions/download-sources.md)记录凭据只发官方 HTTPS 根地址、来源表、真实 HTTP 探测与镜像限流回退的依据，以及国内可用镜像和 26 个固定仓库无需 Token 的核对结果。
+[国内平台权重核验](plans/domestic-model-weights.md)按当前清单对比魔搭、GitCode 和魔乐，附[逐文件 SHA-256 与固定提交](plans/domestic-model-weights.csv)。区分整文件、分段和归档内匹配，开发版已按[来源决策](decisions/download-sources.md)接入 29 条可直取权重，支持跨平台续传。
+
+[模型下载架构](plans/model-download-architecture.md)记录 hf-hub-multi 0.1.0 接入，梳理固定文件、Hub 与普通 HTTP、断点与缓存发布的职责。记录 Xet 传输量与文件覆盖量的区别、手选镜像的实测边界，不依赖自建分发。
+
+[模型下载进度与选择器排查清单](decisions/model-resource-feedback.md)记录设置、向导、模型中心、试听、设计、听声克隆和工程制作的资源状态显示规则与验证范围。[下载进度误报等待数据](lessons/download-progress-stall.md)记录 2026-12-31 对共享缓存乱序流的复核、误报条件与已修复的界面误报。新版已通过 xet-data 会话取得文件尝试的传输载荷。
+
+[匿名下载与限流回退](decisions/download-sources.md)记录全源匿名访问的依据、旧设置的读取与保存、向导和存储管理的选择差异、下载源与目录共用的草稿，以及 hf-mirror.net 的自动选择、限流回退、国内候选镜像实测与 Sufy 权重跨源续传验证。
 
 [内部安装标记](decisions/internal-install-marking.md)记录 `is_internal` 属性、设置开关与环境变量的设计，以及看板用 `is_internal != true` 过滤的原因。
 
@@ -44,7 +50,7 @@
 
 [共享推理环境](decisions/native-runtime.md)记录 ORT 会话、Candle 依赖与历史路由证据边界。
 
-[中文章节断句、漏读和音色](decisions/narration-boundaries.md)记录八种本地模型的 D 版连续规划、B 版候选规则、WeTTS 模型中心与权重许可、Nano 回读和声音参考。
+[中文章节断句、漏读和音色](decisions/narration-boundaries.md)记录八种本地模型的 D 版连续规划、WeTTS 优先和规则回退、生成记录与权重许可、Nano 回读和声音参考。
 
 [共享缓存与单模型删除](decisions/hub-cache-separation.md)区分整套权重的共用入口和不同模型之间的共用文件。
 
@@ -66,6 +72,8 @@
 
 | 记录 | 状态与用途 |
 | --- | --- |
+| [模型下载架构](plans/model-download-architecture.md) | 2026-12-31，开发版已接入。固定清单、普通 HTTP、可信缓存发布、阶段进度与分层验收 |
+| [下载进度误报等待数据](lessons/download-progress-stall.md) | 2026-12-31，实测重建空窗。五秒仅撤回速率与 ETA，校验量独立显示 |
 | [克隆录音与参考修订](lessons/voice-clone-capture.md) | 2026-12-30，macOS 输入流线程约束和小窗迁移、批量导入取消、录音容量预留、剪辑提交保护、播放租约、异步核对、在线描述授权、保存回执、跨书确认、参考版本冻结、按型号预检时长、采集撤回与桌面验收目录。 |
 | [音色目录与应用发行的信任边界](decisions/voice-and-desktop-release.md) | 2026-12-20，音色非商业许可、目录原始字节、离线包对账、逐设备验证、默认旁白与重录身份、保存时的版本复核、应用更新与系统签名。 |
 | [桌面窗口的操作、焦点与开播时序](lessons/desktop-webview-state.md) | 2026-12-20，macOS WKWebView 和浏览器。涵盖后台窗口的弹层、折叠与进度，试听切换、末尾书签和首段随任务回执到达时的自动播放。 |
@@ -183,7 +191,7 @@
 | [分章清洗与跨来源目录](../../openspec/changes/clean-chapter-structure/design.md) | 2026-12-08：四个 TXT 已通过 macOS 原生窗口的确认排除、恢复、每组 100 改 50 和跨来源显示验收。见[验收](../../openspec/changes/clean-chapter-structure/validation.md#macos-原生窗口) |
 | [全量浏览器回归失败的定性](lessons/e2e-baseline-and-load-sensitivity.md) | 已验证（macOS）：13 项失败经基线复跑与 CPU 占满实验分为 11 项存量、2 项负载敏感；判定回归以基线同一行同一原因为准，清单随提交变化需重新核对 |
 | [模型设置与列表容量](decisions/model-settings-listing.md) | 已实现：草稿查询、容量边界、供应商品牌标签与同页草稿、Coding Plan 预设、搜索与批量选择模型、详情单按钮诊断。标签经中英、亮暗与窄窗口浏览器回归及 macOS 原生切换，真实账户与套餐权限待验 |
-| [资源列表的统一骨架与分页](decisions/resource-list-layout.md) | 2026-12-09 已实现：模型中心与音色中心四处列表共用工具栏、列表区、底栏，数字页码分页、分段图标切换视图、详情保留弹窗（三项用户决定）；状态按是否需要关注分级、行底进度用背景渐变；含被否决方案与回归修正记录。2026-12-10 补充音色中心骨架位置、结果区空态居中与刷新保留策略。2026-12-21 补充任务记录与说明图标跟在工具栏之后的落位。Chromium 回归与无头 WebKit 截图已核对，macOS 原生窗口未验 |
+| [资源列表的统一骨架与分页](decisions/resource-list-layout.md) | 2026-12-31 补充模型详情关闭和跨页返回的历史规则。2026-12-09 已实现：模型中心与音色中心四处列表共用工具栏、列表区、底栏，数字页码分页、分段图标切换视图、详情保留弹窗（三项用户决定）；状态按是否需要关注分级、行底进度用背景渐变；含被否决方案与回归修正记录。2026-12-10 补充音色中心骨架位置、结果区空态居中与刷新保留策略。2026-12-21 补充任务记录与说明图标跟在工具栏之后的落位。Chromium 回归与无头 WebKit 截图已核对，macOS 原生窗口未验 |
 | [朗读模型的推荐呈现与自动选择顺序](decisions/speech-model-order.md) | 2026-12-19 更新。中文预置与参考克隆分开选择，记录 Qwen 1.7B 和 VoxCPM 的适用条件、连续合成峰值与 CPU 取舍，区分 AI 选角和即时合成的内存条件 |
 | [TTS 新模型与新趋势调研](../research/tts-new-models-and-trends.md) | 2026-12-21 调研，未做模型实测：按 HF 一手数据核对，已集成的七个后端都是各自家族的最新开源版，中文系开源主线未变；列出许可宽松的新候选、llama.cpp 与 audio.cpp 运行时格局、Artificial Analysis 榜单快照与许可分化；记录 OmniVoice 权重为 CC-BY-NC、与 TaleChime 许可记录不一致，待另行核对 |
 | [音色特征分析模型调研](../research/voice-trait-analysis-models.md) | 2026-12-21，22 个官方音色的分类与跨录音复测、104 位普通话说话人的年龄排序对照。首期设计标签与听感可能不一致。后续原生实现和真人样例实验以文末记录为准。 |
