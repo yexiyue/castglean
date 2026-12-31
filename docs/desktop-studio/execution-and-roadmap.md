@@ -1,5 +1,8 @@
 # 执行边界与实施路线
 
+2026-12-31，v0.3.10 统一首启和存储管理中的下载策略。[原生验收](model-progress-validation.md)覆盖自动选源、主源限流和同一文件的跨平台接替。[产品分析与故障诊断](../posthog-release.md)分别授权。发行范围和未测平台见[发行说明](../../.github/release-notes/v0.3.10.md)。
+
+
 2026-12-31，开发版采用[统一下载策略](../../openspec/changes/unify-download-strategy/design.md)。首启与存储管理共享检测、草稿和四种选择，Rust 宿主统一限制探测、平台访问和限流换源。保留[内部测试安装标记](../../openspec/changes/tag-internal-installs/tasks.md)及[固定路径 HTTP](../../openspec/changes/adapt-model-download-feedback/tasks.md)。hf-mirror.net 通过固定样本校验后参与推荐和回退，Beta 只供手选。已接入[固定权重自动选源与跨平台断点](../../openspec/changes/route-pinned-platform-weights/tasks.md)，覆盖 29 条清单路径。此前 macOS 原生窗口已验暂停、重启续传与离线复用，Windows 和 Linux 仍缺原生窗口验收。正式包的实际限流续传和线上事件字段待验证。
 
 2026-12-30，v0.3.9 [首次设置](../../openspec/changes/group-local-setup-models/tasks.md)保留设备适配的朗读推荐，新增五项可提前准备的辅助功能。语音与辅助资源分别统计。语音转写提供[两种离线模型](../knowledge/decisions/reference-transcription.md)，首启只推荐一项，原生窗口真实下载待验。

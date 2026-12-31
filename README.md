@@ -31,7 +31,7 @@
 3. **给角色配音。** 切到多角色模式，手动标出台词，或让配置好的语言模型分析说话人。核对后给角色选声，同一个角色可以跨章沿用。
 4. **接着听。** 把后面的章节加入连播队列，睡前可以按时间或章数定时停止。下次从书架续听，也可以在「制作结果」导出整章 WAV。
 
-v0.3.9 首次设置的「本地模型」会按设备推荐朗读模型，也可提前下载人声提取、语音转写、声线比对、情绪分析和中文断句资源。可以跳过，稍后在模型中心补齐。语音转写首次推荐 SenseVoiceSmall INT8（约 240 MB），已准备 Qwen3-ASR 的用户可继续使用。[查看转写对照](docs/knowledge/decisions/reference-transcription.md)。
+首次设置的「本地模型」会按设备推荐朗读模型，也可提前下载人声提取、语音转写、声线比对、情绪分析和中文断句资源。可以跳过，稍后在模型中心补齐。语音转写首次推荐 SenseVoiceSmall INT8（约 240 MB），已准备 Qwen3-ASR 的用户可继续使用。[查看转写对照](docs/knowledge/decisions/reference-transcription.md)。
 
 朗读设置中的「中文断句」默认推荐 WeTTS，模型未就绪或预测失败时自动按规则断句，也可选择仅用规则。书籍段落试听和章节生成使用相同的断句和语气策略。任务旁的「生成详情」可查看合成模型、设备、耗时及辅助模型的实际参与情况。
 
@@ -47,7 +47,7 @@ v0.3.9 首次设置的「本地模型」会按设备推荐朗读模型，也可�
 | Windows · x64 | EXE | CPU，可按需准备 CUDA 运行库 |
 | Linux · x86_64 | AppImage，需 FUSE 和执行权限 | CPU，CUDA 使用系统运行库 |
 
-[v0.3.9](.github/release-notes/v0.3.9.md) 的 Windows 和 Linux 版本使用系统 CUDA 13.0 和 [TaleChime 预编译引擎](docs/knowledge/decisions/parallel-gpu-builds.md)。升级后请重新检测。仅在提示缺少运行库时，从 [NVIDIA 官网](https://developer.nvidia.com/cuda-13-0-2-download-archive)按默认位置安装 CUDA Toolkit 13.0.2，回到向导或设置重新检测并启用。没有 NVIDIA 显卡可直接使用 CPU。旧版下载的运行库不会再加载，也不会被自动删除。
+[v0.3.10](.github/release-notes/v0.3.10.md) 的 Windows 和 Linux 版本使用系统 CUDA 13.0 和 [TaleChime 预编译引擎](docs/knowledge/decisions/parallel-gpu-builds.md)。升级后请重新检测。仅在提示缺少运行库时，从 [NVIDIA 官网](https://developer.nvidia.com/cuda-13-0-2-download-archive)按默认位置安装 CUDA Toolkit 13.0.2，回到向导或设置重新检测并启用。没有 NVIDIA 显卡可直接使用 CPU。旧版下载的运行库不会再加载，也不会被自动删除。
 
 本版面向计算能力 8.6、8.9 和 12.0，要求驱动主版本至少 580。Kokoro、Qwen、VoxCPM、MOSS Nano、MOSS Realtime、OmniVoice 和 CosyVoice3 按具体模型探测。IndexTTS 2.5 的章节克隆可额外安装 [适用于 CUDA 13 的 cuDNN 9](https://developer.nvidia.com/cudnn-downloads)，启用 CUDA 后重新检测。缺少 cuDNN 时新建 IndexTTS 任务使用 CPU，其他模型仍可使用 CUDA。[各代显卡和模型的真机验证](openspec/changes/unify-cuda-inference/validation.md)尚未完成。
 
@@ -81,11 +81,13 @@ pnpm tauri dev
 
 ## 路线图与贡献
 
+v0.3.10 新安装默认自动选择下载源。已有配置固定原入口，可在「设置 → 存储管理」改为自动。
+
 v0.3.9 增加[听声克隆和本地转写](.github/release-notes/v0.3.9.md)。系统声音采集依赖平台权限和输出设备，仍可直接导入音频。
 
 | 进度 | 功能 |
 | --- | --- |
-| 开发版 | 首次设置和「设置 → 存储管理」共用[下载策略](docs/knowledge/decisions/download-sources.md)。默认自动，每次下载前检查官方、hf-mirror.com 与 hf-mirror.net，限流最多换源一次。匹配的文件可在魔搭、GitCode、魔乐间续传并校验。仅官方、指定镜像和自定义地址均固定来源。所有请求匿名。自定义源支持[同路径 HTTP 文件](docs/desktop-studio/download-task-design.md)，Xet 接收量和文件进度分开显示，校验独立计数，五秒无新进度只隐藏速度和剩余时间。开发与测试设备可在「设置 → 通用设置」开启[内部安装标记](docs/knowledge/decisions/internal-install-marking.md)。 |
+| [v0.3.10](.github/release-notes/v0.3.10.md) | 首次设置和「设置 → 存储管理」共用[下载策略](docs/knowledge/decisions/download-sources.md)。默认自动，每次下载前检查官方、hf-mirror.com 与 hf-mirror.net，限流最多换源一次。匹配的文件可在魔搭、GitCode、魔乐间续传并校验。仅官方、指定镜像和自定义地址均固定来源。所有请求匿名。自定义源支持[同路径 HTTP 文件](docs/desktop-studio/download-task-design.md)，Xet 接收量和文件进度分开显示，校验独立计数，五秒无新进度只隐藏速度和剩余时间。开发与测试设备可在「设置 → 通用设置」开启[内部安装标记](docs/knowledge/decisions/internal-install-marking.md)。 |
 | 已发布 | [单章制作、重录与导出](.github/release-notes/v0.1.0.md)、[连播队列、收听记录和睡眠定时](.github/release-notes/v0.2.0.md)、[录音克隆、全书旁白与应用内更新](.github/release-notes/v0.3.0.md)、[Linux 版、Kokoro CUDA 加速与新版音色许可](.github/release-notes/v0.3.1.md) |
 | v0.3.9 | [听声克隆](openspec/changes/add-listen-and-clone/validation.md)从音色中心直接进入「音色克隆」，与「文字设计」独立。小窗统一录制电脑声音和麦克风，支持与导入文件混合追加，在工作室核对并按需选择试听模型，保存后打开对应音色详情。可选本机 Bandit v2 提取人声。各平台采集和实际克隆听感待验收。 |
 | v0.3.8 | [首听准备、自动配音与分析失败恢复](.github/release-notes/v0.3.8.md) |

@@ -1,6 +1,6 @@
 # 匿名下载与限流回退
 
-2026-12-31，适用于 0.3.9 之后的三平台开发版。[统一下载策略](../../../openspec/changes/unify-download-strategy/design.md)取代早期的地址加开关方案。
+2026-12-31，适用于 v0.3.10。[统一下载策略](../../../openspec/changes/unify-download-strategy/design.md)取代早期的地址加开关方案。
 
 ## 2026-12-31 统一下载策略
 
@@ -18,6 +18,10 @@
 [准备计划](../../../src-tauri/src/engine/preparation.rs)离线盘点，确认绑定完整策略、目录和文件身份。仅在确认后有缺失文件时，[资源任务](../../../src-tauri/src/engine/resources.rs)才在[传输模块](../../../src-tauri/src/engine/resources/transfer.rs)按自动策略重新探测，结果仅限当前任务。固定策略不触发其他站点的探测。
 
 [逐文件核验](../plans/domestic-model-weights.md)提供 29 条直取路径。魔搭、GitCode、魔乐只处理精确匹配的缺失权重，不处理归档、普通小文件或已验证缓存。SDK 固定别名，hf-hub 负责平台解析、样本竞争和共用断点。平台失败依次尝试剩余候选和主源。自动模式的主源返回 429 时最多另选一次，不循环。磁盘、检查点或最终摘要错误直接结束。进度显示当前传输平台，遥测中的端点分类只表示本次计划的主源，不上报临时地址。
+
+### 原生验证和日志边界
+
+[原生验收记录](../../desktop-studio/model-progress-validation.md)覆盖魔搭、GitCode 断点切换和回环限流。此前 hf-hub-multi 0.1.0 在重试耗尽时会把完整地址写入日志，签名参数可能随之落盘。0.1.1 的重试和断点日志已移除地址及错误原文，TaleChime 的领域错误只保留分类与受控细节。桌面按[下载事件定义](../../posthog-release.md)分开处理产品分析和自动错误报告，未选定主源的故障不归到官方。
 
 ## 固定文件与探测范围
 

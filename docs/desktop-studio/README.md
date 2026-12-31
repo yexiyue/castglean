@@ -2,6 +2,8 @@
 
 开发版的[下载策略](../knowledge/decisions/download-sources.md)由启动向导与「设置 → 存储管理」共用。新安装默认自动，下载时重新检测，限流最多切换一次。匹配的文件允许从魔搭、GitCode 或魔乐下载并校验。用户可改为仅官方、指定镜像或自定义地址，三者均不自动换源。向导继续时保存修改，跳过放弃草稿。存储管理将策略与目录一起保存或放弃。自定义可用同路径 HTTP 文件源，向导会区分入口与样本验证。下载和校验分别显示进度，详见[实测边界](model-progress-validation.md)。[内部测试安装标记](../knowledge/decisions/internal-install-marking.md)只在「设置 → 通用设置」显示。
 
+v0.3.10 的[模型下载](model-progress-validation.md)支持自动选源、限流时切换一次和已核验权重的跨平台续传。首次设置和存储管理共用策略。升级时旧配置保留原主源，可手动开启自动选择。
+
 v0.3.9 [首次设置](../../openspec/changes/group-local-setup-models/design.md)按设备推荐朗读模型，同时列出音色克隆、声线比对和朗读辅助资源。每项单独确认下载，共享模型中心的准备计划和进度。声线比对需同时准备特征提取模型和真人声线特征库。下载可在后台继续，所有模型均可跳过。
 
 [语音转写](../knowledge/decisions/reference-transcription.md)首次推荐 SenseVoiceSmall INT8。模型中心可分别管理它和 Qwen3-ASR 0.6B。[朗读设置](../knowledge/decisions/model-resource-feedback.md)在两者均未就绪时提供下载入口，只有一个就绪时显示并使用该模型，两个都就绪时可选择，默认用 Qwen。导入文件、电脑声音和麦克风录音共用这一偏好。切换只影响之后的转写。

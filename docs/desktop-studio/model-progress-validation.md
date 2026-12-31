@@ -1,10 +1,14 @@
 # 模型下载进度与缓存入口验证
 
+## v0.3.10 发布前检查
+
+桌面宿主锁定 TaleChime `d93e893`，两仓 Cargo.lock 中 hf-hub-multi 0.1.1 的校验和一致。Rust 库 1,012 项通过、44 项忽略，绑定导出、Clippy、rustdoc、TypeScript、前端 lint 和生产构建通过。Vitest 495 项、Playwright 设置与模型 48 项通过，另有一项重测埋点回归验证私有地址不会进入事件、撤销授权不再上报。发行脚本 42 项通过，使用临时密钥验证签名和篡改拒绝。默认桌面宿主和固定版本的 GPU 依赖树不包含 MCP 测试桥。真实平台范围见[发行说明](../../.github/release-notes/v0.3.10.md)。
+
 ## 2026-12-31 原生窗口补验
 
 macOS arm64 隔离开发窗口，关闭遥测，冷缓存从模型中心确认 MOSS Nano。真实网络探测官方、.com 和 .net，匿名访问三个权重平台。只断开魔搭连接后，同一任务的 pytorch_model.bin 切至 GitCode，切换前后任务持久化进度均为 33,954,066 字节。点击暂停，两份权重分别保存 74,266,646 和 28,933,089 字节。禁用 GitCode、恢复魔搭并继续后，6 个文件共 323,133,501 字节逐项比对清单大小与 SHA-256 通过，状态已就绪。未证明魔乐在本次传输了有效载荷。确认页按尚未就绪的完整文件预留空间，实际传输会复用有效断点。
 
-限流在独立编译副本中仅替换三个入口常量，使用回环 HTTP 与原生 IPC。固定 .com 收到 429 后仅同源重试，终态 RateLimited。改自动后，官方 503，.net 许可样本通过，最快 .com 下载 429，切换一次至 .net，进度标记 switched，Bandit v2 共 80,780,627 字节 SHA-256 一致，设置仍为自动。未对公网制造限流，未在正式安装包、Windows、Linux 或 NVIDIA 真机复测。
+限流在独立编译副本中仅替换三个入口常量，使用回环 HTTP 与原生 IPC。固定 .com 收到 429 后仅同源重试，终态 RateLimited。改自动后，官方 503，.net 许可样本通过，最快 .com 下载 429，切换一次至 .net，进度标记 switched，Bandit v2 共 80,780,627 字节 SHA-256 一致，设置仍为自动。切换到 0.1.1 后用 v0.3.10 原生副本再次执行，确认 429 日志只保留次数与状态，换源日志使用内置标识，下载结果相同。未对公网制造限流，未在正式安装包、Windows、Linux 或 NVIDIA 真机复测。
 
 
 ## 2026-12-31 统一下载策略
@@ -18,7 +22,7 @@ macOS arm64 隔离开发窗口，关闭遥测，冷缓存从模型中心确认 M
 
 ## 2026-12-31 独立下载库接入
 
-开发版通过 TaleChime 依赖 [hf-hub-multi 0.1.0](https://crates.io/crates/hf-hub-multi/0.1.0)。[宿主锁文件](../../src-tauri/Cargo.lock)与 SDK 均从注册表解析同一校验和，hf-xet 和 xet-data 均为 1.8.2。[发布 CI](https://github.com/yexiyue/hf-hub-multi/actions/runs/52916010674)在 Linux、Windows、macOS 上验证下载库。macOS ARM64 宿主运行 `cargo test --locked --offline --lib`，1,009 项通过，44 项忽略。SDK 单独运行公网用例，自动选择 GitCode 后复用 Nano 编码器快照。以下原生窗口验收属于切换前的版本，本次未重跑窗口或推理。
+初次接入使用 hf-hub-multi 0.1.0，v0.3.10 通过 TaleChime 依赖 [hf-hub-multi 0.1.1](https://crates.io/crates/hf-hub-multi/0.1.1)。[宿主锁文件](../../src-tauri/Cargo.lock)与 SDK 均从注册表解析同一校验和，hf-xet 和 xet-data 均为 1.8.2。[发布 CI](https://github.com/yexiyue/hf-hub-multi/actions/runs/52916010674)在 Linux、Windows、macOS 上验证下载库。macOS ARM64 宿主运行 `cargo test --locked --offline --lib`，1,009 项通过，44 项忽略。SDK 单独运行公网用例，自动选择 GitCode 后复用 Nano 编码器快照。以下原生窗口验收属于切换前的版本，本次未重跑窗口或推理。
 
 ## 2026-12-31 三家权重来源与同文件断点
 
