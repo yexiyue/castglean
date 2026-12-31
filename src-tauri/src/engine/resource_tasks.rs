@@ -153,7 +153,12 @@ impl ResourceTasks {
                 data_dir: Some(self.data.clone()),
                 app_cache_dir: Some(self.app_cache.clone()),
                 target: target.clone(),
-                state: state.clone(),
+                state: match state {
+                    ResourceState::Downloading {
+                        activity: Some(_), ..
+                    } => paused(state).unwrap_or_else(|| state.clone()),
+                    _ => state.clone(),
+                },
             });
         }
         anyhow::ensure!(records.len() <= 1024, "too many saved resource tasks");
@@ -208,6 +213,16 @@ pub(super) fn paused(state: &ResourceState) -> Option<ResourceState> {
             component: component.clone(),
         }),
         ResourceState::Downloading {
+            activity: Some(activity),
+            total_bytes,
+            current_file,
+            ..
+        } => Some(ResourceState::Paused {
+            downloaded_bytes: activity.durable_bytes.min(*total_bytes),
+            total_bytes: *total_bytes,
+            current_file: current_file.clone(),
+        }),
+        ResourceState::Downloading {
             downloaded_bytes,
             total_bytes,
             current_file,
@@ -242,6 +257,42 @@ mod tests {
         )
     }
     #[test]
+    fn restart_only_restores_durable_coverage_and_never_persists_activity() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("tasks.json");
+        let cache = root.path().join("cache");
+        let state = ResourceState::Downloading {
+            downloaded_bytes: 95.,
+            total_bytes: 100.,
+            current_file: None,
+            bytes_per_second: None,
+            remaining_seconds: None,
+            stalled: false,
+            activity: Some(crate::engine::DownloadActivity {
+                platform: None,
+                phase: crate::engine::DownloadPhase::Transferring,
+                received_bytes: None,
+                durable_bytes: 41.,
+                verified_bytes: 0.,
+                verification_total: 0.,
+            }),
+        };
+        let mut journal = load(path.clone(), cache.clone());
+        journal
+            .save(&[(ResourceKey::model("moss", "nano"), state)].into(), true)
+            .unwrap();
+        assert!(!std::fs::read_to_string(&path).unwrap().contains("activity"));
+        assert_eq!(
+            load(path, cache).restored().values().next(),
+            Some(&ResourceState::Paused {
+                downloaded_bytes: 41.,
+                total_bytes: 100.,
+                current_file: None
+            })
+        );
+    }
+
+    #[test]
     fn restart_pauses_downloads_and_cache_switch_preserves_other_records() {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("tasks.json");
@@ -254,6 +305,7 @@ mod tests {
             bytes_per_second: Some(3.0),
             remaining_seconds: Some(30.0),
             stalled: false,
+            activity: None,
         };
         let states = [(ResourceKey::model("moss", "nano"), state.clone())].into();
         let mut journal = load(path.clone(), cache.clone());
@@ -390,6 +442,7 @@ mod tests {
             bytes_per_second: None,
             remaining_seconds: None,
             stalled: false,
+            activity: None,
         };
         let states = [
             (ResourceKey::model("moss", "nano"), state.clone()),

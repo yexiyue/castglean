@@ -256,7 +256,11 @@ mod tests {
         let target = Target::resolve(&registry, BACKEND, Some(MODEL))?;
         let preview = preparation::plan(&state, BACKEND, Some(MODEL)).await?;
         let (inventory, transfer) = target
-            .plan_download(&registry, &state.download_config()?)
+            .plan_download(
+                &registry,
+                &state.download_config()?,
+                state.settings()?.use_weight_sources(),
+            )
             .await?;
         assert_eq!(inventory.fingerprint, preview.fingerprint);
         assert_eq!(inventory.missing_bytes, config.size);

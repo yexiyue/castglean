@@ -8,7 +8,6 @@
 //! 和重连快照消费，不拥有任务生命周期。
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
-use talechime::Event;
 use tauri::Manager;
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
@@ -32,16 +31,32 @@ pub(crate) use gate::{ModelGate, ModelUse};
 /// bypasses the normal transfer result and saving the checkpoint fails.
 #[derive(Clone)]
 struct TransferSource {
+    progress: Rc<RefCell<Option<TransferReader>>>,
     endpoint: Option<String>,
     fallback_from: Option<&'static str>,
 }
+
+struct TransferReader {
+    ready: u64,
+    rx: tokio::sync::watch::Receiver<talechime::TransferSnapshot>,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("download plan changed")]
+pub(super) struct PlanChanged;
 
 impl TransferSource {
     fn configured(endpoint: Option<String>) -> Self {
         Self {
             endpoint,
             fallback_from: None,
+            progress: Default::default(),
         }
+    }
+
+    // Source changes share the same reader slot for the lifetime of one task.
+    fn owns(&self, task: &LocalTask) -> bool {
+        matches!(&task.kind,TaskKind::Download(_,current) if Rc::ptr_eq(&current.progress,&self.progress))
     }
 
     fn failure<'a>(
@@ -142,18 +157,14 @@ async fn cancel_pending(pending: &PendingStarts, backend: &str, model: &str) -> 
     }
 }
 
-fn read_settings(state: &EngineState) -> Result<super::config::EngineSettings, String> {
-    state.settings().map_err(|error| {
-        tracing::error!(name: "host.engine_settings_read_failed", "engine settings unavailable");
-        error.to_string()
-    })
-}
-
 fn settings_view(
     state: &EngineState,
     revision: &SettingsRevision,
 ) -> Result<EngineSettingsView, String> {
-    let settings = read_settings(state)?;
+    let settings = state.settings().map_err(|error| {
+        tracing::error!(name: "host.engine_settings_read_failed", "engine settings unavailable");
+        error.to_string()
+    })?;
     Ok(EngineSettingsView::new(settings, revision.current()))
 }
 
@@ -297,9 +308,7 @@ fn engine_loop(app: tauri::AppHandle, mut rx: mpsc::Receiver<Message>) {
                                 // An error can follow a disk commit. Invalidate older snapshots
                                 // even when the write does not return success.
                                 settings_revision.advance();
-                                let current = read_settings(&state)?;
-                                let next = settings.clone().resolve(&current)?;
-                                state.set_settings(next)
+                                state.set_settings((&settings).into())
                                     .inspect_err(|_| {
                                         tracing::error!(name: "host.engine_settings_failed", "engine settings write failed");
                                     })
@@ -571,18 +580,25 @@ async fn begin_prepare(
         return Ok(PrepareOutcome::AlreadyPreparing);
     }
 
-    let config = state.download_config().map_err(|error| {
-        report_model_failure(app, &key.0, inventory::classify_failure(&error));
-        "无法读取资源设置"
-    })?;
-    let (inventory, transfer) =
-        resolved
-            .plan_download(&registry, &config)
-            .await
-            .map_err(|error| {
-                report_model_failure(app, &key.0, inventory::classify_failure(&error));
-                "无法计算资源准备计划"
-            })?;
+    let (config, automatic) = state
+        .settings()
+        .and_then(|settings| {
+            Ok((
+                settings.download_config(&state.default_cache_dir)?,
+                settings.use_weight_sources(),
+            ))
+        })
+        .map_err(|error| {
+            report_model_failure(app, &key.0, inventory::classify_failure(&error));
+            "无法读取资源设置"
+        })?;
+    let (inventory, transfer) = resolved
+        .plan_download(&registry, &config, automatic)
+        .await
+        .map_err(|error| {
+            report_model_failure(app, &key.0, inventory::classify_failure(&error));
+            "无法计算资源准备计划"
+        })?;
     // Inventory yields while hashing; recheck all start guards before registration.
     if app.state::<crate::voices::studio::StudioState>().active()
         || app
@@ -640,6 +656,7 @@ async fn begin_prepare(
     let prepare_started = std::time::Instant::now();
     let configured = TransferSource::configured(config.endpoint);
     let mut source = configured.clone();
+    let approved = transfer.missing_identities();
     let handle = tokio::task::spawn_local(async move {
         let key = (task_backend.clone(), task_model.clone());
         let mut registry = registry;
@@ -649,8 +666,8 @@ async fn begin_prepare(
             &key,
             &registry,
             transfer,
-            ready_before,
-            progress_total,
+            (ready_before, progress_total),
+            &source,
         )
         .await;
         if let Err(error) = &result
@@ -664,14 +681,28 @@ async fn begin_prepare(
             source = TransferSource {
                 endpoint: Some(alternative.clone()),
                 fallback_from: Some(from),
+                progress: source.progress.clone(),
             };
             result = async {
                 let (next_registry, next_transfer, missing) =
                     prepare_fallback(&app, &task_backend, &task_model, alternative).await?;
                 // An external cache change must not silently expand the approved transfer.
-                anyhow::ensure!(missing <= missing_total, "download inventory expanded");
+                anyhow::ensure!(
+                    missing <= missing_total
+                        && next_transfer.missing_identities().is_subset(&approved)
+                        && registry.root() == next_registry.root()
+                        && registry.cache() == next_registry.cache()
+                        && registry.downloads().cache_dir()
+                            == next_registry.downloads().cache_dir(),
+                    PlanChanged
+                );
                 registry = next_registry;
-                if let Some(task) = active_tasks.borrow_mut().get_mut(&key) {
+                {
+                    let mut tasks = active_tasks.borrow_mut();
+                    let task = tasks
+                        .get_mut(&key)
+                        .filter(|t| source.owns(t))
+                        .ok_or(PlanChanged)?;
                     task.kind = TaskKind::Download(registry.downloads().clone(), source.clone());
                 }
                 let ready = progress_total - missing;
@@ -683,8 +714,8 @@ async fn begin_prepare(
                     &key,
                     &registry,
                     next_transfer,
-                    ready,
-                    progress_total,
+                    (ready, progress_total),
+                    &source,
                 )
                 .await
             }
@@ -707,6 +738,13 @@ async fn begin_prepare(
                 }
             }
         };
+        if !active_tasks
+            .borrow()
+            .get(&key)
+            .is_some_and(|task| source.owns(task))
+        {
+            return;
+        }
         active_tasks.borrow_mut().remove(&key);
         match &next {
             ResourceState::Ready => {
@@ -775,7 +813,7 @@ async fn schedule_stop(
         return;
     }
     let current = app.state::<EngineState>().task_state(backend, model);
-    let paused = match action {
+    let mut paused = match action {
         StopAction::Pause => {
             let Some(paused) = current.as_ref().and_then(super::resource_tasks::paused) else {
                 respond(reply, Ok(false));
@@ -806,6 +844,16 @@ async fn schedule_stop(
     {
         respond(reply, Err(checkpoint_failure(app, backend, model, &source)));
         return;
+    }
+    if let Some(ResourceState::Paused {
+        downloaded_bytes,
+        total_bytes,
+        ..
+    }) = &mut paused
+        && let Some(reader) = source.progress.borrow().as_ref()
+    {
+        let persisted = reader.rx.borrow().values().map(|v| v.durable).sum::<u64>();
+        *downloaded_bytes = ((reader.ready + persisted) as f64).min(*total_bytes);
     }
     let app = app.clone();
     let active_tasks = tasks.clone();
@@ -877,6 +925,14 @@ fn download_baseline(backend: &str, model: &str, ready: u64, total: u64) -> Mode
             bytes_per_second: None,
             remaining_seconds: None,
             stalled: false,
+            activity: Some(super::DownloadActivity {
+                platform: None,
+                phase: super::DownloadPhase::Connecting,
+                received_bytes: None,
+                durable_bytes: ready as f64,
+                verified_bytes: 0.,
+                verification_total: 0.,
+            }),
         },
     )
 }
@@ -888,10 +944,15 @@ async fn run_transfer(
     key: &(String, String),
     registry: &talechime::Registry,
     transfer: talechime::ResourcePlan,
-    ready_before: u64,
-    total: u64,
+    (ready_before, total): (u64, u64),
+    source: &TransferSource,
 ) -> anyhow::Result<talechime::ResourceStatus> {
-    let (tx, rx) = mpsc::channel::<Event>(64);
+    let (tx, rx) = tokio::sync::watch::channel(Default::default());
+    *source.progress.borrow_mut() = Some(TransferReader {
+        ready: ready_before,
+        rx: rx.clone(),
+    });
+    let plain = super::config::allow_plain_http(source.endpoint.as_deref());
     // Forwarding belongs to this task and drops with cancellation.
     let forward = super::progress::forward(rx, |resource, metrics| {
         ModelResourceUpdate::progress(
@@ -904,7 +965,7 @@ async fn run_transfer(
         .with_metrics(metrics)
         .publish_for(app, task_id);
     });
-    let (result, ()) = tokio::join!(transfer.prepare(tx), forward);
+    let (result, ()) = tokio::join!(transfer.prepare_observed(plain, tx), forward);
     result?;
     status(registry, &key.0, &key.1).await
 }
@@ -933,7 +994,8 @@ async fn prepare_fallback(
     let state = app.state::<EngineState>();
     let (registry, config) = state.registry_at(endpoint)?;
     let target = Target::resolve(&registry, backend, Some(model))?;
-    let (inventory, transfer) = target.plan_download(&registry, &config).await?;
+    // A 429 fallback must not re-enter the platform race.
+    let (inventory, transfer) = target.plan_download(&registry, &config, false).await?;
     Ok((registry, transfer, inventory.missing_bytes))
 }
 
@@ -1051,22 +1113,75 @@ mod fallback_tests {
     use super::*;
     use talechime::DownloadFailure;
 
+    #[tokio::test]
+    async fn all_three_plans_start_with_a_frozen_subset_and_anonymous_observation()
+    -> anyhow::Result<()> {
+        let root = tempfile::tempdir()?;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let config = talechime::DownloadConfig {
+            cache_dir: root.path().join("hub"),
+            endpoint: Some(format!("http://{}/prefix", listener.local_addr()?)),
+            token: None,
+        };
+        let registry =
+            talechime::Registry::with_downloads(Some(root.path().join("data")), &config)?;
+        let design = registry
+            .designers()
+            .await?
+            .into_iter()
+            .find(|v| !v.reuses_synthesis_model)
+            .unwrap();
+        for (backend, model) in [
+            ("design", design.id),
+            ("moss", "realtime-1.7b"),
+            ("emotion", "roberta-multilabel-28-3-classes"),
+        ] {
+            let target = Target::resolve(&registry, backend, Some(model))?;
+            let (_, plan) = target.plan_download(&registry, &config, false).await?;
+            let ids = plan.missing_identities();
+            assert!(!ids.is_empty());
+            let (_, again) = target.plan_download(&registry, &config, false).await?;
+            assert_eq!(ids, again.missing_identities());
+            let (tx, mut rx) = tokio::sync::watch::channel(talechime::TransferSnapshot::new());
+            tokio::select! {
+                result=plan.prepare_observed(true,tx)=>panic!("unexpected completion: {result:?}"),
+                _=tokio::time::sleep(std::time::Duration::from_secs(4))=>panic!("missing initial sample"),
+                event=rx.changed()=>event?,
+            }
+            assert!(
+                rx.borrow()
+                    .values()
+                    .all(|v| v.phase == talechime::TransferPhase::Connecting
+                        && v.covered == 0
+                        && v.network.is_none())
+            );
+        }
+        Ok(())
+    }
+
     #[test]
-    fn fallback_uses_the_same_cache_without_overwriting_settings() {
+    fn fallback_stays_anonymous_and_reuses_cache_without_overwriting_settings() {
         let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("settings.json");
+        let before = crate::engine::config::EngineSettings {
+            download_endpoint: Some(crate::setup::MIRROR_HF_ENDPOINT.into()),
+            ..Default::default()
+        };
+        crate::engine::config::save(&path, &before).unwrap();
         let state = EngineState::new(
-            root.path().join("settings.json"),
+            path.clone(),
             root.path().join("cache"),
             root.path().join("data"),
             root.path().join("app-cache"),
         );
-        let before = state.settings().unwrap();
         let cache = state.download_config().unwrap().cache_dir;
         let endpoint = crate::setup::OFFICIAL_HF_ENDPOINT;
         let (registry, config) = state.registry_at(endpoint.to_owned()).unwrap();
         assert_eq!(config.endpoint.as_deref(), Some(endpoint));
+        assert!(config.token.is_none());
         assert_eq!(registry.downloads().cache_dir(), cache);
         assert_eq!(state.settings().unwrap(), before);
+        assert_eq!(crate::engine::config::load(&path), before);
     }
 
     #[test]
@@ -1074,6 +1189,7 @@ mod fallback_tests {
         let source = TransferSource {
             endpoint: Some(crate::setup::OFFICIAL_HF_ENDPOINT.into()),
             fallback_from: Some("mirror"),
+            progress: Default::default(),
         };
         let fields = source.completed("kokoro", "kokoro", 500);
         assert_eq!(fields["endpoint_type"], "official");
@@ -1112,6 +1228,24 @@ mod fallback_tests {
     }
 
     #[test]
+    fn net_mirror_is_known_and_retains_anonymous_file_support() {
+        use crate::engine::config::allow_plain_http;
+        assert!(!allow_plain_http(None));
+        assert!(!allow_plain_http(Some(crate::setup::MIRROR_HF_ENDPOINT)));
+        assert!(allow_plain_http(Some("https://other.example/dir")));
+        for url in [crate::setup::NET_HF_ENDPOINT, "https://HF-MIRROR.net:443/"] {
+            assert!(allow_plain_http(Some(url)));
+            assert_eq!(
+                fallback_source(Some(url), &limited(), false),
+                Some("mirror_net")
+            );
+            assert_eq!(fallback_source(Some(url), &limited(), true), None);
+            assert_eq!(fallback_source(Some(url), &down(), false), None);
+            assert_eq!(crate::telemetry::endpoint_type(Some(url)), "mirror");
+        }
+    }
+
+    #[test]
     fn official_and_custom_sources_never_fall_back() {
         assert_eq!(fallback_source(None, &limited(), false), None);
         assert_eq!(
@@ -1123,6 +1257,12 @@ mod fallback_tests {
             None
         );
         for custom in [
+            "https://hf-mirror.net/custom",
+            "http://hf-mirror.net",
+            "https://hf-mirror.net:8443",
+            "https://hf-mirror.net.example.org",
+            "https://alpha.hf-mirror.com",
+            "https://beta.hf-mirror.com",
             "http://hf-mirror.com",
             "https://hf-mirror.com:8443",
             "https://hf-mirror.com/custom",

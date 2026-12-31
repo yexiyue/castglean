@@ -52,6 +52,9 @@ pub(crate) fn available_for(cache_dir: &Path) -> std::io::Result<f64> {
 
 /// 把引擎 anyhow 错误归类为类型化失败；凭据不进入返回值。
 pub(crate) fn classify_failure(error: &anyhow::Error) -> PrepareFailure {
+    if error.is::<super::resources::PlanChanged>() {
+        return PrepareFailure::PlanChanged;
+    }
     if error
         .chain()
         .any(|source| source.downcast_ref::<std::io::Error>().is_some())
@@ -62,7 +65,14 @@ pub(crate) fn classify_failure(error: &anyhow::Error) -> PrepareFailure {
         .chain()
         .find_map(|source| source.downcast_ref::<talechime::DownloadFailure>())
     {
-        Some(talechime::DownloadFailure::Network(_)) => PrepareFailure::Network,
+        Some(
+            talechime::DownloadFailure::Integrity | talechime::DownloadFailure::InvalidResponse,
+        ) => PrepareFailure::Integrity,
+        Some(
+            talechime::DownloadFailure::Network(_)
+            | talechime::DownloadFailure::NetworkTimeout
+            | talechime::DownloadFailure::OutputDeadline,
+        ) => PrepareFailure::Network,
         Some(talechime::DownloadFailure::Auth(_)) => PrepareFailure::Auth,
         Some(talechime::DownloadFailure::RateLimited) => PrepareFailure::RateLimited,
         Some(talechime::DownloadFailure::NotFound(_)) => PrepareFailure::NotFound,

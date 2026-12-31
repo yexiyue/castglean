@@ -1,8 +1,6 @@
 //! 引擎设置持久化：存储位置与下载源，版本化 JSON、原子写。
 //!
-//! 默认值（design D5）：共享 Hugging Face 缓存目录 + 官方端点；hf-hub 的
-//! builder 默认是相对 cwd 的路径且不读环境变量，因此空值在组装
-//! `DownloadConfig` 时被解析为显式绝对路径。
+//! 共享缓存使用宿主提供的绝对路径。所有下载源均匿名访问。
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -11,8 +9,8 @@ use std::collections::HashMap;
 
 const VERSION: u32 = 1;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
-#[serde(deny_unknown_fields)]
+// Ignore unrecognized settings so removing a field cannot reset the storage roots.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct EngineSettings {
     /// 模型缓存目录；`None` 使用共享 Hugging Face 缓存
     /// （`~/.cache/huggingface/hub`，与其他 Hub 工具字节级兼容）。
@@ -23,12 +21,10 @@ pub(crate) struct EngineSettings {
     pub app_cache_dir: Option<PathBuf>,
     /// 下载源端点（如镜像 `https://hf-mirror.com`）；`None` 为官方端点。
     pub download_endpoint: Option<String>,
-    /// 可选的 Hub 访问凭据；仅保存在本地应用配置目录，不入 Git。
-    #[serde(alias = "downloadToken")]
-    pub download_token: Option<String>,
+    /// Missing on older settings. Only built-in primary sources may opt in.
+    pub automatic_weight_sources: Option<bool>,
 }
 
-/// Public projection of engine settings: stored credentials never cross IPC.
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub(crate) struct EngineSettingsView {
     /// Opaque, process-local version of the current settings snapshot.
@@ -37,15 +33,8 @@ pub(crate) struct EngineSettingsView {
     pub data_dir: Option<PathBuf>,
     pub app_cache_dir: Option<PathBuf>,
     pub download_endpoint: Option<String>,
-    pub has_download_token: bool,
-}
-
-#[derive(Clone, Serialize, Deserialize, specta::Type)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub(crate) enum DownloadTokenChange {
-    Keep,
-    Replace { value: String },
-    Remove,
+    /// Missing on older settings. Only built-in primary sources may opt in.
+    pub automatic_weight_sources: Option<bool>,
 }
 
 #[derive(Clone, Serialize, Deserialize, specta::Type)]
@@ -56,7 +45,8 @@ pub(crate) struct EngineSettingsChange {
     pub data_dir: Option<PathBuf>,
     pub app_cache_dir: Option<PathBuf>,
     pub download_endpoint: Option<String>,
-    pub download_token: DownloadTokenChange,
+    /// Missing on older settings. Only built-in primary sources may opt in.
+    pub automatic_weight_sources: Option<bool>,
 }
 
 /// A fresh process starts a new version domain; versions are never persisted.
@@ -141,28 +131,20 @@ impl EngineSettingsView {
             data_dir: settings.data_dir,
             app_cache_dir: settings.app_cache_dir,
             download_endpoint: settings.download_endpoint,
-            has_download_token: settings.download_token.is_some(),
+            automatic_weight_sources: settings.automatic_weight_sources,
         }
     }
 }
 
-impl EngineSettingsChange {
-    pub(crate) fn resolve(self, current: &EngineSettings) -> Result<EngineSettings, String> {
-        let download_token = match self.download_token {
-            DownloadTokenChange::Keep => current.download_token.clone(),
-            DownloadTokenChange::Remove => None,
-            DownloadTokenChange::Replace { value } if !value.trim().is_empty() => {
-                Some(value.trim().to_owned())
-            }
-            DownloadTokenChange::Replace { .. } => return Err("访问凭据不能为空".into()),
-        };
-        Ok(EngineSettings {
-            cache_dir: self.cache_dir,
-            data_dir: self.data_dir,
-            app_cache_dir: self.app_cache_dir,
-            download_endpoint: self.download_endpoint,
-            download_token,
-        })
+impl From<&EngineSettingsChange> for EngineSettings {
+    fn from(change: &EngineSettingsChange) -> Self {
+        Self {
+            cache_dir: change.cache_dir.clone(),
+            data_dir: change.data_dir.clone(),
+            app_cache_dir: change.app_cache_dir.clone(),
+            download_endpoint: change.download_endpoint.clone(),
+            automatic_weight_sources: change.automatic_weight_sources,
+        }
     }
 }
 
@@ -175,8 +157,27 @@ struct StoredSettings {
 }
 
 impl EngineSettings {
+    pub(super) fn use_weight_sources(&self) -> bool {
+        self.automatic_weight_sources.unwrap_or(true)
+            && known_source_id(self.download_endpoint.as_deref()).is_some()
+    }
+
     /// 校验用户输入：缓存目录必须绝对路径；端点必须是 http(s) URL。
     pub(crate) fn validate(&self) -> Result<(), String> {
+        self.validate_stored()?;
+        if self
+            .download_endpoint
+            .as_deref()
+            .is_some_and(|v| parse_endpoint(v).is_none())
+        {
+            return Err("下载源不能包含查询参数或片段".into());
+        }
+        Ok(())
+    }
+
+    // Reading old settings must not reset three independent storage roots or
+    // change the selected source. Require a clean base URL for new writes.
+    fn validate_stored(&self) -> Result<(), String> {
         for dir in [&self.cache_dir, &self.data_dir, &self.app_cache_dir]
             .into_iter()
             .flatten()
@@ -193,7 +194,7 @@ impl EngineSettings {
             }
         }
         if let Some(endpoint) = &self.download_endpoint
-            && parse_endpoint(endpoint).is_none()
+            && stored_endpoint(endpoint).is_none()
         {
             return Err("下载源必须是无内嵌凭据的有效 http(s) URL".into());
         }
@@ -214,18 +215,12 @@ impl EngineSettings {
         Ok(talechime::DownloadConfig {
             cache_dir: cache_dir.to_path_buf(),
             endpoint: self.download_endpoint.clone(),
-            // Hub clients attach the bearer token to every request against the configured
-            // endpoint. Only huggingface.co itself may ever see it; mirrors and custom
-            // proxies stay anonymous. Every pinned resource is public, so nothing is lost.
-            token: (source_kind(self.download_endpoint.as_deref()) == SourceKind::Official)
-                .then(|| self.download_token.clone())
-                .flatten(),
+            // TaleChime passes this to HFClient::maybe_token, disabling ambient discovery.
+            token: None,
         })
     }
 }
 
-/// Where model downloads come from. Mirrors are third parties the user chose;
-/// credentials never follow a request to them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SourceKind {
     Official,
@@ -245,6 +240,9 @@ impl SourceKind {
 
 /// An absolute http(s) endpoint without embedded credentials, or `None`.
 pub(crate) fn parse_endpoint(endpoint: &str) -> Option<tauri::Url> {
+    stored_endpoint(endpoint).filter(|url| url.query().is_none() && url.fragment().is_none())
+}
+fn stored_endpoint(endpoint: &str) -> Option<tauri::Url> {
     let url = tauri::Url::parse(endpoint.trim()).ok()?;
     (matches!(url.scheme(), "http" | "https")
         && url.host_str().is_some()
@@ -263,12 +261,19 @@ pub(crate) fn source_kind(endpoint: Option<&str>) -> SourceKind {
 
 /// Match the complete normalized base URL. A different scheme, port or path
 /// is a custom endpoint even if the hostname matches a known source.
-pub(crate) fn known_source_id(endpoint: Option<&str>) -> Option<&'static str> {
+fn known_source(endpoint: Option<&str>) -> Option<&'static crate::setup::KnownSource> {
     let url = parse_endpoint(endpoint.unwrap_or(crate::setup::OFFICIAL_HF_ENDPOINT))?;
     crate::setup::KNOWN_SOURCES
         .iter()
         .find(|source| url.as_str().strip_suffix('/') == Some(source.endpoint))
-        .map(|source| source.id)
+}
+
+pub(crate) fn known_source_id(endpoint: Option<&str>) -> Option<&'static str> {
+    known_source(endpoint).map(|source| source.id)
+}
+
+pub(crate) fn allow_plain_http(endpoint: Option<&str>) -> bool {
+    known_source(endpoint).is_none_or(|source| source.allow_plain_http)
 }
 
 impl super::EngineState {
@@ -285,7 +290,7 @@ pub(crate) fn load(path: &Path) -> EngineSettings {
         return EngineSettings::default();
     };
     match serde_json::from_str::<StoredSettings>(&raw) {
-        Ok(stored) if stored.version == VERSION && stored.settings.validate().is_ok() => {
+        Ok(stored) if stored.version == VERSION && stored.settings.validate_stored().is_ok() => {
             stored.settings
         }
         _ => EngineSettings::default(),
@@ -329,7 +334,7 @@ mod tests {
             data_dir: None,
             app_cache_dir: None,
             download_endpoint: Some("https://example.org".into()),
-            download_token: DownloadTokenChange::Keep,
+            automatic_weight_sources: None,
         };
         let first = uuid::Uuid::new_v4().to_string();
         receipts
@@ -357,7 +362,7 @@ mod tests {
     }
 
     #[test]
-    fn settings_receipts_replay_without_writing_or_exposing_input() {
+    fn settings_receipts_replay_without_writing_and_reject_changed_input() {
         let mut receipts = SettingsReceipts::default();
         let id = uuid::Uuid::new_v4().to_string();
         let change = EngineSettingsChange {
@@ -366,16 +371,14 @@ mod tests {
             data_dir: None,
             app_cache_dir: None,
             download_endpoint: Some("https://example.org".into()),
-            download_token: DownloadTokenChange::Replace {
-                value: "synthetic-value".into(),
-            },
+            automatic_weight_sources: None,
         };
         receipts.execute(&id, &change, || Ok(())).unwrap();
         receipts
             .execute(&id, &change, || panic!("replayed write"))
             .unwrap();
         let mut other = change.clone();
-        other.download_token = DownloadTokenChange::Remove;
+        other.download_endpoint = None;
         assert!(
             receipts
                 .execute(&id, &other, || panic!("changed input"))
@@ -405,16 +408,12 @@ mod tests {
             data_dir: None,
             app_cache_dir: None,
             download_endpoint: Some("https://first.example.org".into()),
-            download_token: DownloadTokenChange::Keep,
+            automatic_weight_sources: None,
         };
         for fail_after_save in [false, true] {
             let id = uuid::Uuid::new_v4().to_string();
             let result = receipts.execute(&id, &change, || {
-                save(
-                    &path,
-                    &change.clone().resolve(&EngineSettings::default()).unwrap(),
-                )
-                .map_err(|error| error.to_string())?;
+                save(&path, &EngineSettings::from(&change)).map_err(|error| error.to_string())?;
                 if fail_after_save {
                     Err("synthetic sync failure".into())
                 } else {
@@ -436,55 +435,45 @@ mod tests {
     }
 
     #[test]
-    fn credential_projection_and_changes_never_return_the_secret() {
-        let current = EngineSettings {
-            download_token: Some("private-test-token".into()),
-            ..Default::default()
-        };
-        let view = EngineSettingsView::new(current.clone(), "initial");
-        assert!(view.has_download_token);
-        assert!(
-            !serde_json::to_string(&view)
-                .unwrap()
-                .contains("private-test-token")
-        );
-        let change = |download_token| EngineSettingsChange {
-            expected_revision: "initial".into(),
-            cache_dir: None,
-            data_dir: None,
-            app_cache_dir: None,
-            download_endpoint: None,
-            download_token,
-        };
+    fn weight_sources_follow_the_primary_and_survive_settings_roundtrip() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("engine.json");
+        std::fs::write(
+            &path,
+            r#"{"version":1,"settings":{"download_endpoint":"https://hf-mirror.net"}}"#,
+        )
+        .unwrap();
+        let mut settings = load(&path);
         assert_eq!(
-            change(DownloadTokenChange::Keep)
-                .resolve(&current)
-                .unwrap()
-                .download_token,
-            current.download_token
+            settings.download_endpoint.as_deref(),
+            Some("https://hf-mirror.net")
         );
+        assert!(settings.use_weight_sources());
+        settings.automatic_weight_sources = Some(false);
+        save(&path, &settings).unwrap();
+        assert!(!load(&path).use_weight_sources());
         assert_eq!(
-            change(DownloadTokenChange::Replace {
-                value: " new-token ".into()
-            })
-            .resolve(&current)
-            .unwrap()
-            .download_token
-            .as_deref(),
-            Some("new-token")
+            EngineSettingsView::new(load(&path), "test").automatic_weight_sources,
+            Some(false)
         );
-        assert_eq!(
-            change(DownloadTokenChange::Remove)
-                .resolve(&current)
-                .unwrap()
-                .download_token,
-            None
-        );
-        assert!(
-            change(DownloadTokenChange::Replace { value: " ".into() })
-                .resolve(&current)
-                .is_err()
-        );
+        settings.automatic_weight_sources = Some(true);
+        for endpoint in [
+            None,
+            Some("https://huggingface.co"),
+            Some("https://hf-mirror.com/"),
+            Some("https://hf-mirror.net"),
+        ] {
+            settings.download_endpoint = endpoint.map(str::to_owned);
+            assert!(settings.use_weight_sources());
+        }
+        for endpoint in [
+            "https://beta.hf-mirror.com",
+            "https://hf-mirror.net/private",
+            "https://private.example",
+        ] {
+            settings.download_endpoint = Some(endpoint.to_owned());
+            assert!(!settings.use_weight_sources());
+        }
     }
 
     #[test]
@@ -497,7 +486,7 @@ mod tests {
             data_dir: Some(dir.path().join("data")),
             app_cache_dir: Some(dir.path().join("app-cache")),
             download_endpoint: Some("https://hf-mirror.com".into()),
-            download_token: Some("hf_token".into()),
+            automatic_weight_sources: None,
         };
         save(&path, &settings).unwrap();
         assert_eq!(load(&path), settings);
@@ -506,7 +495,6 @@ mod tests {
             r#"{"version":99,"settings":{}}"#,
             r#"{"version":1,"settings":{"cache_dir":"relative"}}"#,
             r#"{"version":1,"settings":{"download_endpoint":"https://"}}"#,
-            r#"{"version":1,"settings":{"download_endpont":"https://example.com"}}"#,
             r#"{"version":1,"unexpected":true,"settings":{}}"#,
         ] {
             std::fs::write(&path, invalid).unwrap();
@@ -559,6 +547,22 @@ mod tests {
     }
 
     #[test]
+    fn legacy_base_url_does_not_reset_storage_or_select_a_different_source() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("engine.json");
+        for suffix in ["?legacy", "#fragment"] {
+            let settings = EngineSettings {
+                cache_dir: Some(root.path().join("hub")),
+                download_endpoint: Some(format!("https://mirror.example/hf{suffix}")),
+                ..Default::default()
+            };
+            save(&path, &settings).unwrap();
+            assert_eq!(load(&path), settings);
+            assert!(settings.validate().is_err());
+        }
+    }
+
+    #[test]
     fn download_config_uses_host_default_and_explicit_override() {
         let root = tempfile::tempdir().unwrap();
         let shared = root.path().join(".cache/huggingface/hub");
@@ -575,35 +579,22 @@ mod tests {
     }
 
     #[test]
-    fn credentials_only_ever_reach_the_official_host() {
-        let shared = tempfile::tempdir().unwrap().path().join("hub");
-        for (endpoint, keeps_token) in [
-            (None, true),
-            (Some("https://huggingface.co"), true),
-            (Some(" https://huggingface.co/ "), true),
-            (Some("http://huggingface.co"), false),
-            (Some("https://huggingface.co:8080"), false),
-            (Some("https://huggingface.co/custom"), false),
-            (Some("https://hf-mirror.com"), false),
-            (Some("https://hf-mirror.com/"), false),
-            (Some("https://mirror.corp.internal/hf"), false),
-            // Look-alike hosts must never be treated as Hugging Face itself.
-            (Some("https://huggingface.co.example.net"), false),
-            (Some("https://huggingface.co@evil.example"), false),
+    fn every_download_source_is_anonymous() {
+        let root = tempfile::tempdir().unwrap();
+        let shared = root.path().join("hub");
+        for endpoint in [
+            None,
+            Some(crate::setup::OFFICIAL_HF_ENDPOINT),
+            Some("https://hf-mirror.com"),
+            Some("https://mirror.corp.internal/hf"),
         ] {
             let settings = EngineSettings {
                 download_endpoint: endpoint.map(str::to_owned),
-                download_token: Some("hf_private".to_owned()),
                 ..Default::default()
             };
             let config = settings.download_config(&shared).unwrap();
-            assert_eq!(
-                config.token.as_deref(),
-                keeps_token.then_some("hf_private"),
-                "endpoint {endpoint:?}"
-            );
-            // The saved credential itself is never touched by the rule.
-            assert_eq!(settings.download_token.as_deref(), Some("hf_private"));
+            assert_eq!(config.endpoint.as_deref(), endpoint);
+            assert!(config.token.is_none());
         }
     }
 
@@ -639,32 +630,30 @@ mod tests {
     }
 
     #[test]
-    fn legacy_settings_with_a_saved_token_still_load() {
+    fn unknown_settings_preserve_storage_roots_and_are_omitted_on_next_save() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("engine.json");
-        std::fs::write(
-            &path,
-            serde_json::json!({
-                "version": VERSION,
-                "settings": {
-                    "cache_dir": null,
-                    "data_dir": null,
-                    "app_cache_dir": null,
-                    "download_endpoint": "https://hf-mirror.com",
-                    "downloadToken": "hf_private"
-                }
-            })
-            .to_string(),
-        )
-        .unwrap();
+        let expected = EngineSettings {
+            cache_dir: Some(dir.path().join("hub")),
+            data_dir: Some(dir.path().join("data")),
+            app_cache_dir: Some(dir.path().join("cache")),
+            download_endpoint: Some("https://hf-mirror.com".into()),
+            automatic_weight_sources: None,
+        };
+        let mut stored = serde_json::json!({"version": VERSION, "settings": expected});
+        stored["settings"]["obsolete_field"] = "discarded".into();
+        let initial = serde_json::to_vec(&stored).unwrap();
+        std::fs::write(&path, &initial).unwrap();
         let settings = load(&path);
-        assert_eq!(settings.download_token.as_deref(), Some("hf_private"));
+        assert_eq!(settings, expected);
+        assert_eq!(std::fs::read(&path).unwrap(), initial);
+
+        save(&path, &settings).unwrap();
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(
-            settings
-                .download_config(&dir.path().join("hub"))
-                .unwrap()
-                .token,
-            None
+            saved,
+            serde_json::json!({"version": VERSION, "settings": expected})
         );
     }
 }

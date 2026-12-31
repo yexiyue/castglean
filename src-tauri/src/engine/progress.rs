@@ -1,14 +1,16 @@
-//! Bounded-rate progress: drain producer updates, retain per-file high watermarks,
+//! Bounded-rate progress: drain producer updates, retain per-attempt baselines,
 //! and flush the newest aggregate on EOF. No detached forwarding task.
-use std::{collections::HashMap, time::Duration};
-use talechime::Event;
-use tokio::sync::mpsc;
+use super::{DownloadActivity, DownloadPhase};
+use std::{collections::BTreeMap, time::Duration};
+use talechime::{TransferPhase, TransferSnapshot, TransferUpdate};
+use tokio::sync::watch;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct DownloadMetrics {
     pub downloaded: u64,
     pub bytes_per_second: Option<f64>,
     pub stalled: bool,
+    pub activity: Option<DownloadActivity>,
 }
 
 /// Five-second byte-progress window, with one-second warm-up and idle expiry.
@@ -54,45 +56,133 @@ impl RateEstimator {
             downloaded,
             bytes_per_second,
             stalled,
+            activity: None,
         }
     }
 }
 
+#[derive(Default)]
+struct Aggregate {
+    samples: BTreeMap<String, (u32, u64)>,
+    rate: Option<RateEstimator>,
+    transferred: u64,
+}
+
+fn priority(file: &TransferUpdate) -> u8 {
+    match file.phase {
+        TransferPhase::Xet | TransferPhase::Http => 0,
+        TransferPhase::Connecting => 1,
+        TransferPhase::Verifying => 2,
+        TransferPhase::Publishing => 3,
+        TransferPhase::Complete => 4,
+    }
+}
+
+impl Aggregate {
+    fn sample<'a>(
+        &mut self,
+        now: Duration,
+        files: &'a TransferSnapshot,
+    ) -> Option<(&'a str, DownloadMetrics)> {
+        let (name, current) = files.iter().min_by_key(|(_, v)| priority(v))?;
+        let mut covered = 0;
+        let mut durable = 0;
+        let mut verified = 0;
+        let mut verifying = 0;
+        let mut reset = false;
+        for (id, file) in files {
+            let previous = self
+                .samples
+                .insert(id.clone(), (file.attempt, file.covered));
+            let baseline = match previous {
+                Some((attempt, value)) if attempt == file.attempt => value.max(file.baseline),
+                Some((attempt, _)) => {
+                    reset |= attempt > 0;
+                    file.baseline
+                }
+                None => file.baseline,
+            };
+            if file.attempt > 0 {
+                self.transferred += file.covered.saturating_sub(baseline);
+            }
+            covered += file.covered;
+            durable += file.durable;
+            if file.phase == TransferPhase::Verifying {
+                verified += file.verified;
+                verifying += file.total;
+            }
+        }
+        if reset {
+            self.rate = None;
+            self.transferred = 0;
+        }
+        let mut metrics = self
+            .rate
+            .get_or_insert_with(RateEstimator::new)
+            .sample(now, self.transferred);
+        let phase = match current.phase {
+            TransferPhase::Connecting => DownloadPhase::Connecting,
+            TransferPhase::Http | TransferPhase::Xet => DownloadPhase::Transferring,
+            TransferPhase::Verifying => DownloadPhase::Verifying,
+            TransferPhase::Publishing | TransferPhase::Complete => DownloadPhase::Publishing,
+        };
+        if metrics.stalled || phase != DownloadPhase::Transferring {
+            metrics.bytes_per_second = None;
+        }
+        metrics.downloaded = covered;
+        metrics.activity = Some(DownloadActivity {
+            platform: match current.platform {
+                Some("ModelScope") => Some(super::WeightPlatform::ModelScope),
+                Some("GitCode") => Some(super::WeightPlatform::GitCode),
+                Some("Modelers") => Some(super::WeightPlatform::Modelers),
+                _ => None,
+            },
+            phase,
+            received_bytes: if phase == DownloadPhase::Transferring {
+                current.network.map(|n| n as f64)
+            } else {
+                None
+            },
+            durable_bytes: durable as f64,
+            verified_bytes: verified as f64,
+            verification_total: verifying as f64,
+        });
+        Some((name, metrics))
+    }
+}
+
 pub(crate) async fn forward(
-    mut rx: mpsc::Receiver<Event>,
+    mut rx: watch::Receiver<TransferSnapshot>,
     mut publish: impl FnMut(&str, DownloadMetrics),
 ) {
-    let mut files = HashMap::<String, (u64, u64)>::new();
-    let mut current = None;
-    let mut dirty = false;
-    let started = std::time::Instant::now();
-    let mut last_publish = Duration::ZERO;
-    let mut estimator = RateEstimator::new();
+    let mut aggregate = Aggregate::default();
+    let started = tokio::time::Instant::now();
+    let mut last = Duration::ZERO;
     let mut tick = tokio::time::interval(Duration::from_millis(100));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut dirty = false;
     loop {
-        tokio::select! {
-            event = rx.recv() => match event {
-                Some(Event::ModelProgress { resource, downloaded, .. }) => {
-                    files.entry(resource.clone()).and_modify(|(seen, _)| *seen = (*seen).max(downloaded)).or_insert((downloaded, downloaded));
-                    let overall = files.values().map(|(high, _)| *high).sum::<u64>();
-                    let transferred = files.values().map(|(high, initial)| high - initial).sum::<u64>();
-                    current = Some((resource, overall, transferred));
+        let closed = tokio::select! {
+            event = rx.changed() => {
+                if event.is_ok() {
                     dirty = true;
+                    continue;
                 }
-                Some(_) => {}
-                None => { if let Some((resource, overall, transferred)) = current.take() { let mut metrics = estimator.sample(started.elapsed(), transferred); metrics.downloaded = overall; publish(&resource, metrics); } break; }
+                true
             },
-            _ = tick.tick() => if let Some((resource, overall, transferred)) = &current {
-                let now = started.elapsed();
-                let mut metrics = estimator.sample(now, *transferred);
-                metrics.downloaded = *overall;
-                if dirty || now.saturating_sub(last_publish) >= Duration::from_secs(1) {
-                    publish(resource, metrics);
-                    dirty = false;
-                    last_publish = now;
-                }
+            _ = tick.tick() => false,
+        };
+        let now = started.elapsed();
+        if closed || dirty || now.saturating_sub(last) >= Duration::from_secs(1) {
+            let snapshot = rx.borrow_and_update().clone();
+            if let Some((name, metrics)) = aggregate.sample(now, &snapshot) {
+                publish(name, metrics);
             }
+            dirty = false;
+            last = now;
+        }
+        if closed {
+            break;
         }
     }
 }
@@ -149,70 +239,104 @@ mod tests {
             Some(1000.0)
         );
     }
-    #[tokio::test]
-    async fn burst_is_coalesced_and_eof_flushes_without_waiting_for_next_tick() {
-        let (tx, rx) = mpsc::channel(64);
-        let produce = async move {
-            for downloaded in 1..=1000 {
-                tx.send(Event::ModelProgress {
-                    resource: "weights".into(),
-                    downloaded,
-                    total: 1000,
-                })
-                .await
-                .unwrap();
-            }
-        };
-        let mut values = Vec::new();
-        let start = std::time::Instant::now();
-        tokio::join!(
-            produce,
-            forward(rx, |_, value| values.push(value.downloaded))
-        );
-        assert_eq!(values.last(), Some(&1000));
-        assert!(values.windows(2).all(|w| w[0] <= w[1]));
-        assert!(values.len() <= 2 + (start.elapsed().as_millis() / 100) as usize);
+    fn file(phase: TransferPhase, attempt: u32, baseline: u64, covered: u64) -> TransferUpdate {
+        TransferUpdate {
+            platform: None,
+            phase,
+            attempt,
+            total: 100,
+            baseline,
+            covered,
+            durable: baseline,
+            verified: 0,
+            network: None,
+            output_timeout: false,
+        }
     }
+
+    #[test]
+    fn empty_window_only_retires_estimates_and_reset_drops_the_old_high_watermark() {
+        let mut a = Aggregate::default();
+        let mut files = TransferSnapshot::from([("a".into(), file(TransferPhase::Xet, 1, 40, 40))]);
+        a.sample(Duration::ZERO, &files).unwrap();
+        files.get_mut("a").unwrap().network = Some(123);
+        let (_, old) = a.sample(Duration::from_secs(6), &files).unwrap();
+        assert_eq!(old.downloaded, 40);
+        assert_eq!(old.activity.as_ref().unwrap().received_bytes, Some(123.0));
+        assert_eq!(old.bytes_per_second, None);
+        assert_eq!(old.activity.unwrap().phase, DownloadPhase::Transferring);
+        files.get_mut("a").unwrap().covered = 80;
+        let (_, moving) = a.sample(Duration::from_secs(7), &files).unwrap();
+        assert_eq!(moving.downloaded, 80);
+        assert_eq!(moving.activity.unwrap().durable_bytes, 40.0);
+        files.insert("a".into(), file(TransferPhase::Http, 2, 0, 0));
+        let (_, reset) = a.sample(Duration::from_secs(8), &files).unwrap();
+        assert_eq!(reset.activity.as_ref().unwrap().received_bytes, None);
+        assert_eq!(reset.downloaded, 0);
+        assert_eq!(reset.bytes_per_second, None);
+    }
+    #[test]
+    fn platform_handoffs_keep_coverage_but_reset_speed_and_provider() {
+        let mut a = Aggregate::default();
+        for (i, (platform, expected)) in [
+            (
+                Some("ModelScope"),
+                Some(super::super::WeightPlatform::ModelScope),
+            ),
+            (Some("GitCode"), Some(super::super::WeightPlatform::GitCode)),
+            (
+                Some("Modelers"),
+                Some(super::super::WeightPlatform::Modelers),
+            ),
+            (None, None),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let baseline = 10 + 20 * i as u64;
+            let mut f = file(TransferPhase::Http, i as u32 + 1, baseline, baseline);
+            f.platform = platform;
+            let mut files = TransferSnapshot::from([("weight".into(), f)]);
+            let (_, m) = a.sample(Duration::from_secs(2 * i as u64), &files).unwrap();
+            assert_eq!(m.downloaded, baseline);
+            assert_eq!(m.activity.unwrap().platform, expected);
+            assert_eq!(m.bytes_per_second, None);
+            assert_eq!(a.transferred, 0);
+            files.get_mut("weight").unwrap().covered += 20;
+            a.sample(Duration::from_secs(2 * i as u64 + 1), &files)
+                .unwrap();
+            assert_eq!(a.transferred, 20);
+        }
+    }
+
+    #[test]
+    fn active_file_takes_precedence_over_local_verification() {
+        let mut a = Aggregate::default();
+        let mut files = TransferSnapshot::from([
+            ("a".into(), file(TransferPhase::Verifying, 1, 0, 100)),
+            ("b".into(), file(TransferPhase::Http, 1, 0, 60)),
+        ]);
+        let (name, m) = a.sample(Duration::ZERO, &files).unwrap();
+        assert_eq!(name, "b");
+        assert_eq!(m.downloaded, 160);
+        files.get_mut("b").unwrap().phase = TransferPhase::Complete;
+        let (_, m) = a.sample(Duration::from_secs(1), &files).unwrap();
+        assert_eq!(m.activity.unwrap().phase, DownloadPhase::Verifying);
+        assert_eq!(m.bytes_per_second, None);
+    }
+
     #[tokio::test]
-    async fn live_updates_arrive_before_eof_and_multiple_files_never_regress() {
-        let (tx, rx) = mpsc::channel(4);
-        let (observed, acknowledged) = tokio::sync::oneshot::channel();
-        let produce = async move {
-            for (resource, downloaded) in [("a", 40), ("a", 20), ("b", 10)] {
-                tx.send(Event::ModelProgress {
-                    resource: resource.into(),
-                    downloaded,
-                    total: 100,
-                })
-                .await
-                .unwrap();
-            }
-            tokio::time::timeout(Duration::from_secs(2), acknowledged)
-                .await
-                .unwrap()
-                .unwrap();
-            tx.send(Event::ModelProgress {
-                resource: "b".into(),
-                downloaded: 20,
-                total: 100,
-            })
-            .await
-            .unwrap();
-        };
+    async fn bursts_coalesce_and_close_flushes_the_latest_snapshot() {
+        let (tx, rx) = watch::channel(TransferSnapshot::new());
+        for n in 1..=100 {
+            tx.send_modify(|m| {
+                m.insert("a".into(), file(TransferPhase::Http, 1, 0, n));
+            });
+        }
+        drop(tx);
         let mut values = Vec::new();
-        let mut observed = Some(observed);
-        tokio::join!(
-            produce,
-            forward(rx, |_, value| {
-                values.push(value.downloaded);
-                if value.downloaded == 50
-                    && let Some(sender) = observed.take()
-                {
-                    let _ = sender.send(());
-                }
-            })
-        );
-        assert!(values.contains(&50));
-        assert_eq!(values.last(), Some(&60));
+        forward(rx, |_, m| values.push(m.downloaded)).await;
+        assert_eq!(values.last(), Some(&100));
+        assert!(values.len() <= 2);
     }
 }

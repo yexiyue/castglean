@@ -198,7 +198,11 @@ mod tests {
             let target = Target::resolve(&registry, BACKEND, Some(model.id))?;
             let preview = preparation::plan(&state, BACKEND, Some(model.id)).await?;
             let (confirmed, transfer) = target
-                .plan_download(&registry, &state.download_config()?)
+                .plan_download(
+                    &registry,
+                    &state.download_config()?,
+                    state.settings()?.use_weight_sources(),
+                )
                 .await?;
             assert_eq!(preview.fingerprint, confirmed.fingerprint);
             let (tx, mut rx) = mpsc::channel(16);

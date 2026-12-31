@@ -260,6 +260,8 @@ pub(crate) enum ResourceState {
         bytes_per_second: Option<f64>,
         remaining_seconds: Option<f64>,
         stalled: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        activity: Option<DownloadActivity>,
     },
     Preparing {
         phase: PreparationPhase,
@@ -281,6 +283,35 @@ pub(crate) enum ResourceState {
         /// 失败后盘点得到的待下载量，供重试确认使用。
         missing_bytes: f64,
     },
+}
+
+/// Transient observations. Only the durable byte count enters the pause journal.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, specta::Type)]
+pub(crate) struct DownloadActivity {
+    pub phase: DownloadPhase,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<WeightPlatform>,
+    /// Payload for the displayed file and attempt only. Never a resume offset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub received_bytes: Option<f64>,
+    pub durable_bytes: f64,
+    pub verified_bytes: f64,
+    pub verification_total: f64,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
+pub(crate) enum WeightPlatform {
+    ModelScope,
+    GitCode,
+    Modelers,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
+pub(crate) enum DownloadPhase {
+    Connecting,
+    Transferring,
+    Verifying,
+    Publishing,
 }
 
 /// 应用阶段；转换进度与网络字节分开。
@@ -427,9 +458,8 @@ impl EngineState {
         &self,
         endpoint: String,
     ) -> anyhow::Result<(talechime::Registry, talechime::DownloadConfig)> {
-        let mut settings = self.settings()?;
-        settings.download_endpoint = Some(endpoint);
-        let config = settings.download_config(&self.default_cache_dir)?;
+        let mut config = self.download_config()?;
+        config.endpoint = Some(endpoint);
         Ok((self.registry_with_config(&config)?, config))
     }
 
@@ -527,8 +557,7 @@ impl EngineState {
         let source_changed = cache_changed
             || data_changed
             || app_cache_changed
-            || current.download_endpoint != settings.download_endpoint
-            || current.download_token != settings.download_token;
+            || current.download_endpoint != settings.download_endpoint;
         anyhow::ensure!(
             !source_changed || self.active_preparations().map_err(anyhow::Error::msg)? == 0,
             "请先完成或取消资源准备，再更改设置"
@@ -685,6 +714,7 @@ mod tests {
                 bytes_per_second: None,
                 remaining_seconds: None,
                 stalled: false,
+                activity: None,
             },
         );
         let busy = config::EngineSettings {
@@ -716,6 +746,7 @@ mod tests {
                 bytes_per_second: Some(100.0),
                 remaining_seconds: Some(8.0),
                 stalled: false,
+                activity: None,
             },
         );
         state.persist_resource_tasks().unwrap();
@@ -752,6 +783,7 @@ mod tests {
             bytes_per_second: None,
             remaining_seconds: None,
             stalled: false,
+            activity: None,
         };
         state.record_task_state("moss", "nano", progress.clone());
         state
@@ -805,6 +837,7 @@ mod tests {
                 bytes_per_second: None,
                 remaining_seconds: None,
                 stalled: false,
+                activity: None,
             },
         );
         assert!(state.set_settings(next.clone()).is_err());

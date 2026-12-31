@@ -220,6 +220,7 @@ impl ModelResourceUpdate {
                 bytes_per_second: None,
                 remaining_seconds: None,
                 stalled: false,
+                activity: None,
             },
         )
     }
@@ -230,6 +231,7 @@ impl ModelResourceUpdate {
             bytes_per_second,
             remaining_seconds,
             stalled,
+            activity,
             ..
         } = &mut self.state
         {
@@ -239,6 +241,10 @@ impl ModelResourceUpdate {
                 .filter(|rate| *rate > 0.0 && *total_bytes > *downloaded_bytes)
                 .map(|rate| (*total_bytes - *downloaded_bytes) / rate);
             *stalled = metrics.stalled;
+            *activity = metrics.activity.map(|mut detail| {
+                detail.durable_bytes += (*downloaded_bytes - metrics.downloaded as f64).max(0.0);
+                detail
+            });
         }
         self
     }
@@ -308,6 +314,149 @@ mod tests {
             unavailable_reason: None,
         }
     }
+    #[tokio::test]
+    async fn static_http_plan_reaches_channel_and_reopens_offline() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (root, state) = state();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}/prefix", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            for method in ["head", "get"] {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut request = String::new();
+                while !request.ends_with("\r\n\r\n") {
+                    request.push(socket.read_u8().await.unwrap() as char);
+                }
+                let request = request.to_ascii_lowercase();
+                assert!(request.starts_with(&format!("{method} /prefix/owner/repo/resolve/")));
+                assert!(!request.contains("authorization:"));
+                let response = if method == "head" {
+                    "HTTP/1.1 405 Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                } else {
+                    "HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc"
+                };
+                socket.write_all(response.as_bytes()).await.unwrap();
+            }
+        });
+        let manifest = talechime::PinnedManifest {
+            repo: "owner/repo",
+            revision: "0123456789abcdef0123456789abcdef01234567",
+            files: &[talechime::PinnedFile {
+                name: "path/model.bin",
+                size: 3,
+                sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            }],
+        };
+        let client = talechime::Downloads::new(&talechime::DownloadConfig {
+            cache_dir: root.path().join("hub"),
+            endpoint: Some(endpoint),
+            token: None,
+        })
+        .unwrap();
+        let plan = manifest.plan(&client).await.unwrap();
+        let (channel, values) = capture();
+        let stream = &state.model_stream;
+        stream
+            .subscribe("static".into(), channel, vec![], 0)
+            .unwrap();
+        let task = stream
+            .publish(
+                ModelResourceUpdate::progress("local", "fixture", 0., 3., ""),
+                None,
+                &state,
+            )
+            .unwrap();
+        let (tx, rx) = tokio::sync::watch::channel(Default::default());
+        let forward = super::super::progress::forward(rx, |file, metrics| {
+            let update = ModelResourceUpdate::progress(
+                "local",
+                "fixture",
+                metrics.downloaded as f64,
+                3.,
+                file,
+            )
+            .with_metrics(metrics);
+            stream.publish(update, Some(task), &state).unwrap();
+        });
+        let (result, ()) = tokio::join!(plan.prepare_observed(true, tx), forward);
+        result.unwrap();
+        server.await.unwrap();
+        let ready = manifest.plan(&client).await.unwrap();
+        assert!(ready.missing_identities().is_empty());
+        let events = values.lock().unwrap();
+        let last = &events.last().unwrap()["update"]["state"]["Downloading"];
+        assert_eq!(last["activity"]["durable_bytes"], 3.0);
+        assert_eq!(last["activity"]["phase"], "Publishing");
+        assert!(!last.to_string().contains("127.0.0.1"));
+    }
+
+    /// Complete one fixed model in a disposable cache, without loading inference.
+    #[tokio::test]
+    #[ignore = "downloads 81 MB of real Bandit weights, requires isolated HF_HOME and HF_XET_CACHE"]
+    async fn real_single_file_model_verifies_and_reopens_offline() -> anyhow::Result<()> {
+        let root = tempfile::tempdir()?;
+        let endpoint = std::env::var("TALETWILL_PROBE_ENDPOINT")?;
+        let plain = crate::engine::config::allow_plain_http(Some(&endpoint));
+        assert!(
+            crate::engine::config::known_source_id(Some(&endpoint)).is_some()
+                || endpoint == "https://beta.hf-mirror.com"
+        );
+        let config = talechime::DownloadConfig {
+            cache_dir: root.path().join("hub"),
+            endpoint: Some(endpoint),
+            token: None,
+        };
+        let downloads = talechime::Downloads::new(&config)?;
+        let manifest = talechime::dialogue::DialogueIsolator::manifest();
+        let plan = manifest.plan(&downloads).await?;
+        assert_eq!(plan.inventory().missing_bytes, 80_780_627);
+        let (tx, mut rx) = tokio::sync::watch::channel(talechime::TransferSnapshot::new());
+        let started = std::time::Instant::now();
+        let observe = async move {
+            let mut first = false;
+            let mut received = false;
+            let mut phase = None;
+            while rx.changed().await.is_ok() {
+                let sample = rx.borrow_and_update().values().next().copied();
+                if let Some(s) = sample {
+                    let payload = s.network.is_some_and(|n| n > 0);
+                    if phase != Some(s.phase) || (!first && s.covered > 0) || (!received && payload)
+                    {
+                        eprintln!(
+                            "{:?} {:?} attempt={} payload={:?} covered={} verified={}",
+                            started.elapsed(),
+                            s.phase,
+                            s.attempt,
+                            s.network,
+                            s.covered,
+                            s.verified
+                        );
+                    }
+                    received |= payload;
+                    first |= s.covered > 0;
+                    phase = Some(s.phase);
+                }
+            }
+            assert!(received);
+            assert_eq!(rx.borrow().values().next().unwrap().verified, 80_780_627);
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(120), async {
+            let (result, ()) = tokio::join!(plan.prepare_observed(plain, tx), observe);
+            result
+        })
+        .await??;
+        let offline = talechime::Downloads::new(&talechime::DownloadConfig {
+            endpoint: Some("http://127.0.0.1:1".into()),
+            ..config
+        })?;
+        let cached = manifest.plan(&offline).await?;
+        assert!(cached.missing_identities().is_empty());
+        cached
+            .prepare_observed(plain, tokio::sync::watch::channel(Default::default()).0)
+            .await?;
+        Ok(())
+    }
+
     /// Manual bounded network acceptance; never part of ordinary test runs.
     #[tokio::test]
     #[ignore = "downloads real MOSS Realtime bytes; bounded to 60 seconds"]
@@ -317,7 +466,7 @@ mod tests {
             Some(root.path().join("engine")),
             &talechime::DownloadConfig {
                 cache_dir: root.path().join("hf-cache"),
-                endpoint: None,
+                endpoint: std::env::var("TALETWILL_PROBE_ENDPOINT").ok(),
                 token: None,
             },
         )
@@ -330,6 +479,7 @@ mod tests {
             .missing_bytes() as f64;
         let notified = Arc::new(tokio::sync::Notify::new());
         let sink = notified.clone();
+        let start = std::time::Instant::now();
         let channel = Channel::new(move |body| {
             let value: serde_json::Value = body.deserialize()?;
             let resource = &value["update"]["state"]["Downloading"];
@@ -356,6 +506,7 @@ mod tests {
                     bytes_per_second = resource["bytes_per_second"].as_f64().unwrap_or(0.0) as u64,
                     remaining_seconds = resource["remaining_seconds"].as_f64().unwrap_or(0.0) as u64,
                 );
+                eprintln!("Channel {:?} {}", start.elapsed(), resource);
                 sink.notify_one();
             }
             Ok(())
@@ -371,7 +522,8 @@ mod tests {
                 &state,
             )
             .unwrap();
-        let (tx, rx) = tokio::sync::mpsc::channel(64);
+        let (tx, rx) = tokio::sync::watch::channel(Default::default());
+        let plan = resolved.resource_plan().await.unwrap();
         let operation = async {
             let forward = super::super::progress::forward(rx, |file, metrics| {
                 let update = ModelResourceUpdate::progress(
@@ -384,7 +536,10 @@ mod tests {
                 .with_metrics(metrics);
                 stream.publish(update, Some(task), &state).unwrap();
             });
-            tokio::join!(resolved.prepare_resources(tx), forward)
+            let plain = crate::engine::config::allow_plain_http(
+                std::env::var("TALETWILL_PROBE_ENDPOINT").ok().as_deref(),
+            );
+            tokio::join!(plan.prepare_observed(plain, tx), forward)
         };
         tokio::select! {
             () = notified.notified() => {},
@@ -503,6 +658,7 @@ mod tests {
                 downloaded: bytes as u64,
                 bytes_per_second: rate,
                 stalled: rate == Some(0.0),
+                activity: None,
             });
             let ResourceState::Downloading {
                 remaining_seconds, ..

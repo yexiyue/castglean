@@ -311,7 +311,11 @@ mod tests {
         let model = preparation::Target::resolve(&registry, BACKEND, Some(MODEL))?;
         let preview = preparation::plan(&state, BACKEND, Some(MODEL)).await?;
         let (confirmed, transfer) = model
-            .plan_download(&registry, &state.download_config()?)
+            .plan_download(
+                &registry,
+                &state.download_config()?,
+                state.settings()?.use_weight_sources(),
+            )
             .await?;
         assert_eq!(confirmed.fingerprint, preview.fingerprint);
         let (tx, mut rx) = tokio::sync::mpsc::channel(16);

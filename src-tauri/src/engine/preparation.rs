@@ -121,6 +121,7 @@ impl Target {
         &self,
         registry: &Registry,
         config: &talechime::DownloadConfig,
+        automatic: bool,
     ) -> anyhow::Result<(ResourceInventory, ResourcePlan)> {
         let (backend, plan) = match self {
             Self::Design(engine) => (designs::BACKEND, registry.design_plan(engine).await?),
@@ -136,8 +137,8 @@ impl Target {
         let inventory = plan.inventory();
         let fingerprint = download_fingerprint(
             config,
-            backend,
-            self.id(),
+            automatic,
+            (backend, self.id()),
             inventory.missing_bytes,
             &inventory.fingerprint,
             registry.root(),
@@ -148,7 +149,7 @@ impl Target {
                 fingerprint,
                 missing_bytes: inventory.missing_bytes,
             },
-            plan,
+            plan.with_automatic_weight_sources(automatic),
         ))
     }
 
@@ -227,7 +228,9 @@ pub(crate) async fn plan(
     let config = settings.download_config(&state.default_cache_dir)?;
     let registry = state.registry_for(&settings)?;
     let resolved = Target::resolve(&registry, backend, model)?;
-    let (inventory, _) = resolved.plan_download(&registry, &config).await?;
+    let (inventory, _) = resolved
+        .plan_download(&registry, &config, settings.use_weight_sources())
+        .await?;
     let missing = inventory.missing_bytes;
     Ok(ModelPreparationPlan {
         weights: dialogue::matches(backend, resolved.id()).then(dialogue::weights),
@@ -239,11 +242,11 @@ pub(crate) async fn plan(
     })
 }
 
-/// Opaque confirmation identity; raw source credentials never leave this module.
+/// Bind confirmation to the selected source, storage roots and resource inventory.
 fn download_fingerprint(
     config: &talechime::DownloadConfig,
-    backend: &str,
-    model: &str,
+    automatic: bool,
+    (backend, model): (&str, &str),
     missing: u64,
     inventory: &str,
     data_dir: &std::path::Path,
@@ -258,8 +261,7 @@ fn download_fingerprint(
         config
             .endpoint
             .as_deref()
-            .unwrap_or("https://huggingface.co"),
-        config.token.as_deref().unwrap_or(""),
+            .unwrap_or(crate::setup::OFFICIAL_HF_ENDPOINT),
         backend,
         model,
         inventory,
@@ -267,6 +269,7 @@ fn download_fingerprint(
         hash.update((value.len() as u64).to_le_bytes());
         hash.update(value.as_bytes());
     }
+    hash.update([u8::from(automatic)]);
     hash.update(missing.to_le_bytes());
     format!("{:x}", hash.finalize())
 }
@@ -275,21 +278,20 @@ fn download_fingerprint(
 mod tests {
     use super::*;
     #[test]
-    fn download_confirmation_binds_source_credentials_cache_and_inventory_without_disclosing_them()
-    {
+    fn download_confirmation_binds_source_storage_and_inventory() {
         let root = tempfile::tempdir().unwrap();
         let mut config = talechime::DownloadConfig {
             cache_dir: root.path().join("a"),
             endpoint: None,
-            token: Some("private-test-token".into()),
+            token: None,
         };
         let data = root.path().join("data");
         let app_cache = root.path().join("app-cache");
         let fingerprint = |config: &talechime::DownloadConfig, missing| {
             download_fingerprint(
                 config,
-                "moss",
-                "nano",
+                true,
+                ("moss", "nano"),
                 missing,
                 "inventory-a",
                 &data,
@@ -297,14 +299,25 @@ mod tests {
             )
         };
         let original = fingerprint(&config, 100);
-        assert!(!original.contains("private-test-token"));
         assert_ne!(original, fingerprint(&config, 99));
         assert_ne!(
             original,
             download_fingerprint(
                 &config,
-                "moss",
-                "nano",
+                false,
+                ("moss", "nano"),
+                100,
+                "inventory-a",
+                &data,
+                &app_cache
+            )
+        );
+        assert_ne!(
+            original,
+            download_fingerprint(
+                &config,
+                true,
+                ("moss", "nano"),
                 100,
                 "inventory-b",
                 &data,
@@ -315,8 +328,8 @@ mod tests {
             original,
             download_fingerprint(
                 &config,
-                "moss",
-                "nano",
+                true,
+                ("moss", "nano"),
                 100,
                 "inventory-a",
                 &root.path().join("other-data"),
@@ -327,17 +340,14 @@ mod tests {
             original,
             download_fingerprint(
                 &config,
-                "moss",
-                "nano",
+                true,
+                ("moss", "nano"),
                 100,
                 "inventory-a",
                 &data,
                 &root.path().join("other-cache")
             )
         );
-        config.token = Some("another-private-token".into());
-        assert_ne!(original, fingerprint(&config, 100));
-        config.token = Some("private-test-token".into());
         config.endpoint = Some("https://mirror.example".into());
         assert_ne!(original, fingerprint(&config, 100));
         config.endpoint = None;
