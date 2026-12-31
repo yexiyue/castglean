@@ -127,19 +127,39 @@ pub(super) fn build_units(
         let ranges = spans.into_iter().flat_map(|(span, cue)| {
             let parts = if unassigned {
                 split_range(text, span)
-            } else if let Some(limit) = limit {
-                segmentation::continuous_ranges(text, span, input.style.cache, limit)
+                    .into_iter()
+                    .map(|r| (r, Default::default()))
+                    .collect()
             } else {
-                segmentation::speech_ranges(text, span, input.style.cache)
+                segmentation::planned_ranges(text, span, input.style.cache, limit)
             };
-            parts.into_iter().map(move |part| (part, cue))
+            parts
+                .into_iter()
+                .map(move |(part, report)| (part, cue, report))
         });
-        for (range, explicit) in ranges {
+        for (range, explicit, report) in ranges {
             let config = text
                 .get(range.start as usize..range.end as usize)
                 .filter(|slice| !unassigned && !slice.trim().is_empty())
                 .map(|slice| {
-                    resolved.unit_config(slice, limit.is_some(), explicit, segment.cue, auto_style)
+                    let mut config = resolved.unit_config(
+                        slice,
+                        limit.is_some(),
+                        explicit,
+                        segment.cue,
+                        auto_style,
+                    );
+                    let mut report = report;
+                    if matches!(config.style, NarrationStyle::Off { .. }) {
+                        report.tone_skip = Some(crate::generation::GenerationReport::skip_reason(
+                            config.reference.is_some(),
+                            resolved.supports_style,
+                            auto_style,
+                            input.version_id.is_some(),
+                        ));
+                    }
+                    config.report = Some(report);
+                    config
                 });
             units.push(PlannedUnit {
                 segment_id: segment.id.to_owned(),

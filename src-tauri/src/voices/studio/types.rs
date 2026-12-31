@@ -66,6 +66,8 @@ pub(crate) enum StudioRequest {
         seed: Option<u32>,
     },
     Audition {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        book: Option<crate::chapter_audio::plan::preview::BookExcerpt>,
         backend: String,
         model: String,
         device: InferenceDevice,
@@ -97,6 +99,10 @@ impl JobState {
 }
 #[derive(Debug, Clone, Serialize, specta::Type)]
 pub(crate) struct StudioJob {
+    pub started_at: u32,
+    pub report: Option<crate::generation::GenerationReport>,
+    pub completed: u32,
+    pub total: u32,
     pub id: u32,
     pub sequence: u32,
     pub request: StudioRequest,
@@ -115,8 +121,9 @@ pub(crate) struct StudioSnapshot {
 #[derive(Clone, Serialize, specta::Type, tauri_specta::Event)]
 pub(crate) struct StudioUpdate(pub StudioJob);
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(super) struct JobOutput {
+    pub report: Option<crate::generation::GenerationReport>,
     pub candidate: Option<String>,
     pub audio: Option<String>,
 }

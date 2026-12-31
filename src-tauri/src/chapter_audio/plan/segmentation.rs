@@ -133,12 +133,55 @@ pub(super) fn narrator_ranges(text: &str, range: ByteRange) -> Vec<ByteRange> {
     vec![range]
 }
 
+use crate::generation::GenerationReport;
+
+pub(in crate::chapter_audio) struct Predictions<'a> {
+    cache: &'a std::path::Path,
+    calls: Vec<(u32, bool)>,
+}
+
+/// Attribute a prediction once, to the unit containing its input start.
+/// Grouping may combine adjacent sentences or discard a candidate boundary.
+pub(in crate::chapter_audio) fn planned_ranges(
+    text: &str,
+    span: ByteRange,
+    cache: Option<&std::path::Path>,
+    limit: Option<usize>,
+) -> Vec<(ByteRange, GenerationReport)> {
+    let mut predictions = cache.map(|cache| Predictions {
+        cache,
+        calls: vec![],
+    });
+    let parts = match limit {
+        Some(limit) => continuous_ranges(text, span, predictions.as_mut(), limit),
+        None => speech_ranges(text, span, predictions.as_mut()),
+    };
+    let mut calls = predictions.into_iter().flat_map(|p| p.calls).peekable();
+    parts
+        .into_iter()
+        .map(|part| {
+            let mut report = GenerationReport {
+                rules_only: cache.is_none(),
+                ..Default::default()
+            };
+            while let Some((_, predicted)) = calls.next_if(|(start, _)| *start < part.end) {
+                if predicted {
+                    report.wetts += 1;
+                } else {
+                    report.fallback += 1;
+                }
+            }
+            (part, report)
+        })
+        .collect()
+}
+
 /// Keep the chapter, role and opening-sentence limits imposed by the caller.
 /// Only Chinese long spans need the phonetic boundary predictor.
 pub(in crate::chapter_audio) fn speech_ranges(
     text: &str,
     range: ByteRange,
-    cache: Option<&std::path::Path>,
+    mut cache: Option<&mut Predictions<'_>>,
 ) -> Vec<ByteRange> {
     let Some(slice) = text.get(range.start as usize..range.end as usize) else {
         return vec![range];
@@ -154,7 +197,7 @@ pub(in crate::chapter_audio) fn speech_ranges(
             push_sentence(
                 &slice[from..pos],
                 range.start + from as u32,
-                cache,
+                cache.as_deref_mut(),
                 &mut result,
             );
             from = pos;
@@ -174,7 +217,7 @@ pub(in crate::chapter_audio) fn speech_ranges(
 fn push_sentence(
     sentence: &str,
     base: u32,
-    cache: Option<&std::path::Path>,
+    cache: Option<&mut Predictions<'_>>,
     result: &mut Vec<ByteRange>,
 ) {
     let end = base + sentence.len() as u32;
@@ -184,7 +227,16 @@ fn push_sentence(
     }
     let mut start = base;
     for offset in cuts(sentence, |s| {
-        cache.map_or_else(Vec::new, |p| crate::prosody::boundaries(p, s))
+        let Some(p) = cache else { return vec![] };
+        let mut levels = crate::prosody::boundaries(p.cache, s);
+        levels.retain(|&(end,level)| {
+            if !matches!(level,2|3) || !s.is_char_boundary(end) {return false;}
+            let mut left = s[..end].chars().rev();
+            matches!((left.next(),s[end..].chars().next()), (Some(l),Some(r)) if allowed_cut(l,r,left.next()))
+        });
+        let useful = !levels.is_empty();
+        p.calls.push((base, useful));
+        levels
     }) {
         let cut = base + offset as u32;
         result.push(ByteRange { start, end: cut });
@@ -193,52 +245,50 @@ fn push_sentence(
     result.push(ByteRange { start, end });
 }
 
-/// Minimum-cost partition. Punctuation wins over a weaker predicted break.
+fn allowed_cut(left: char, right: char, previous: Option<char>) -> bool {
+    !(!safe_text_boundary(left, right)
+        || is_closer(right)
+        || is_sentence_end(right)
+        || matches!(right, '，' | ',' | '、' | '：' | ':')
+        || matches!(left, '“' | '「' | '『' | '（' | '《')
+        || (left == ','
+            && right.is_ascii_digit()
+            && previous.is_some_and(|ch| ch.is_ascii_digit())))
+}
+
+/// Prefer usable prosody boundaries and keep the punctuation costs on fallback.
 /// A high penalty on arbitrary cuts keeps an intact phrase whenever possible.
-fn cuts(sentence: &str, predict: impl Fn(&str) -> Vec<(usize, u8)>) -> Vec<usize> {
+fn cuts(sentence: &str, predict: impl FnOnce(&str) -> Vec<(usize, u8)>) -> Vec<usize> {
     let body = sentence.trim_end();
     let chars: Vec<_> = body.char_indices().collect();
-    // Use the punctuation-only audition policy first. Only a stretch without
-    // usable punctuation warrants a model call. Never reweight existing commas.
     let mut levels = vec![0u8; body.len() + 1];
-    let mut gap = 0;
-    let needs_help = chars.iter().any(|&(_, c)| {
-        if matches!(c, '，' | '；' | '：' | ',' | ':' | ';') {
-            gap = 0;
-        } else {
-            gap += 1;
-        }
-        gap > 55
-    });
-    if needs_help {
+    if body.contains(is_han) {
         for (offset, level) in predict(body) {
             if offset < body.len() && body.is_char_boundary(offset) {
                 levels[offset] = level;
             }
         }
     }
+    let predicted = levels.iter().any(|&level| matches!(level, 2 | 3));
     // Each item holds the character count, source byte end, cost and predecessor.
     let mut states = vec![(0, 0, 0, 0)];
     for (i, &(byte, left)) in chars.iter().enumerate() {
         let end = byte + left.len_utf8();
         let penalty = if let Some(&(_, right)) = chars.get(i + 1) {
-            if !safe_text_boundary(left, right)
-                || is_closer(right)
-                || is_sentence_end(right)
-                || matches!(right, '，' | ',' | '、' | '：' | ':')
-                || matches!(left, '“' | '「' | '『' | '（' | '《')
-                || (left == ','
-                    && right.is_ascii_digit()
-                    && i > 0
-                    && chars[i - 1].1.is_ascii_digit())
-            {
+            if !allowed_cut(left, right, i.checked_sub(1).map(|prev| chars[prev].1)) {
                 continue;
             }
             match left {
-                '，' | ',' | '：' | ':' => 0,
+                _ if levels[end] == 3 => 0,
+                _ if levels[end] == 2 => 10,
+                '，' | ',' | '：' | ':' => {
+                    if predicted {
+                        12
+                    } else {
+                        0
+                    }
+                }
                 '、' => 28,
-                _ if levels[end] == 3 => 26,
-                _ if levels[end] == 2 => 46,
                 _ if left.is_whitespace() => 50,
                 _ => 110,
             }
@@ -276,7 +326,7 @@ fn cuts(sentence: &str, predict: impl Fn(&str) -> Vec<(usize, u8)>) -> Vec<usize
 pub(in crate::chapter_audio) fn continuous_ranges(
     text: &str,
     range: ByteRange,
-    cache: Option<&std::path::Path>,
+    cache: Option<&mut Predictions<'_>>,
     limit: usize,
 ) -> Vec<ByteRange> {
     let Some(body) = text.get(range.start as usize..range.end as usize) else {
@@ -411,21 +461,25 @@ mod tests {
         assert!(budget("moss", "unknown").is_none());
     }
     #[test]
-    fn natural_commas_do_not_invoke_inference() {
+    fn prosody_can_move_a_comma_break_but_cannot_split_a_number() {
+        let sentence = format!("{}，{}。", "一".repeat(24), "二".repeat(35));
+        assert_eq!(cuts(&sentence, |_| vec![]), vec![25 * 3]);
+        assert_eq!(cuts(&sentence, |_| vec![(30 * 3, 3)]), vec![30 * 3]);
+        assert!(!allowed_cut('1', '2', None));
+    }
+    #[test]
+    fn rules_keep_natural_commas_without_predictions() {
         let text = format!(
             "{}，{}，{}。",
             "甲".repeat(24),
             "乙".repeat(5),
             "丙".repeat(30)
         );
-        let plain = cuts(&text, |_| panic!("punctuation suffices"));
+        let plain = cuts(&text, |_| vec![]);
 
         assert_eq!(plain, vec![31 * 3]);
         let ascii = text.replace('，', ",");
-        assert_eq!(
-            cuts(&ascii, |_| panic!("ASCII commas suffice")),
-            vec![29 * 3 + 2]
-        );
+        assert_eq!(cuts(&ascii, |_| vec![]), vec![29 * 3 + 2]);
     }
     #[test]
     fn audition_b_keeps_a_balanced_pair_across_many_commas() {
@@ -433,10 +487,29 @@ mod tests {
             .into_iter()
             .map(|n| format!("{}，", "字".repeat(n - 1)))
             .collect::<String>();
-        assert_eq!(
-            cuts(&text, |_| panic!("do not re-rank commas")),
-            vec![33 * 3]
+        assert_eq!(cuts(&text, |_| vec![]), vec![33 * 3]);
+    }
+
+    #[test]
+    fn missing_wetts_preserves_ranges_and_reports_fallback_once() {
+        let text = "雨".repeat(100);
+        let span = ByteRange {
+            start: 0,
+            end: text.len() as u32,
+        };
+        let assisted = planned_ranges(
+            &text,
+            span.clone(),
+            Some(std::path::Path::new("")),
+            Some(62),
         );
+        let rules = planned_ranges(&text, span, None, Some(62));
+        assert_eq!(
+            assisted.iter().map(|p| &p.0).collect::<Vec<_>>(),
+            rules.iter().map(|p| &p.0).collect::<Vec<_>>()
+        );
+        assert_eq!(assisted.iter().map(|p| p.1.fallback).sum::<u32>(), 1);
+        assert!(rules.iter().all(|p| p.1.rules_only && p.1.fallback == 0));
     }
 
     #[test]

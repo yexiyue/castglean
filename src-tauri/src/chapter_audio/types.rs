@@ -287,7 +287,7 @@ pub(crate) struct ChapterAudioRunView {
     pub chapter_id: String,
     pub chapter_title: String,
     pub status: ChapterAudioStatus,
-    /// queued | loading | generating | concatenating | finished
+    /// queued | loading | analyzing_tone | generating | concatenating | finished
     pub stage: String,
     pub models: Vec<ChapterAudioModel>,
     pub mode: ChapterAudioMode,
@@ -335,6 +335,7 @@ pub(crate) struct ChapterAudioUnitStyle {
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChapterAudioUnitView {
+    pub report: Option<crate::generation::GenerationReport>,
     pub index: u32,
     pub range: ByteRange,
     pub line: u32,

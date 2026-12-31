@@ -161,6 +161,7 @@ pub(crate) struct Request<'a> {
     pub project_id: &'a str,
     pub chapter_id: &'a str,
     pub input: ChapterAudioInput,
+    pub use_wetts: bool,
     pub auto_style: bool,
 }
 
@@ -182,6 +183,7 @@ pub(crate) async fn build(
         chapter_id,
         input,
         auto_style,
+        use_wetts,
     } = request;
     let binding = crate::chapter_analysis::analysis_binding(db, project_id, chapter_id).await?;
     let text = crate::chapter_analysis::read_analysis_text(root, &binding)?;
@@ -196,7 +198,12 @@ pub(crate) async fn build(
         .filter(|chapter| !chapter.is_empty())
         .ok_or(ChapterAudioError::InvalidData)?;
 
-    let cache = engine.download_config().ok().map(|c| c.cache_dir);
+    let cache = use_wetts.then(|| {
+        engine
+            .download_config()
+            .map(|c| c.cache_dir)
+            .unwrap_or_default()
+    });
     let library_root = engine.voice_library_root();
     let style_start = auto_style.then_some(binding.start);
     let language = crate::tts_routing::Language::of(chapter);

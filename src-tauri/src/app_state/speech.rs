@@ -36,6 +36,36 @@ pub(crate) enum SpeechPreference {
     Speed,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SentenceBreakMode {
+    #[default]
+    Wetts,
+    Rules,
+}
+
+pub(crate) fn use_wetts(app: &tauri::AppHandle) -> bool {
+    app.state::<Arc<AppState>>()
+        .speech(None)
+        .is_ok_and(|s| s.sentence_break_mode == SentenceBreakMode::Wetts)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn sentence_break_mode(
+    state: tauri::State<'_, Arc<AppState>>,
+    mode: Option<SentenceBreakMode>,
+) -> Result<SentenceBreakMode, AppStateError> {
+    let state = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        state
+            .speech_preferences(mode, |s, value| s.sentence_break_mode = value)
+            .map(|s| s.sentence_break_mode)
+    })
+    .await
+    .map_err(|_| AppStateError::Unavailable)?
+}
+
 /// Preference for reference audio drafts only. Chapter readback has its own model.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
@@ -58,6 +88,8 @@ pub(crate) struct SpeechPreferences {
     pub(crate) style_analysis_mode: StyleAnalysisMode,
     #[serde(default)]
     pub(crate) transcription_preference: TranscriptionPreference,
+    #[serde(default)]
+    pub(crate) sentence_break_mode: SentenceBreakMode,
 }
 
 impl AppState {
@@ -258,11 +290,23 @@ mod tests {
             app.transcription_preference(None).unwrap(),
             TranscriptionPreference::Qwen
         );
+        assert_eq!(
+            app.speech(None).unwrap().sentence_break_mode,
+            SentenceBreakMode::Wetts
+        );
+        app.speech_preferences(Some(SentenceBreakMode::Rules), |speech, mode| {
+            speech.sentence_break_mode = mode
+        })
+        .unwrap();
         app.transcription_preference(Some(TranscriptionPreference::SenseVoice))
             .unwrap();
         app.style_analysis_mode(Some(StyleAnalysisMode::Llm))
             .unwrap();
         let reopened = AppState::open(path);
+        assert_eq!(
+            reopened.speech(None).unwrap().sentence_break_mode,
+            SentenceBreakMode::Rules
+        );
         assert_eq!(
             reopened.transcription_preference(None).unwrap(),
             TranscriptionPreference::SenseVoice

@@ -49,8 +49,9 @@
 
 ## 10. 解耦情绪标注与 TTS 后端，支持 Liudev / LLM 灵活切换
 
-- [x] 10.1 新增应用级 `StyleAnalysisMode`（`prefer_local` / `llm` / `local_only`）设置、IPC 命令与变更事件，并在“设置 → 朗读”与书籍音频设置中接入。
+- [x] 10.1 新增应用级 `StyleAnalysisMode`（`prefer_local` / `llm` / `local_only`）设置、IPC 命令与变更事件，并在“设置 → 朗读设置”与书籍音频设置中接入。
 - [x] 10.2 在 `Segment` 中扩展可选受控 `cue`（`AnalysisVersion` v4）并接入多角色章节分析的 `Local`（本地 Liudev 批量打标）与 `Llm`（按需输出可选 `cue`）双路径，确保仅 `cue` 变化不触发归属冲突且单音色仍仅依赖本地 Liudev。
 - [x] 10.3 简化章节音频规划消费 `Segment.cue`（`NarrationStyle::Resolved` 可选上下文），并在片段悬停浮条、片段检查器（`自动（语气）` + 不支持音色提示）与 `read_analysis` 中展示分析情绪。
 - [x] 10.4 刷新 TypeScript 绑定与中英文文案，补齐 Rust、Vitest 与 Playwright E2E 测试，跑通验证并同步文档与知识库。
 - [x] 10.5 按工程规范和规格复核窗口恢复、人工更正归属、实际音色能力与设置失败提示，补齐回归测试并使用本机 Liudev 权重复验批量标注。
+- [x] 10.6 朗读设置按本地模型状态展示两种分析方式和单独的自动切换选项。书籍音频设置同步显示当前方式。原位下载合并进度，覆盖未就绪、等待、暂停、恢复、就绪和模型移除。

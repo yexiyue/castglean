@@ -45,6 +45,7 @@ fn validate(
     };
     // Only the planned units tell us which files are actually needed.
     Ok(UnitConfig {
+        report: None,
         narration: None,
         engine: EngineConfig {
             backend: route.backend.clone(),

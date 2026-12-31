@@ -34,7 +34,7 @@ mod lifecycle;
 pub(crate) use lifecycle::{
     Decision, Finish, begin_unit, complete_unit, decide, finish, request_cancel, resume, set_stage,
 };
-pub(super) use lifecycle::{freeze_style, retake_artifact};
+pub(super) use lifecycle::{complete_measured, freeze_style, retake_artifact};
 
 mod staging;
 pub(super) use staging::media_id;
@@ -718,6 +718,7 @@ pub(crate) async fn status_view(
             let model = config.as_ref().map(|config| config.engine.model_view());
             let style = config.as_ref().and_then(|config| config.style.view());
             Ok(ChapterAudioUnitView {
+                report: config.as_ref().and_then(|c| c.report),
                 index: number(u.index)?,
                 range: ByteRange {
                     start: number(u.range_start)?,

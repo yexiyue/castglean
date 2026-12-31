@@ -33,7 +33,10 @@ impl FrozenExcerpt {
     /// A paragraph can be shared by many voices. Never fill a short sample with the next line.
     pub(crate) fn audition_text(&self, root: &Path) -> Result<String, AnalysisError> {
         let text = query::read_text(root, &self.source)?;
-        if !super::validation::range_valid(&text, &self.source, &self.range) {
+        self.audition_in(&text)
+    }
+    pub(crate) fn audition_in(&self, text: &str) -> Result<String, AnalysisError> {
+        if !super::validation::range_valid(text, &self.source, &self.range) {
             return Err(AnalysisError::InvalidData);
         }
         first_paragraph(&text[self.range.start as usize..self.range.end as usize])

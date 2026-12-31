@@ -11,9 +11,12 @@ pub(crate) enum PcmBudget {
 }
 
 #[derive(Default)]
-struct Accumulator(Option<Pcm>, PcmBudget);
+pub(crate) struct Accumulator(Option<Pcm>, PcmBudget);
 impl Accumulator {
-    fn push(&mut self, pcm: &Pcm) -> Result<(), String> {
+    pub(crate) fn finish(self) -> Result<Pcm, String> {
+        self.0.ok_or_else(|| "model produced no audio".into())
+    }
+    pub(crate) fn push(&mut self, pcm: &Pcm) -> Result<(), String> {
         pcm.duration_ms().map_err(|e| e.to_string())?;
         let old = self.0.as_ref().map_or(0, |audio| audio.samples.len());
         let samples = old
@@ -64,7 +67,7 @@ impl PcmBudget {
             if stream.state() != SynthesisState::Completed {
                 return Err("synthesis did not complete".into());
             }
-            output.0.ok_or("model produced no audio".into())
+            output.finish()
         };
         let outcome = tokio::select! { result = result => result, _ = cancelled(cancel) => Err("cancelled".into()) };
         if outcome.is_err() {

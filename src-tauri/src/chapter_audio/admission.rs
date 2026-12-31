@@ -233,6 +233,7 @@ pub(super) async fn build_plan(
             project_id: project,
             chapter_id: chapter,
             input,
+            use_wetts: crate::app_state::speech::use_wetts(app),
             auto_style: matches!(policy, PlanPolicy::Current)
                 && crate::app_state::auto_style_enabled(app, project),
         },

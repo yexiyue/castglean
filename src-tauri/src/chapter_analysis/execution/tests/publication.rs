@@ -327,6 +327,7 @@ async fn imported_chapter_analysis_binding_synthesis_pause_export() {
         root.path(),
         &engine,
         crate::chapter_audio::plan::Request {
+            use_wetts: false,
             project_id: "project",
             chapter_id: "chapter",
             input: crate::chapter_audio::ChapterAudioInput::MultiRole { device: None },

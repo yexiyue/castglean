@@ -40,6 +40,7 @@ fn unit_with(
         target: BindingTarget::Narrator.into(),
         voice: voice.into(),
         config: Some(UnitConfig {
+            report: None,
             narration: None,
             reference: None,
             engine: EngineConfig {

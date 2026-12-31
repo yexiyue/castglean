@@ -534,6 +534,7 @@ mod tests {
     pub(super) fn clips() -> [Clip; 2] {
         ["first", "second"].map(|voice| Clip {
             request: StudioRequest::Audition {
+                book: None,
                 backend: "kokoro".into(),
                 model: "test".into(),
                 device: engine::InferenceDevice::Cpu,

@@ -174,6 +174,7 @@ async fn listening_preflight_requests_a_changed_book_narrator_for_unresolved_spe
             root.path(),
             &engine,
             audio::plan::Request {
+                use_wetts: false,
                 project_id: "project",
                 chapter_id: "chapter",
                 input,

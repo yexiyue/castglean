@@ -108,10 +108,11 @@ flowchart LR
     N["单音色旁白模式"] -->|"仅依赖本地 Liudev\n(不调用 LLM)"| A
 ```
 
-- **应用级分析方式设置（`StyleAnalysisMode`）**：在 `app-state.json` 的 `speech.styleAnalysisMode` 中保存 `prefer_local`（默认）、`llm` 或 `local_only`，在“设置 → 朗读”提供切换，在书籍音频设置中展示当前方式与跳转入口。
+- **应用级分析方式设置（`StyleAnalysisMode`）**：在 `app-state.json` 的 `speech.styleAnalysisMode` 中保存 `prefer_local`（默认）、`llm` 或 `local_only`，在“设置 → 朗读设置”提供切换，在书籍音频设置中展示当前方式与跳转入口。
   - `prefer_local`：本地 Liudev 就绪时，在角色归属后批量标注，不要求 LLM 输出语气。原有只读 `analyze_emotion` 工具的调用仍计入窗口预算。未下载模型时，由归属 LLM 顺带输出可选 `cue`。
   - `llm`：多角色章节分析始终由归属 LLM 结合所在窗口的上下文输出可选 `cue`。
   - `local_only`：多角色章节分析绝不向 LLM 请求 `cue`，仅在本地 Liudev 就绪时打标。
+  - 界面按资源状态呈现当前分析方式。就绪时 `local_only` 显示「本地分析」，未就绪时显示「暂不分析」，就绪后自动恢复。显式选择 LLM 保存 `llm`。当选择与自动策略相同时，用户可勾选自动切换保存 `prefer_local`，取消勾选时固定当前选择。下载和删除事件不改写偏好。
   - **单音色旁白模式严格仅依赖本地 Liudev**：无论上述设置如何，单音色模式绝不调用 LLM；开启 `auto_style` 且本地 Liudev 就绪且音色支持语气指令时沿用合成期本地分类，否则按默认朗读（仍支持手动/助手显式覆盖）。
 - **分析版本直接持久化受控 `Segment.cue`**：`Segment` 新增可选字段 `cue?: NarrationCue`（7 档受控枚举），存在 `cue` 时 `AnalysisVersion.format_version = 4`（读写兼容 `1..=4`）。在 `review::differences` 中，仅 `cue` 变化不构成人工归属保护冲突，重分析可平滑补齐语气而不触发无意义的归属冲突审阅；人工与 AI 显式覆盖仍独立保存在 `chapter_emotions` v2，优先级高于 `Segment.cue` 且跨重分析保留。
 - **LLM 语气字段按计划启用**：仅当本次任务选择 LLM 时，才在归属提示词与工具 schema 中加入可选 `cue` 字段（平实叙述可省略并由宿主落为 `plain`）。本地和关闭路径不增加语气字段，原有只读工具仍按原条件与预算提供。

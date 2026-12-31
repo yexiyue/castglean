@@ -368,7 +368,7 @@ async fn benchmark_chapter_cpu_model_cache() -> anyhow::Result<()> {
                     BindingTarget::Narrator
                 }).into(),
                 voice: if alternate { other_voice } else { "zf_001" }.into(),
-                config: Some(UnitConfig { narration:None, reference:None,
+                config: Some(UnitConfig { report: None, narration:None, reference:None,
                     engine: if alternate { other.clone() } else { kokoro.clone() },
                     style: NarrationStyle::Off {},
                 }),
@@ -606,15 +606,18 @@ async fn real_narration_boundaries() -> anyhow::Result<()> {
             );
         }
         std::fs::create_dir(&output)?;
-        let ranges = crate::chapter_audio::plan::continuous_ranges(
+        let ranges = crate::chapter_audio::plan::planned_ranges(
             &text,
             crate::chapter_analysis::ByteRange {
                 start: 0,
                 end: text.len().try_into()?,
             },
             Some(registry.downloads().cache_dir()),
-            crate::chapter_audio::plan::budget(backend, model).unwrap(),
-        );
+            crate::chapter_audio::plan::budget(backend, model),
+        )
+        .into_iter()
+        .map(|(range, _)| range)
+        .collect::<Vec<_>>();
         anyhow::ensure!(!ranges.is_empty());
         for (i, r) in ranges.iter().enumerate() {
             let pcm = synth

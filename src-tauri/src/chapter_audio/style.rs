@@ -54,6 +54,23 @@ impl NarrationStyle {
         Self::Resolved { context: None, cue }
     }
 
+    pub(super) async fn resolve_pending(
+        &mut self,
+        session: Option<&Arc<EmotionSession>>,
+        prefix: &str,
+        text: &str,
+        report: &mut crate::generation::GenerationReport,
+    ) {
+        if let Self::Pending { context } = self {
+            *self = context.resolve(session, prefix, text).await;
+            if matches!(self, Self::Resolved { .. }) {
+                report.classified += 1;
+            } else {
+                report.classification_failed += 1;
+            }
+        }
+    }
+
     fn context(&self) -> Option<&StyleContext> {
         match self {
             Self::Off {} | Self::Explicit { .. } => None,

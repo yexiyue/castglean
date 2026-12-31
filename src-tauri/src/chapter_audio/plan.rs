@@ -15,13 +15,14 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 pub(super) mod library;
 mod preflight;
+pub(crate) mod preview;
 mod segmentation;
 mod units;
 pub(super) use crate::engine::narration::unit_budget as budget;
 pub(super) use preflight::casting_scope;
 pub(crate) use preflight::{Request, build};
 #[cfg(all(test, target_os = "macos"))]
-pub(super) use segmentation::continuous_ranges;
+pub(super) use segmentation::planned_ranges;
 pub(crate) use segmentation::split_range;
 use units::build_units;
 
@@ -68,6 +69,8 @@ pub(crate) struct Reference {
 #[serde(deny_unknown_fields)]
 pub(super) struct UnitConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<crate::generation::GenerationReport>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference: Option<Reference>,
     // Never splice previously unanchored takes into a new anchored recording.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -106,6 +109,7 @@ impl UnitConfig {
     #[cfg(test)]
     pub(super) fn fixture() -> Self {
         Self {
+            report: None,
             reference: None,
             narration: None,
             engine: EngineConfig {
@@ -589,6 +593,7 @@ fn resolve_voices<'a>(
                                 versions: None,
                                 supports_style: *supports_style,
                                 config: UnitConfig {
+                                    report: None,
                                     reference: None,
                                     narration: None,
                                     engine: EngineConfig {

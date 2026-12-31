@@ -15,6 +15,7 @@ mod desktop_updates;
 mod desktop_window;
 mod diagnostics;
 mod engine;
+mod generation;
 mod jobs;
 mod llm;
 mod logging;
@@ -107,6 +108,7 @@ desktop_commands![
     chapter_audio::cleanup::listening_storage_preview,
     chapter_audio::cleanup::listening_storage_clean,
     app_state::listening::listening_change,
+    app_state::speech::sentence_break_mode,
     app_state::speech::style_analysis_mode,
     app_state::speech::transcription_preference,
     app_state::app_state_complete_onboarding,

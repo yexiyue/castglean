@@ -32,7 +32,7 @@ pub(crate) mod style;
 pub(crate) mod voice_models;
 pub(crate) use narration::{SynthesisMode, use_narrator};
 use pcm::PcmBudget;
-pub(crate) use pcm::{cancelled, encode_wav};
+pub(crate) use pcm::{Accumulator, cancelled, encode_wav};
 pub(crate) use role_voice::{SynthVoice, role_preset};
 pub(crate) use style::StyleSpec;
 pub(crate) mod progress;

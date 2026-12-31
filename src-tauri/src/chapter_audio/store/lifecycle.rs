@@ -61,6 +61,16 @@ pub(crate) async fn complete_unit(
     unit_id: &str,
     media: Option<(&str, f64)>,
 ) -> Result<run::Model, ChapterAudioError> {
+    complete_measured(db, run_id, unit_id, media, None).await
+}
+
+pub(in crate::chapter_audio) async fn complete_measured(
+    db: &DatabaseConnection,
+    run_id: &str,
+    unit_id: &str,
+    media: Option<(&str, f64)>,
+    config: Option<&UnitConfig>,
+) -> Result<run::Model, ChapterAudioError> {
     let transaction = db.begin().await.map_err(write_failed)?;
     transaction
         .execute_raw(Statement::from_sql_and_values(
@@ -77,6 +87,11 @@ pub(crate) async fn complete_unit(
             .map_err(read_failed)?
             .ok_or(ChapterAudioError::NotFound)?
             .into_active_model();
+        if let Some(config) = config {
+            row.config = Set(Some(
+                serde_json::to_string(config).map_err(|_| ChapterAudioError::InvalidData)?,
+            ));
+        }
         row.status = Set("done".into());
         row.media_id = Set(Some(media_id.to_owned()));
         row.duration_ms = Set(Some(duration_ms));

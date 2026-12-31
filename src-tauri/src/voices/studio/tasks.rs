@@ -93,6 +93,10 @@ impl Tasks {
         self.revision = self.revision.checked_add(1).ok_or("sequence exhausted")?;
         self.next = self.next.checked_add(1).ok_or("job identity exhausted")?;
         let job = StudioJob {
+            started_at: crate::timestamp::unix_seconds().parse().unwrap_or_default(),
+            report: None,
+            completed: 0,
+            total: 0,
             id: self.next,
             sequence: self.revision,
             request,
@@ -116,6 +120,21 @@ impl Tasks {
     pub fn cancellation(&self, id: u32) -> Result<watch::Receiver<bool>, String> {
         Ok(self.slots.get(&id).ok_or("unknown job")?.cancel.subscribe())
     }
+    pub fn count(
+        &mut self,
+        id: u32,
+        completed: u32,
+        total: u32,
+        report: crate::generation::GenerationReport,
+    ) {
+        if let Some(slot) = self.slots.get_mut(&id)
+            && slot.job.state == JobState::Running
+        {
+            slot.job.completed = completed;
+            slot.job.total = total;
+            slot.job.report = Some(report);
+        }
+    }
     pub fn update(
         &mut self,
         id: u32,
@@ -137,6 +156,8 @@ impl Tasks {
         if let Some(result) = result {
             match result {
                 Ok(output) => {
+                    slot.job.report = output.report;
+                    slot.job.completed = slot.job.total;
                     slot.job.candidate = output.candidate;
                     slot.job.audio = output.audio;
                 }

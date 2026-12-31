@@ -1294,7 +1294,12 @@ fn mixed_clone_plan_keeps_selection_separate_from_preset_routing() {
                 auto_style: true,
             },
         ));
-        assert_eq!(plan.units[0].config.as_ref(), Some(&config));
+        let planned = plan.units[0].config.as_ref().unwrap();
+        assert!(planned.matches_plan(&config));
+        assert_eq!(
+            planned.report.unwrap().tone_skip,
+            Some(crate::generation::ToneSkip::Reference)
+        );
         assert_eq!(plan.units[0].voice, "voice-a");
         assert_eq!(plan.models().len(), 2);
         assert!(plan.units[1].config.as_ref().unwrap().reference.is_none());

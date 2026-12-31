@@ -73,6 +73,7 @@ async fn render(
     let bindings = crate::voice_binding::project_bindings(db, "p").await?;
     let started = Instant::now();
     let request = plan::Request {
+        use_wetts: false,
         project_id: "p",
         chapter_id: chapter,
         auto_style: false,

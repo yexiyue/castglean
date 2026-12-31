@@ -486,7 +486,14 @@ async fn drive<S: UnitSynth>(
             return Ok(());
         };
         let needs_load = synth.needs_load(&config.engine);
-        let stage = if needs_load { "loading" } else { "generating" };
+        let pending = matches!(config.style, NarrationStyle::Pending { .. });
+        let stage = if needs_load {
+            "loading"
+        } else if pending {
+            "analyzing_tone"
+        } else {
+            "generating"
+        };
         let executing = store::begin_unit(db, run_id, index, stage).await?;
         let cancelling = executing.status == "cancelling";
         notify(executing);
@@ -527,19 +534,31 @@ async fn drive<S: UnitSynth>(
             return Ok(());
         }
         if needs_load {
-            let executing = store::begin_unit(db, run_id, index, "generating").await?;
+            let stage = if pending {
+                "analyzing_tone"
+            } else {
+                "generating"
+            };
+            let executing = store::begin_unit(db, run_id, index, stage).await?;
             let cancelling = executing.status == "cancelling";
             notify(executing);
             if cancelling {
                 continue;
             }
         }
-        if let NarrationStyle::Pending { context } = &config.style {
+        let mut report = config.report.unwrap_or_default();
+        report.load_ms = crate::generation::millis(load_ms);
+        if pending {
             let prefix = text
                 .get(chapter_start as usize..unit.range_start as usize)
                 .ok_or(ChapterAudioError::InvalidData)?;
-            config.style = context.resolve(emotion.as_ref(), prefix, slice).await;
+            config
+                .style
+                .resolve_pending(emotion.as_ref(), prefix, slice, &mut report)
+                .await;
+            config.report = Some(report);
             store::freeze_style(db, &unit, &config).await?;
+            notify(store::begin_unit(db, run_id, index, "generating").await?);
             if *cancel.borrow() {
                 continue;
             }
@@ -548,6 +567,12 @@ async fn drive<S: UnitSynth>(
         let instruction = config
             .style
             .instruction(&engine.backend, &engine.model, &unit.voice);
+        report.annotated = u32::from(matches!(
+            config.style,
+            NarrationStyle::Resolved { context: None, .. }
+        ));
+        report.explicit = u32::from(matches!(config.style, NarrationStyle::Explicit { .. }));
+        report.directed = u32::from(instruction.is_some());
         // Device routing samples measure speech synthesis only.
         let unit_started = std::time::Instant::now();
         let result = synth
@@ -606,17 +631,26 @@ async fn drive<S: UnitSynth>(
             .await
             .map(|meta| meta.len())
             .unwrap_or(0);
-        let completed = store::complete_unit(db, run_id, &unit.id, Some((&media, duration_ms)))
-            .await
-            .inspect_err(|error| {
-                tracing::error!(
-                    target: "reported", event = "unit_persist_failed",
-                    run_id,
-                    unit = index,
-                    error_code = %error,
-                    duration_ms = unit_started.elapsed().as_millis() as u64,
-                );
-            })?;
+        report.synth_ms = crate::generation::millis(synth_ms);
+        report.audio_ms = crate::generation::millis(duration_ms);
+        config.report = Some(report);
+        let completed = store::complete_measured(
+            db,
+            run_id,
+            &unit.id,
+            Some((&media, duration_ms)),
+            Some(&config),
+        )
+        .await
+        .inspect_err(|error| {
+            tracing::error!(
+                target: "reported", event = "unit_persist_failed",
+                run_id,
+                unit = index,
+                error_code = %error,
+                duration_ms = unit_started.elapsed().as_millis() as u64,
+            );
+        })?;
         state.publish_media(&media, path);
         tracing::debug!(
             target: "perf",

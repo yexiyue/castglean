@@ -1,9 +1,11 @@
 //! Inference objects never leave the existing engine owner thread.
 use super::tasks::exclusive;
 use super::*;
+use crate::chapter_audio::plan::preview::Part;
 use crate::engine::{
     InferenceDevice, RenderEngine, SynthVoice, SynthesisMode, cancelled, encode_wav,
 };
+use crate::generation::{GenerationReport, millis};
 use std::rc::Rc;
 use talechime::{DesignOptions, Engine, ModelOptions, VoiceStudio};
 use tauri::Manager;
@@ -94,10 +96,7 @@ fn commit(
         id,
         JobState::Succeeded,
         "finished",
-        Some(Ok(JobOutput {
-            candidate: output.candidate.clone(),
-            audio: output.audio.clone(),
-        })),
+        Some(Ok(output.clone())),
     );
     drop(tasks);
     if let Some(job) = update.filter(|_| !private) {
@@ -126,10 +125,7 @@ pub(crate) async fn run(app: tauri::AppHandle, job: StudioJob, gate: Rc<Semaphor
         let job = &job;
         let phase = &mut phase;
         let audition = audition.as_ref();
-        async move {
-            publish(app, job.id, JobState::Running, "loading", None);
-            execute(app, job, &mut cancel, queued_at.elapsed(), audition, phase).await
-        }
+        async move { execute(app, job, &mut cancel, queued_at.elapsed(), audition, phase).await }
     })
     .await;
     if *cancel.borrow() {
@@ -201,12 +197,19 @@ async fn execute(
                 id: Some(format!("voice-{}", uuid::Uuid::new_v4().simple())),
                 seed: seed.map(u64::from),
             };
+            publish(app, job.id, JobState::Running, "designing", None);
+            let started = std::time::Instant::now();
             let (tx, _rx) = tokio::sync::mpsc::channel(16);
             let candidate = tokio::select! { result = studio.design_candidate(options, tx) => result.map_err(|e| e.to_string())?,
             _ = cancelled(cancel) => return Err("cancelled".into()) };
             commit(app, job.id, |store| {
                 let view = store.add(candidate)?;
                 Ok(JobOutput {
+                    report: Some(GenerationReport {
+                        synth_ms: millis(started.elapsed().as_secs_f64() * 1000.),
+                        audio_ms: millis(view.voice.duration * 1000.),
+                        ..Default::default()
+                    }),
                     candidate: Some(view.id),
                     audio: Some(view.audio),
                 })
@@ -219,7 +222,33 @@ async fn execute(
             voice,
             text,
             style,
+            book,
         } => {
+            let mut report = GenerationReport::default();
+            let parts = if let Some(book) = book {
+                publish(app, job.id, JobState::Running, "segmenting", None);
+                let preset = match voice {
+                    VoiceSelection::Preset { voice } => Some(voice.as_str()),
+                    _ => None,
+                };
+                let planning =
+                    book.plan(app, text, (backend, model), preset, &mut report, |stage| {
+                        publish(app, job.id, JobState::Running, stage, None)
+                    });
+                tokio::select! {
+                  result = planning => result.map_err(|_| "book excerpt unavailable".to_owned())?,
+                  _ = cancelled(cancel) => return Err("cancelled".into())
+                }
+            } else {
+                report.directed = u32::from(style.is_some());
+                report.explicit = report.directed;
+                vec![Part {
+                    text: text.clone(),
+                    instruction: style.clone(),
+                    mode: SynthesisMode::Preview,
+                }]
+            };
+            publish(app, job.id, JobState::Running, "loading", None);
             let started = std::time::Instant::now();
             let revision = crate::engine::catalog::text_revision(&registry, backend, model);
             *phase = "load";
@@ -253,14 +282,15 @@ async fn execute(
                 return Err("cancelled".into());
             }
             let load_ms = started.elapsed().as_secs_f64() * 1000.0;
+            report.load_ms = millis(load_ms);
             let mut timing = (0.0, 0.0);
             let result = audition(
                 app,
                 job.id,
                 engine,
                 voice,
-                text,
-                style.clone(),
+                parts,
+                report,
                 cancel,
                 &mut timing,
                 phase,
@@ -342,8 +372,8 @@ async fn audition(
     id: u32,
     mut owner: PreviewEngine,
     voice: &VoiceSelection,
-    text: &str,
-    style: Option<String>,
+    parts: Vec<Part>,
+    mut report: GenerationReport,
     cancel: &mut watch::Receiver<bool>,
     timing: &mut (f64, f64),
     phase: &mut &'static str,
@@ -405,25 +435,43 @@ async fn audition(
                 (SynthVoice::Direct(voice), None)
             }
         };
-        publish(app, id, JobState::Running, "generating", None);
         *phase = "synthesis";
         let synth_started = std::time::Instant::now();
-        let pcm = voice
-            .synthesize(
-                &mut engine,
-                text,
-                style,
-                Default::default(),
-                SynthesisMode::Preview,
-                cancel,
-            )
-            .await
-            .map_err(|e| e.to_string())?;
+        let total = parts.len() as u32;
+        let mut output = crate::engine::Accumulator::default();
+        for (index, part) in parts.into_iter().enumerate() {
+            if *cancel.borrow() {
+                return Err("cancelled".into());
+            }
+            if let Ok(mut tasks) = app.state::<StudioState>().tasks.lock() {
+                tasks.count(id, index as u32, total, report);
+            }
+            publish(app, id, JobState::Running, "generating", None);
+            let pcm = voice
+                .synthesize(
+                    &mut engine,
+                    &part.text,
+                    part.instruction,
+                    Default::default(),
+                    part.mode,
+                    cancel,
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            output.push(&pcm)?;
+        }
+        let pcm = output.finish()?;
         *timing = (
             synth_started.elapsed().as_secs_f64() * 1000.0,
             pcm.samples.len() as f64 / f64::from(pcm.channels) / f64::from(pcm.sample_rate)
                 * 1000.0,
         );
+        report.synth_ms = millis(timing.0);
+        report.audio_ms = millis(timing.1);
+        if let Ok(mut tasks) = app.state::<StudioState>().tasks.lock() {
+            tasks.count(id, total, total, report);
+        }
+        publish(app, id, JobState::Running, "encoding", None);
         *phase = "encode";
         let wav = encode_wav(&pcm)?;
         if *cancel.borrow() {
@@ -441,6 +489,7 @@ async fn audition(
             commit(app, id, |store| {
                 let audio = store.audio(&wav, asset)?;
                 Ok(JobOutput {
+                    report: Some(report),
                     candidate: None,
                     audio: Some(audio),
                 })
@@ -454,11 +503,11 @@ async fn audition(
 }
 fn progress(app: &tauri::AppHandle, id: u32, event: talechime::Event) {
     let stage = match event {
-        talechime::Event::ResourceState { stage, .. } => stage,
-        talechime::Event::ModelProgress { .. } => "downloading".into(),
+        talechime::Event::ResourceState { .. } => "loading",
+        talechime::Event::ModelProgress { .. } => "downloading",
         _ => return,
     };
-    publish(app, id, JobState::Running, &stage, None);
+    publish(app, id, JobState::Running, stage, None);
 }
 
 #[cfg(test)]
@@ -467,6 +516,7 @@ mod analytics_tests {
     #[test]
     fn audition_dimensions_are_finite_and_operation_ids_are_unique() {
         let request = |backend: &str| StudioRequest::Audition {
+            book: None,
             backend: backend.to_owned(),
             model: "SECRET".into(),
             device: InferenceDevice::Cuda,

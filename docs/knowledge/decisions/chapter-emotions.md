@@ -22,6 +22,7 @@
 2026-12-15，macOS 桌面宿主采用以下规则。
 
 - `app-state.json` 的 `speech.styleAnalysisMode` 默认 `prefer_local`。有本地 Liudev 时，归属完成后按每批最多 8 段分类，不向 LLM 请求语气字段。尚未下载时由归属模型顺带标注。`llm` 始终请求可选 `cue`，省略时记为 `plain`。`local_only` 只允许本地分类。单音色旁白只使用本地模型。
+- 2026-12-31，朗读设置和本书音频设置共用[当前分析方式](../../../src/lib/narration-style.ts)。设置下拉框只展示当前可执行的两种行为，自动切换由单独的勾选项控制。下载完成、清理模型或切换缓存目录时，界面按资源状态更新，保留原有的 LLM 使用限制。见[状态切换与保存回归](../../../e2e/settings/speech-settings.spec.mjs)。
 - `Segment.cue` 随归属版本 v4 保存。用户可在悬停浮条与片段属性中查看。仅语气变化时，合并保留原片段身份、人工归属与审阅保护。`chapter_emotions` 中的显式选择独立保存。
 - [模型目录](../../../src-tauri/src/engine/catalog.rs)统一输出 `capabilities.narration_style`。检查器和合成预检均使用该能力。显式语气优先，自动风格开启时再用分析语气。v4 未标注的片段不重复推理，旧版 v1–v3 与单音色可在合成时按需用本地模型。音色不支持时仍展示标注并提示限制。
 - 归属中断后下载 Liudev 曾导致重试配置摘要变化。窗口 v11 保存 `llmCue` 与可选 `emotionRevision`，按原计划重算摘要，v9、v10 保留原摘要规则。关闭自动风格或改为仅本地后，不为未完成窗口向 LLM 请求语气。

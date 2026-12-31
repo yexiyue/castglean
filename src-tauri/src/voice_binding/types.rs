@@ -140,6 +140,7 @@ impl VoiceRef {
             },
         };
         Some(StudioRequest::Audition {
+            book: None,
             backend: entry.backend.clone(),
             model: entry.model.clone(),
             device,
