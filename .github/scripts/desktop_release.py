@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 import gpu_components
 from release_files import ROOT, digest, read_json, write_json
@@ -98,6 +99,8 @@ def linux_worker_config(workers):
 def validate_windows_imports(path):
     imports = command("dumpbin", "/DEPENDENTS", str(path), capture=True)
     for library in re.findall(r"^\s+([\w.-]+\.dll)\s*$", imports, re.M | re.I):
+        if library.lower().startswith(("amdhip", "hipblas", "rocblas", "miopen", "vulkan-")):
+            raise SystemExit(f"Unexpected GPU runtime import {library} in the CPU host")
         if library.lower().startswith(("cuda", "nvcuda", "cublas", "curand", "nvrtc", "nvjitlink", "cudnn")):
             raise SystemExit(f"Unexpected CUDA import {library} in the CPU host")
 
@@ -117,6 +120,49 @@ def check_macos_package(archive, product_name):
             raise SystemExit(f"Expected an arm64 macOS executable: {binary}")
 
 
+def build_rocm():
+    """An explicit SDK build is independent of Tauri and its Cargo features."""
+    arches = os.environ.get("CANDLE_ROCM_ARCHS")
+    if not arches:
+        return
+    if not re.fullmatch(r"gfx[0-9a-f]{3,4}(,gfx[0-9a-f]{3,4})*", arches):
+        raise SystemExit("Invalid CANDLE_ROCM_ARCHS")
+    if os.environ.get("CANDLE_ROCM_CHECK_ONLY") or not os.environ.get("ROCM_PATH"):
+        raise SystemExit("Packaging requires a real ROCm SDK")
+    target = TARGETS["windows-x86_64"]
+    directory = TAURI / "target" / "rocm-worker"
+    command("cargo", "build", "--locked", "--release", "--manifest-path", str(TAURI / "Cargo.toml"),
+            "-p", "taletwill-rocm", "--features", "hip", "--target", target, "--target-dir", str(directory))
+    worker = directory / target / "release" / "taletwill-rocm.exe"
+    files = [worker, worker.with_name("candle-rocm-probe.exe")]
+    for binary in files:
+        imports = command("dumpbin", "/DEPENDENTS", str(binary), capture=True)
+        if not re.search(r"^\s+amdhip64_7\.dll\s*$", imports, re.M | re.I):
+            raise SystemExit(f"{binary.name} must link HIP 7")
+    return files
+
+
+def windows_packages(workers, output):
+    """Only immutable download identities enter the signed desktop executable."""
+    groups = {worker.stem.removeprefix("talechime-"): [worker] for worker in workers}
+    rocm = build_rocm()
+    if rocm:
+        groups["rocm"] = rocm
+    pins = {}
+    for key, files in groups.items():
+        package = output / f"taletwill-{key}-windows-x64.zip"
+        with zipfile.ZipFile(package, "x", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+            for file in files:
+                entry = zipfile.ZipInfo(file.name)
+                archive.writestr(entry, file.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
+        pins[key] = {
+            "url": f"https://github.com/{REPOSITORY}/releases/download/{TAG}/{package.name}",
+            "bytes": package.stat().st_size, "sha256": digest(package),
+            "files": {file.name: digest(file) for file in files},
+        }
+    return pins
+
+
 def attach_workers(config, target):
     workers, components = gpu_components.collect(target, ROOT / "gpu")
     # Both architectures use the same target's Cargo features and licenses.
@@ -124,9 +170,6 @@ def attach_workers(config, target):
     config["bundle"]["resources"][str(notices)] = "licenses/TaleChime-GPU.zip"
     if target == "linux-x86_64":
         config["bundle"]["linux"] = linux_worker_config(workers)
-    else:
-        for worker in workers:
-            config["bundle"]["resources"][str(worker)] = f"engine/{worker.name}"
     return workers, components
 
 
@@ -168,7 +211,19 @@ def build(target, output):
     platform = TARGETS[target]
     if target == "linux-x86_64":
         env["NO_STRIP"] = "true"
+    for name in ("NOTICE", "LICENSE-APACHE", "LICENSE-MIT"):
+        source = ROOT.parent / "talechime" / "docs" / "legal" / "candle" / name
+        config["bundle"]["resources"][str(source)] = f"licenses/candle/{name}"
     workers, components = ([], []) if target == "darwin-aarch64" else attach_workers(config, target)
+    extra = set()
+    if target == "windows-x86_64":
+        pins = windows_packages(workers, output)
+        catalog = staging / "windows-packages.json"
+        write_json(catalog, pins)
+        env["TALETWILL_GPU_CATALOG"] = str(catalog.resolve())
+        env.pop("ROCM_PATH", None)
+        env.pop("CANDLE_ROCM_ARCHS", None)
+        extra = {p.name for p in output.glob("*.zip")}
     args = [str(ROOT / "node_modules/@tauri-apps/cli/tauri.js"),
             "build", "--target", platform, "--config", str(config_file), "--bundles", BUNDLES[target]]
     for license_file in (ROOT / "licenses").glob("*.txt"):
@@ -203,7 +258,8 @@ def build(target, output):
         "cuda": components[0]["nvcc"] if components else None,
         "cudaWorkers": [w.name for w in workers],
         "gpuComponents": components,
-        "sha256": {name: digest(output / name) for name in sorted({install_name, update_name, f"{update_name}.sig"})},
+        "nativePackages": sorted(extra),
+        "sha256": {name: digest(output / name) for name in sorted({install_name, update_name, f"{update_name}.sig"} | extra)},
     })
 
 
@@ -290,7 +346,13 @@ def assemble(inbox, output):
             raise SystemExit(f"Build identity mismatch for {target}")
         installer, update_file = files_by_target(version, target)
         sig = f"{update_file}.sig"
-        names = {installer, update_file, sig}
+        extra = set(manifest.get("nativePackages", []))
+        if extra or target == "windows-x86_64":
+            expected = {f"taletwill-{kind}-{arch}-windows-x64.zip"
+                        for arch in gpu_components.pins()["arches"] for kind in ("cuda", "cudnn")}
+            if target != "windows-x86_64" or extra != expected | {"taletwill-rocm-windows-x64.zip"}:
+                raise SystemExit("Unexpected native package set")
+        names = {installer, update_file, sig} | extra
         if (names != set(manifest["sha256"])
                 or {p.name for p in staging.iterdir()} != names | {"target.json"}):
             raise SystemExit(f"Unexpected manifest files for {target}")

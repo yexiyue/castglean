@@ -13,7 +13,33 @@ use tokio::{
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(360);
 
-pub(crate) struct CudaClient {
+pub(crate) async fn load_isolated(
+    device: super::InferenceDevice,
+    app: &tauri::AppHandle,
+    registry: &talechime::Registry,
+    voices: &Path,
+    backend: &str,
+    model: &str,
+    cancel: &mut tokio::sync::watch::Receiver<bool>,
+) -> anyhow::Result<GpuSession> {
+    match device {
+        super::InferenceDevice::Cuda => {
+            super::cuda::load(app, registry, voices, backend, model, cancel).await
+        }
+        super::InferenceDevice::Rocm => {
+            super::rocm::load(app, registry, voices, backend, model, cancel).await
+        }
+        _ => anyhow::bail!("expected isolated device"),
+    }
+}
+
+pub(super) enum Adapter<'a> {
+    Cuda(&'a str),
+    Rocm(usize),
+}
+
+pub(crate) struct GpuClient {
+    probe_timeout: Duration,
     child: Option<Child>,
     channel: Channel<ChildStdin, BufReader<ChildStdout>>,
     scratch: Option<tempfile::TempDir>,
@@ -38,7 +64,7 @@ fn checked(outcome: Outcome, stage: &'static str) -> anyhow::Result<Outcome> {
 
 /// Capabilities belong to the loaded model and change when a reference is installed.
 pub(crate) struct GpuSession {
-    client: CudaClient,
+    client: GpuClient,
     pub(super) capabilities: talechime::Capabilities,
     pub(super) library: talechime::VoiceLibrary,
     pub(crate) readback: bool,
@@ -103,7 +129,7 @@ impl GpuSession {
     }
 }
 
-impl CudaClient {
+impl GpuClient {
     fn scratch_path(&self) -> anyhow::Result<&Path> {
         self.scratch
             .as_ref()
@@ -122,24 +148,27 @@ impl CudaClient {
             std::process::Command::new(binary.canonicalize()?),
             runtime,
             scratch,
-            gpu,
+            Adapter::Cuda(gpu),
         )
     }
 
-    fn spawn(
+    pub(super) fn spawn(
         mut command: std::process::Command,
         runtime: &[std::path::PathBuf],
         scratch: &Path,
-        gpu: &str,
+        gpu: Adapter,
     ) -> anyhow::Result<Self> {
         #[cfg(target_os = "macos")]
         let _ = runtime;
         let scratch = isolated::create_scratch(scratch)?;
+        command.env_clear();
+        match gpu {
+            Adapter::Cuda(uuid) => command.env("CUDA_VISIBLE_DEVICES", uuid),
+            Adapter::Rocm(index) => command.env("TALECHIME_ROCM_DEVICE", index.to_string()),
+        };
         command
             .arg(scratch.path())
             .current_dir(scratch.path())
-            .env_clear()
-            .env("CUDA_VISIBLE_DEVICES", gpu)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
@@ -148,6 +177,15 @@ impl CudaClient {
             use std::os::windows::process::CommandExt;
             let windows =
                 std::env::var_os("SystemRoot").context("Windows system root unavailable")?;
+            if matches!(gpu, Adapter::Rocm(_)) {
+                let sdk = runtime
+                    .first()
+                    .and_then(|bin| bin.parent())
+                    .context("missing private HIP directory")?;
+                command
+                    .env("ROCM_PATH", sdk)
+                    .env("CANDLE_ROCM_GEMM", "rocblas");
+            }
             let system = Path::new(&windows).join("System32");
             let dll_search = std::env::join_paths(runtime.iter().chain([&system]))?;
             command
@@ -167,9 +205,14 @@ impl CudaClient {
         }
         let mut command = tokio::process::Command::from(command);
         let mut child = command.kill_on_drop(true).spawn()?;
-        let input = child.stdin.take().context("CUDA worker stdin missing")?;
-        let output = child.stdout.take().context("CUDA worker stdout missing")?;
+        let input = child.stdin.take().context("GPU worker stdin missing")?;
+        let output = child.stdout.take().context("GPU worker stdout missing")?;
         Ok(Self {
+            // Candle allows 45 seconds for the ROCm worker’s nested rocBLAS check.
+            probe_timeout: Duration::from_secs(match gpu {
+                Adapter::Rocm(_) => 60,
+                Adapter::Cuda(_) => 20,
+            }),
             child: Some(child),
             channel: Channel::new(input, BufReader::new(output)),
             scratch: Some(scratch),
@@ -199,10 +242,10 @@ impl CudaClient {
             Command::Shutdown => "shutdown",
         };
         let child = self.child.as_mut().context(CLOSED)?;
-        let deadline = if matches!(command, Command::Probe | Command::Shutdown) {
-            Duration::from_secs(20)
-        } else {
-            REQUEST_TIMEOUT
+        let deadline = match command {
+            Command::Probe => self.probe_timeout,
+            Command::Shutdown => Duration::from_secs(20),
+            _ => REQUEST_TIMEOUT,
         };
         // The timeout covers the header and the entire audio payload. A partial
         // transfer invalidates the channel and requires child teardown.
@@ -239,7 +282,7 @@ impl CudaClient {
         }
         if let Err(error) = self.terminate().await {
             tracing::warn!(
-                event = "cuda_worker_termination_failed",
+                event = "gpu_worker_termination_failed",
                 os_error_code = error.raw_os_error()
             );
         }
@@ -331,13 +374,13 @@ impl CudaClient {
     }
 }
 
-impl Drop for CudaClient {
+impl Drop for GpuClient {
     fn drop(&mut self) {
         let Some(mut child) = self.child.take() else {
             return;
         };
         if let Err(error) = child.start_kill() {
-            tracing::debug!(event = "cuda_worker_kill_failed", kind = ?error.kind());
+            tracing::debug!(event = "gpu_worker_kill_failed", kind = ?error.kind());
         }
         let scratch = self.scratch.take();
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
@@ -367,12 +410,12 @@ mod tests {
     }
 
     // Exercise real pipes and process reaping without creating executable files in temp.
-    fn fixture(dir: &Path, response: &str) -> anyhow::Result<CudaClient> {
+    fn fixture(dir: &Path, response: &str) -> anyhow::Result<GpuClient> {
         let mut command = std::process::Command::new("/bin/sh");
         command
             .arg("-c")
             .arg(format!("read -r request\n{response}"));
-        CudaClient::spawn(command, &[], dir, "GPU-test")
+        GpuClient::spawn(command, &[], dir, Adapter::Cuda("GPU-test"))
     }
 
     #[tokio::test]
@@ -423,7 +466,7 @@ mod tests {
             .await?;
         let pcm = SynthVoice::Direct("zf_001".into())
             .synthesize(
-                &mut RenderEngine::Cuda(&mut session),
+                &mut RenderEngine::Isolated(&mut session),
                 "测试。",
                 None,
                 Default::default(),

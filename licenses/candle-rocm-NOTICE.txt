@@ -1,0 +1,33 @@
+Adapted from https://github.com/Qntology/candle-rocm-vulkan at 70bb8747e3404e008b69a6dad8bfa931f2778d11
+Modified for this fork. Only components 1 and 3 are used here.
+
+candle-rocm-vulkan
+Copyright 2026 Qntology
+
+Licensed under the Apache License, Version 2.0 (see LICENSE-APACHE-2.0.txt).
+
+This product combines and modifies the following third-party works. Their
+copyright notices and license terms are retained as required; the full license
+texts are in the  directory.
+
+1. candle (candle-core 0.11.0, candle-nn 0.11.0)
+   https://github.com/huggingface/candle
+   Copyright Hugging Face, Inc. and the candle contributors.
+   Licensed under "MIT OR Apache-2.0"; used here under the Apache License 2.0.
+   License texts: LICENSE-APACHE-2.0.txt, LICENSE-MIT-candle.txt
+   Applies to: candle-core/, candle-nn/, and the public API (function names,
+               signatures and documentation) of candle-flash-attn 0.11.0 mirrored
+               by candle-flash-attn/
+
+3. candle-rocm (ROCm/HIP backend, hip-sys, hip-runtime)
+   https://github.com/Nu11ified/candle-rocm
+   Copyright (c) 2026 Manas
+   Licensed under the MIT License.
+   License text: LICENSE-MIT-candle-rocm.txt
+   Applies to: hip-sys/, hip-runtime/, candle-backend/, kernels/, poc/,
+               candle-core/src/rocm_backend/, candle-core/kernels/
+
+Modified portions from Qntology are licensed under Apache-2.0.
+Local changes cover runtime loading, device qualification and execution, removal of
+CPU fallback, adaptation of selected kernels and integration with Candle 0.11.1.
+License texts are provided alongside this file.

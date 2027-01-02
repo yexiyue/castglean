@@ -1,0 +1,62 @@
+{
+  "cuda_cudart": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-13.0.96-archive.zip",
+    "bytes": 2873447,
+    "sha256": "a2ed875f9997aa24904fb70cc9db3acd9308433cde99bc8e63ec1271c9da31b4"
+  },
+  "cuda_nvrtc": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_nvrtc/windows-x86_64/cuda_nvrtc-windows-x86_64-13.0.88-archive.zip",
+    "bytes": 318076161,
+    "sha256": "8c50a52467826167e0dbe99936140c52d62272bfc5849fe2d6587d050c8c5d29"
+  },
+  "libcublas": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/redist/libcublas/windows-x86_64/libcublas-windows-x86_64-13.1.0.3-archive.zip",
+    "bytes": 403672823,
+    "sha256": "4ac4847bbe4f7709b244956fcfc32197a2954ee70b155cb67eebd9ee26f7e339"
+  },
+  "libcurand": {
+    "url": "https://developer.download.nvidia.com/compute/cuda/redist/libcurand/windows-x86_64/libcurand-windows-x86_64-10.4.0.35-archive.zip",
+    "bytes": 54762976,
+    "sha256": "c4db1ed0595fcdba3c4da0f5605ca4c3f4340b6be833d94765994e239c775a32"
+  },
+  "cudnn": {
+    "url": "https://developer.download.nvidia.com/compute/cudnn/redist/cudnn/windows-x86_64/cudnn-windows-x86_64-9.17.1.4_cuda13-archive.zip",
+    "bytes": 342411920,
+    "sha256": "a1dbda7fb5672e236c40995d74f659daffdeea9432fcfe39731731daf12a8819"
+  },
+  "device-gfx1201": {
+    "url": "https://stable.repo.amd.com/rocm/whl-next/rocm-sdk-device-gfx1201/rocm_sdk_device_gfx1201-10.2.0-py3-none-win_amd64.whl",
+    "bytes": 322351969,
+    "sha256": "1a002f3552287c49886f57afc8868db34603cd7189fd3431256dc7c724e57577"
+  },
+  "core": {
+    "url": "https://stable.repo.amd.com/rocm/whl-next/rocm-sdk-core/rocm_sdk_core-10.2.0-py3-none-win_amd64.whl",
+    "bytes": 829862637,
+    "sha256": "29bee175603f9fee6824027adf227a994be77e34d398f1700a817cbd17aa722f"
+  },
+  "device-gfx1100": {
+    "url": "https://stable.repo.amd.com/rocm/whl-next/rocm-sdk-device-gfx1100/rocm_sdk_device_gfx1100-10.2.0-py3-none-win_amd64.whl",
+    "bytes": 214012344,
+    "sha256": "3b7e70b6ac994570c3167efd1347501c05fdce81a0c1a52b5befd83a4cab13c7"
+  },
+  "device-gfx1101": {
+    "url": "https://stable.repo.amd.com/rocm/whl-next/rocm-sdk-device-gfx1101/rocm_sdk_device_gfx1101-10.2.0-py3-none-win_amd64.whl",
+    "bytes": 209798459,
+    "sha256": "4f6d0be252216e5788625591289f2219637a803665e0c15df457ec3a88bd4a85"
+  },
+  "libraries": {
+    "url": "https://stable.repo.amd.com/rocm/whl-next/rocm-sdk-libraries/rocm_sdk_libraries-10.2.0-py3-none-win_amd64.whl",
+    "bytes": 124764403,
+    "sha256": "68371e193500750f3b6b5f441097457c15204dc6edccd6dc808e8aa40c9d0ca6"
+  },
+  "device-gfx1200": {
+    "url": "https://stable.repo.amd.com/rocm/whl-next/rocm-sdk-device-gfx1200/rocm_sdk_device_gfx1200-10.2.0-py3-none-win_amd64.whl",
+    "bytes": 391471794,
+    "sha256": "7f1145898c2c7789c96696dcfa7fba2b94326e97fdbfb677ddc6ac6b11c4d3d0"
+  },
+  "device-gfx1102": {
+    "url": "https://stable.repo.amd.com/rocm/whl-next/rocm-sdk-device-gfx1102/rocm_sdk_device_gfx1102-10.2.0-py3-none-win_amd64.whl",
+    "bytes": 206558136,
+    "sha256": "a48583e408ca559c4c95e4f371a618e8a8a6c62c6750a793072ed175775e2f08"
+  }
+}

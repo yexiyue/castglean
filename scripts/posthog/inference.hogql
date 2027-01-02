@@ -1,0 +1,22 @@
+SELECT event, properties.app_version AS app_version, properties.engine_rev AS engine_rev,
+       properties.backend AS backend, properties.model_code AS model_code,
+       properties.device AS device, properties.pcm_delivery AS delivery,
+       properties.cold_load AS cold_load, properties.char_bucket AS text_size,
+       properties.gpu_arch AS gpu_arch, properties.vram_gib_band AS vram_gib_band,
+       properties.device_preference AS preference,
+       uniqExact(distinct_id) AS installs, count() AS samples,
+       round(quantile(0.5)(toFloat64OrNull(toString(properties.rtf))), 3) AS p50_rtf,
+       round(quantile(0.95)(toFloat64OrNull(toString(properties.rtf))), 3) AS p95_rtf,
+       round(100 * countIf(toFloat64OrNull(toString(properties.rtf)) <= 1) / count(), 1) AS realtime_pct,
+       round(quantile(0.95)(toFloat64OrNull(toString(properties.load_ms)))) AS p95_load_ms,
+       round(quantile(0.95)(toFloat64OrNull(toString(properties.first_pcm_ms)))) AS p95_first_pcm_ms
+FROM events
+WHERE timestamp >= now() - INTERVAL 14 DAY
+  AND event IN ('synthesis_completed', 'voice_audition_completed')
+  AND properties.channel = 'stable'
+  AND properties.is_internal = false
+  AND properties.engine_rev IS NOT NULL
+  AND toFloat64OrNull(toString(properties.rtf)) > 0
+GROUP BY 1,2,3,4,5,6,7,8,9,10,11,12
+ORDER BY samples DESC
+LIMIT 300

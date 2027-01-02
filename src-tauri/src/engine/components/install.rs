@@ -1,0 +1,154 @@
+use super::{
+    Job, archive,
+    catalog::{Accelerator, Asset, Plan, plans, revision, root, runtimes},
+};
+use anyhow::Context;
+use std::fs;
+use std::path::Path;
+
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub(super) struct Stage(pub &'static str);
+
+async fn download(key: &str, asset: &Asset, dir: &Path, job: &Job) -> anyhow::Result<()> {
+    job.check()?;
+    archive::fetch(key, asset, dir, job)
+        .await
+        .context(Stage("download"))
+}
+
+async fn prepare(app: &tauri::AppHandle, plan: &Plan, dir: &Path, job: &Job) -> anyhow::Result<()> {
+    let worker = plan.worker;
+    download(&plan.key, worker, dir, job).await?;
+    // Reuse system libraries only after a real probe, never on file presence alone.
+    #[cfg(windows)]
+    if plan.kind != Accelerator::Rocm
+        && super::super::cuda::validate(app, plan.kind, dir.join("bin"))
+            .await
+            .is_ok()
+    {
+        job.check()?;
+        return Ok(());
+    }
+    for key in plan.archives {
+        download(key, &runtimes()[*key], dir, job).await?;
+    }
+    #[cfg(windows)]
+    {
+        let bin = dir.join("bin");
+        if plan.kind == Accelerator::Rocm {
+            let arch = super::super::rocm::select(&bin)
+                .await
+                .context(Stage("probe"))?
+                .2;
+            let key = format!("device-{arch}");
+            let asset = runtimes().get(&key).context(Stage("unsupported"))?;
+            download(&key, asset, dir, job).await?;
+            super::super::rocm::validate(app, bin)
+                .await
+                .context(Stage("probe"))?;
+        } else {
+            super::super::cuda::validate(app, plan.kind, bin)
+                .await
+                .context(Stage("probe"))?;
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = app;
+    job.check()
+}
+
+// Only an interrupted update may restore its backup. Removal uses a separate tombstone.
+pub(crate) fn recover(app: &tauri::AppHandle) {
+    let Ok(root) = root(app) else { return };
+    for kind in [Accelerator::Cuda, Accelerator::Cudnn, Accelerator::Rocm] {
+        let target = root.join(kind.name());
+        let _ = restore(&target);
+    }
+}
+
+fn restore(target: &Path) -> std::io::Result<()> {
+    let old = target.with_extension("previous");
+    if old.is_dir() && !target.exists() {
+        fs::rename(old, target)?;
+    }
+    Ok(())
+}
+
+// Directory replacement on one volume. A failed rename restores the previous install.
+fn replace(target: &Path, stage: Option<&Path>) -> anyhow::Result<()> {
+    restore(target)?;
+    let old = target.with_extension(if stage.is_some() {
+        "previous"
+    } else {
+        "removed"
+    });
+    if old.exists() {
+        fs::remove_dir_all(&old)?;
+    }
+    if target.exists() {
+        fs::rename(target, &old)?
+    }
+    if let Some(new) = stage
+        && let Err(error) = fs::rename(new, target)
+    {
+        if old.exists() {
+            fs::rename(old, target)?
+        }
+        return Err(error.into());
+    }
+    if old.exists() {
+        let _ = fs::remove_dir_all(old);
+    }
+    Ok(())
+}
+
+pub(super) async fn change(
+    app: &tauri::AppHandle,
+    kind: Accelerator,
+    remove: bool,
+    job: &Job,
+) -> anyhow::Result<()> {
+    let root = root(app)?;
+    fs::create_dir_all(&root)?;
+    let target = root.join(kind.name());
+    if remove {
+        job.begin_commit()?;
+        if kind == Accelerator::Cuda && root.join("cudnn").exists() {
+            return Err(Stage("dependency").into());
+        }
+        return replace(&target, None);
+    }
+    let plan = plans(app)
+        .await
+        .into_iter()
+        .find(|p| p.kind == kind)
+        .context(Stage("unsupported"))?;
+    let stage = tempfile::tempdir_in(&root)?;
+    prepare(app, &plan, stage.path(), job).await?;
+    fs::write(
+        stage.path().join("revision"),
+        revision(plan.kind, plan.worker),
+    )?;
+    job.begin_commit()?;
+    replace(&target, Some(stage.path()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{fs, replace};
+    #[test]
+    fn failed_swap_preserves_previous_install() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = tmp.path().join("cuda");
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("revision"), "old").unwrap();
+        assert!(replace(&target, Some(&tmp.path().join("missing"))).is_err());
+        assert_eq!(fs::read_to_string(target.join("revision")).unwrap(), "old");
+        fs::rename(&target, target.with_extension("previous")).unwrap();
+        super::restore(&target).unwrap();
+        assert_eq!(fs::read_to_string(target.join("revision")).unwrap(), "old");
+        replace(&target, None).unwrap();
+        assert!(!target.exists());
+    }
+}

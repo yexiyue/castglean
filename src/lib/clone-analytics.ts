@@ -105,7 +105,7 @@ export function cloneModelCode(request: { backend: string; model: string }) {
   const parsed = cloneModel.safeParse(`${request.backend}/${request.model}`);
   return parsed.success ? parsed.data : "other";
 }
-const device = z.enum(["Cpu", "Metal", "Cuda"]);
+const device = z.enum(["Cpu", "Metal", "Cuda", "Rocm", "Vulkan"]);
 const elapsed = z.number().int().nonnegative().max(3600000);
 const textKind = z.enum(["same", "narration", "dialogue", "emotion", "custom"]);
 export type PreviewTextKind = z.infer<typeof textKind>;

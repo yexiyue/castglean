@@ -130,6 +130,25 @@ jobs:
       - name: Use the verified WebView instead of rebuilding it
         working-directory: taletwill
         run: python scripts/posthog-release.py configure
+      - name: Prepare the same AMD Core SDK and architectures as the desktop catalog
+        if: runner.os == 'Windows'
+        working-directory: taletwill
+        shell: pwsh
+        run: |
+          $pins = Get-Content src-tauri/src/engine/components/runtime.json -Raw | ConvertFrom-Json
+          $archs = @($pins.PSObject.Properties.Name | Where-Object { $_ -cmatch '^device-gfx[0-9a-f]{3,4}$' } | Sort-Object) -replace '^device-', ''
+          if (!$archs.Count -or $pins.core.url -cnotmatch '^https://stable[.]repo[.]amd[.]com/rocm/') { throw 'Invalid ROCm pins' }
+          $archive = Join-Path $env:RUNNER_TEMP 'amd-core.zip'
+          $folder = Join-Path $env:RUNNER_TEMP 'amd-core'
+          curl.exe -fsSL --retry 2 --proto '=https' -o $archive $pins.core.url
+          if ($LASTEXITCODE -or (Get-Item $archive).Length -ne $pins.core.bytes -or
+              (Get-FileHash $archive -Algorithm SHA256).Hash -ne $pins.core.sha256) { throw 'AMD Core SDK verification failed' }
+          New-Item -ItemType Directory -Path $folder | Out-Null
+          tar.exe -xf $archive -C $folder
+          if ($LASTEXITCODE) { throw 'AMD Core extraction failed' }
+          Remove-Item -LiteralPath $archive
+          "ROCM_PATH=$folder/_rocm_sdk_core" >> $env:GITHUB_ENV
+          "CANDLE_ROCM_ARCHS=$($archs -join ',')" >> $env:GITHUB_ENV
       - name: Build installers and sign updates
         working-directory: taletwill
         env:

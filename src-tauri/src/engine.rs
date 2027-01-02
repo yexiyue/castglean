@@ -3,16 +3,19 @@
 //! TaleChime owns Hub layout and manifest integrity. This host projects only
 //! application capabilities and resource tasks across IPC.
 //! 下载/失败只是事件流上的任务视图。
+pub(crate) mod acceleration;
 pub(crate) mod asr;
 pub(crate) mod catalog;
 pub(crate) mod commands;
+pub(crate) mod components;
 pub(crate) mod config;
 pub(crate) mod cuda;
-#[cfg(any(windows, target_os = "linux", test))]
-#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
-mod cuda_client;
 pub(crate) mod designs;
 mod dialogue;
+#[cfg(any(windows, target_os = "linux", test))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+pub(crate) mod gpu_client;
+pub(crate) mod rocm;
 pub(crate) use dialogue::{
     BACKEND as DIALOGUE_BACKEND, DialogueResource, MODEL as DIALOGUE_MODEL, dialogue_resource,
     isolate_dialogue, release_dialogue, warm_dialogue,
@@ -95,6 +98,8 @@ pub(crate) enum InferenceDevice {
     Cpu,
     Metal,
     Cuda,
+    Vulkan,
+    Rocm,
 }
 impl InferenceDevice {
     /// Stable key for timing samples and chapter model summaries.
@@ -103,13 +108,19 @@ impl InferenceDevice {
             Self::Cpu => "cpu",
             Self::Metal => "metal",
             Self::Cuda => "cuda",
+            Self::Vulkan => "vulkan",
+            Self::Rocm => "rocm",
         }
     }
 
     /// Catalogs and design engines expose usable devices in default-selection order.
     pub(crate) fn preferred_order(devices: Vec<talechime::Device>) -> Vec<Self> {
         let mut available: Vec<_> = devices.into_iter().filter_map(Self::from_engine).collect();
-        available.sort_by_key(|device| matches!(device, Self::Cpu));
+        available.sort_by_key(|device| match device {
+            Self::Vulkan | Self::Rocm => 2,
+            Self::Cpu => 1,
+            _ => 0,
+        });
         available
     }
 
@@ -118,6 +129,8 @@ impl InferenceDevice {
             talechime::Device::Cpu => Some(InferenceDevice::Cpu),
             talechime::Device::Metal => Some(InferenceDevice::Metal),
             talechime::Device::Cuda => Some(InferenceDevice::Cuda),
+            talechime::Device::Vulkan => Some(Self::Vulkan),
+            talechime::Device::Rocm => Some(Self::Rocm),
             _ => None,
         }
     }
@@ -129,6 +142,8 @@ impl From<InferenceDevice> for talechime::Device {
             D::Cpu => Self::Cpu,
             D::Metal => Self::Metal,
             D::Cuda => Self::Cuda,
+            D::Vulkan => Self::Vulkan,
+            D::Rocm => Self::Rocm,
         }
     }
 }

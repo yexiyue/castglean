@@ -136,10 +136,7 @@ pub(crate) async fn load_presets(
     usage: PresetUse,
     tier: routing::hardware::ComputeTier,
 ) -> CastingPool {
-    #[cfg(any(windows, target_os = "linux"))]
-    if device.is_none() {
-        engine::cuda::ensure_checked(app).await;
-    }
+    engine::acceleration::ensure(app).await;
     let observations = match app.try_state::<sea_orm::DatabaseConnection>() {
         Some(db) => Observations::load(db.inner(), language)
             .await

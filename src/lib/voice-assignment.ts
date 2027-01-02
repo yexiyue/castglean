@@ -29,7 +29,12 @@ export function auditionDevice(
 ) {
   if (!device)
     return entry.available_devices.find(
-      (d) => d === "Cuda" || d === "Metal" || d === "Cpu",
+      (d) =>
+        d === "Cuda" ||
+        d === "Vulkan" ||
+        d === "Rocm" ||
+        d === "Metal" ||
+        d === "Cpu",
     );
   const requested = device === "metal" ? "Metal" : "Cpu";
   return entry.available_devices.includes(requested) ? requested : undefined;

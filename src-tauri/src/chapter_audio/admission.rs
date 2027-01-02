@@ -67,17 +67,24 @@ async fn restore_frozen_settings(
     {
         return Err(ChapterAudioError::Conflict);
     }
+    crate::engine::acceleration::ensure(app).await;
     for engine in plan.engines() {
         let available = match engine.device {
+            InferenceDevice::Rocm => {
+                crate::engine::rocm::available(app, &engine.backend, &engine.model)
+            }
             InferenceDevice::Cuda => crate::tts_routing::policy::cuda_available(
                 app,
                 &engine.backend,
                 &engine.model,
                 true,
             ),
-            device => registry
-                .available_devices_for(&engine.backend, Some(&engine.model))
-                .contains(&device.into()),
+            device => {
+                crate::engine::acceleration::usable(app, device)
+                    && registry
+                        .available_devices_for(&engine.backend, Some(&engine.model))
+                        .contains(&device.into())
+            }
         };
         if !available {
             return Err(ChapterAudioError::Conflict);
@@ -215,10 +222,7 @@ pub(super) async fn build_plan(
     input: ChapterAudioInput,
     policy: PlanPolicy,
 ) -> Result<super::plan::Outcome, ChapterAudioError> {
-    #[cfg(any(windows, target_os = "linux"))]
-    if matches!(policy, PlanPolicy::Current) && input.device().is_none() {
-        crate::engine::cuda::ensure_checked(app).await;
-    }
+    crate::engine::acceleration::ensure(app).await;
     let input = match policy {
         PlanPolicy::Current => input,
         PlanPolicy::Frozen => input.for_recording(),

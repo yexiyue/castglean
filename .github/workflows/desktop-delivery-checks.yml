@@ -80,7 +80,10 @@ jobs:
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]]
           gh release view "$TAG" --json isDraft --jq '.isDraft' | grep -Fx false
           suffix='*.AppImage'
-          if [[ "$RUNNER_OS" == Windows ]]; then suffix='*-setup.exe'; fi
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            suffix='*-setup.exe'
+            gh release download "$TAG" -p 'taletwill-*-windows-x64.zip' --dir packages
+          fi
           gh release download "$TAG" -p "$suffix" -p build-manifest.json --dir packages
       - name: Inspect Linux dependencies and launch without a GPU
         if: runner.os == 'Linux'
@@ -108,15 +111,13 @@ jobs:
           $directory = Join-Path $env:RUNNER_TEMP ('TaleTwill-' + [guid]::NewGuid().ToString('N'))
           $install = Start-Process -FilePath ($installer[0].FullName) -ArgumentList '/S', "/D=$directory" -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Installer failed with code $($install.ExitCode)" }
-          $workers = @($manifest.cudaWorkers | ForEach-Object { "engine/$_" })
-          if (!$workers.Count) { throw 'Missing CUDA targets' }
-          foreach ($component in $manifest.gpuComponents) {
-            foreach ($file in $component.sha256.PSObject.Properties) {
-              $actual = (Get-FileHash -LiteralPath (Join-Path $directory "engine/$($file.Name)") -Algorithm SHA256).Hash
-              if ($actual -ne $file.Value) { throw "Installed GPU digest mismatch: $($file.Name)" }
-            }
+          if (Test-Path (Join-Path $directory 'engine')) { throw 'Base installer contains native workers' }
+          if (!$manifest.nativePackages.Count) { throw 'Missing native packages' }
+          foreach ($package in $manifest.nativePackages) {
+            $actual = (Get-FileHash -LiteralPath (Join-Path $staging $package) -Algorithm SHA256).Hash
+            if ($actual -ne $manifest.sha256.$package) { throw "Native component digest mismatch: $package" }
           }
-          foreach ($file in @('taletwill.exe', 'TaleTwill-LICENSE.txt', 'THIRD-PARTY.md') + $workers) {
+          foreach ($file in @('taletwill.exe', 'TaleTwill-LICENSE.txt', 'THIRD-PARTY.md')) {
             if (!(Test-Path -LiteralPath (Join-Path $directory $file) -PathType Leaf)) { throw "Missing $file" }
           }
           Write-Host "Verified installed payload for $name SHA-256 $hash"

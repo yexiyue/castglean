@@ -82,13 +82,7 @@ export function SetupModelRow({
                 <RecommendationBadge kind={recommendationKind} />
               )}
               {device && (
-                <Badge
-                  variant={
-                    device === "Metal" || device === "Cuda"
-                      ? "secondary"
-                      : "outline"
-                  }
-                >
+                <Badge variant={device !== "Cpu" ? "secondary" : "outline"}>
                   {synthesisDeviceLabel(device)}
                 </Badge>
               )}

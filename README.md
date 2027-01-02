@@ -44,18 +44,41 @@
 | 平台 | 安装包 | 章节生成 |
 | --- | --- | --- |
 | macOS · Apple 芯片 | DMG | CPU 或 Metal |
-| Windows · x64 | EXE | CPU，可按需准备 CUDA 运行库 |
+| Windows · x64 | EXE | CPU、Vulkan，按需安装 CUDA 或实验性 ROCm |
 | Linux · x86_64 | AppImage，需 FUSE 和执行权限 | CPU，CUDA 使用系统运行库 |
-
-[v0.3.10](.github/release-notes/v0.3.10.md) 的 Windows 和 Linux 版本使用系统 CUDA 13.0 和 [TaleChime 预编译引擎](docs/knowledge/decisions/parallel-gpu-builds.md)。升级后请重新检测。仅在提示缺少运行库时，从 [NVIDIA 官网](https://developer.nvidia.com/cuda-13-0-2-download-archive)按默认位置安装 CUDA Toolkit 13.0.2，回到向导或设置重新检测并启用。没有 NVIDIA 显卡可直接使用 CPU。旧版下载的运行库不会再加载，也不会被自动删除。
-
-本版面向计算能力 8.6、8.9 和 12.0，要求驱动主版本至少 580。Kokoro、Qwen、VoxCPM、MOSS Nano、MOSS Realtime、OmniVoice 和 CosyVoice3 按具体模型探测。IndexTTS 2.5 的章节克隆可额外安装 [适用于 CUDA 13 的 cuDNN 9](https://developer.nvidia.com/cudnn-downloads)，启用 CUDA 后重新检测。缺少 cuDNN 时新建 IndexTTS 任务使用 CPU，其他模型仍可使用 CUDA。[各代显卡和模型的真机验证](openspec/changes/unify-cuda-inference/validation.md)尚未完成。
 
 macOS 应用使用临时签名，未经 Apple 公证。Windows 应用和安装程序未签名。安装前请核对[稳定版发布页](https://github.com/yexiyue/taletwill/releases/latest)的 `SHA256SUMS`。如果系统拦截或校验值不符，请停止安装并[反馈问题](https://github.com/yexiyue/taletwill/issues)。
 
 自 v0.3.4 起，官网安装包和应用更新由 [CrabNebula](openspec/changes/release-desktop-app/operations.md#crabnebula-分发) 分发。GitHub 保留安装包、签名和校验表。v0.3.3 仍使用 GitHub 更新源。
 
 使用 TaleTwill 0.3.0 或更高版本时，可以在「设置 → 关于」检查更新。应用内更新使用独立的签名。从 0.2.0 或更早版本升级时，请先备份工程、退出旧应用，再从官网手动安装 TaleTwill 稳定版。新旧稳定版沿用同一份本机工程和凭据，候选版的工程不会自动迁入稳定版。
+
+### 我的显卡能用吗？
+
+**v0.3.12 默认自动选择。** 首次设置和「设置 → 朗读设置」都可以切换推理加速。新章节和试听按模型优先使用原生加速，其次使用通过自检的 Vulkan，最后使用 CPU。也可以指定设备，重启后仍保留。指定设备不可用或模型不支持时暂用 CPU。生成后在「生成详情」查看实际设备。
+
+| 设备 | v0.3.11 | v0.3.12 |
+| --- | --- | --- |
+| Mac · Apple 芯片 | Metal、CPU | 优先 Metal，可通过 MoltenVK 使用 Vulkan |
+| Windows / Linux · NVIDIA | CUDA 或 CPU。CUDA 要求计算能力 8.6、8.9 或 12.0，驱动主版本至少 580 | 优先 CUDA，无可用 CUDA 时尝试 Vulkan |
+| Windows · AMD Radeon 独显 | CPU | 带 ROCm 组件的构建优先尝试 ROCm，否则尝试 Vulkan |
+| 其他设备 | 支持 CPU 的模型可用 | 非 Mac 设备目前仅对独显开放 Vulkan |
+
+**Windows v0.3.12**　打开「推理加速」，可以直接使用通过自检的 Vulkan 或 CPU。从旧版升级后也需安装独立加速组件。需要原生加速时，按显卡选择「安装 CUDA」或「安装 ROCm」。织声会显示下载量、准备所需运行库并自动检测。无需安装开发工具或配置环境变量。IndexTTS 2.5 的 NVIDIA 音色克隆可另装 cuDNN。
+
+**Linux 和使用系统 CUDA 的旧版 Windows**　按提示安装 [CUDA Toolkit 13.0.2](https://developer.nvidia.com/cuda-13-0-2-download-archive)，需要 IndexTTS 时另装 [cuDNN 9](https://developer.nvidia.com/cudnn-downloads)，然后重新检测。
+
+#### 哪些组合实际跑过？
+
+三台设备的引擎测试均覆盖 **Qwen3-TTS 0.6B CustomVoice、VoxCPM2 2B Q8_0（固定参考音色）和 OmniVoice 0.6B**。下表区分底层引擎测试与织声应用内的验证。
+
+| 实测设备 | TaleChime 引擎长短句 | TaleTwill 0.3.12 开发构建 |
+| --- | --- | --- |
+| Apple M4 Pro | Metal、Vulkan | 两个后端均通过三模型试听路径测试 |
+| Windows · GeForce RTX 5070 | CUDA、Vulkan | Vulkan 与 CUDA 自检通过，桌面安装包待复验 |
+| Windows · Radeon RX 9060 XT 16 GB | ROCm、Vulkan | ROCm 组件的安装、选卡和合成待实机验收 |
+
+[查看三平台性能记录](https://github.com/yexiyue/talechime/blob/8329406d44a135d27a3293a16abbbecb555aa5ea/docs/records/tts-core/radeon-residual-2027-01-02.md) · [查看织声试听验证](openspec/changes/integrate-gpu-inference-metrics/validation.md) · [CUDA 组件与模型覆盖](openspec/changes/unify-cuda-inference/validation.md)
 
 ### 哪些数据会离开电脑？
 
@@ -89,6 +112,7 @@ v0.3.9 增加[听声克隆和本地转写](.github/release-notes/v0.3.9.md)。�
 
 | 进度 | 功能 |
 | --- | --- |
+| [v0.3.12](.github/release-notes/v0.3.12.md) | 自动选择推理设备，Windows 按需安装原生加速组件。 |
 | [v0.3.11](.github/release-notes/v0.3.11.md) | 新建反馈和追问可粘贴、拖入或选择图片。可放大查看客服回图和本机缓存的已发送图片，缓存可从存储管理清理。 |
 | [v0.3.10](.github/release-notes/v0.3.10.md) | 首次设置和「设置 → 存储管理」共用[下载策略](docs/knowledge/decisions/download-sources.md)。默认自动，每次下载前检查官方、hf-mirror.com 与 hf-mirror.net，限流最多换源一次。匹配的文件可在魔搭、GitCode、魔乐间续传并校验。仅官方、指定镜像和自定义地址均固定来源。所有请求匿名。自定义源支持[同路径 HTTP 文件](docs/desktop-studio/download-task-design.md)，Xet 接收量和文件进度分开显示，校验独立计数，五秒无新进度只隐藏速度和剩余时间。开发与测试设备可在「设置 → 通用设置」开启[内部安装标记](docs/knowledge/decisions/internal-install-marking.md)。 |
 | 已发布 | [单章制作、重录与导出](.github/release-notes/v0.1.0.md)、[连播队列、收听记录和睡眠定时](.github/release-notes/v0.2.0.md)、[录音克隆、全书旁白与应用内更新](.github/release-notes/v0.3.0.md)、[Linux 版、Kokoro CUDA 加速与新版音色许可](.github/release-notes/v0.3.1.md) |

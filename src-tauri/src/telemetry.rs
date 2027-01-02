@@ -8,7 +8,9 @@
 
 pub(crate) mod cloning;
 mod device;
+pub(crate) use device::memory_band;
 mod diagnostics;
+pub(crate) mod inference;
 use diagnostics::lifecycle;
 #[cfg(any(windows, target_os = "linux", test))]
 pub(crate) use diagnostics::report_cuda;

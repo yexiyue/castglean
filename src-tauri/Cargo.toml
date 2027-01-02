@@ -1,6 +1,6 @@
 [package]
 name = "taletwill"
-version = "0.3.11"
+version = "0.3.12"
 description = "TaleTwill desktop audiobook studio"
 authors = ["yexiyue"]
 edition = "2024"
@@ -16,13 +16,17 @@ name = "taletwill_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]
+default = ["vulkan"]
+vulkan = ["dep:candle-core", "candle-core/vulkan", "talechime/qwen-vulkan", "talechime/voxcpm-vulkan", "talechime/omnivoice-vulkan"]
 mcp-development = ["dep:tauri-plugin-mcp-bridge"]
 
 [build-dependencies]
+serde_json = "1"
 cc = "1.10"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+candle-core = { version = "0.11.1", optional = true }
 base64 = "0.22.1"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 talechime-ort = { path = "../../talechime/crates/talechime-ort" }
@@ -112,6 +116,7 @@ kodecs-pipewire = "=0.3.3"
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+candle-core = { version = "0.11.1", features = ["metal"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSRunningApplication", "NSWorkspace"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSArray", "NSString"] }
 # sha2 0.10 otherwise uses the software backend on Apple Silicon; the asm
@@ -126,10 +131,10 @@ talechime = { path = "../../talechime/crates/talechime", default-features = fals
 # 0.11.1 而不是 talechime 依赖的 fork（见 talechime/Cargo.toml 与其
 # docs/legal/candle/SOURCE.md）。
 [patch.crates-io]
-candle-core = { git = "https://github.com/yexiyue/candle", rev = "9d8617ea724b4cb0d057433cdb1de20e757c53e6", package = "candle-core" }
-candle-nn = { git = "https://github.com/yexiyue/candle", rev = "9d8617ea724b4cb0d057433cdb1de20e757c53e6", package = "candle-nn" }
-candle-transformers = { git = "https://github.com/yexiyue/candle", rev = "9d8617ea724b4cb0d057433cdb1de20e757c53e6", package = "candle-transformers" }
-candle-metal-kernels = { git = "https://github.com/yexiyue/candle", rev = "9d8617ea724b4cb0d057433cdb1de20e757c53e6", package = "candle-metal-kernels" }
+candle-core = { git = "https://github.com/yexiyue/candle", rev = "4c273d3c8608ae343cff87d158601b4239b73561", package = "candle-core" }
+candle-nn = { git = "https://github.com/yexiyue/candle", rev = "4c273d3c8608ae343cff87d158601b4239b73561", package = "candle-nn" }
+candle-transformers = { git = "https://github.com/yexiyue/candle", rev = "4c273d3c8608ae343cff87d158601b4239b73561", package = "candle-transformers" }
+candle-metal-kernels = { git = "https://github.com/yexiyue/candle", rev = "4c273d3c8608ae343cff87d158601b4239b73561", package = "candle-metal-kernels" }
 
 
 # Model inventory verifies multi-GB Hub blobs even in development. Keep the
@@ -144,3 +149,8 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+[workspace]
+members = ["rocm-worker"]
+default-members = ["."]
+resolver = "3"

@@ -2,8 +2,9 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { isTauri } from "@tauri-apps/api/core";
 import { useId, useMemo, useState } from "react";
 import { AppState } from "@/components/app-state";
-import { CudaRuntimeControl } from "@/components/models/cuda-runtime-control";
+import { AccelerationControl } from "@/components/models/acceleration-control";
 import { ModelInventoryRefresh } from "@/components/models/model-inventory-progress";
+
 import { useSpeechReasons } from "@/components/models/speech-recommendation";
 import { ListRefreshError, ListResults } from "@/components/resource-list";
 import { Badge } from "@/components/ui/badge";
@@ -295,7 +296,12 @@ export function SpeechSettings() {
       {analysisModels.hasSnapshot && !analysisModels.error && (
         <TranscriptionSettings models={analysisModels} />
       )}
-      {isTauri() && <CudaRuntimeControl />}
+      {isTauri() && (
+        <>
+          <Separator />
+          <AccelerationControl />
+        </>
+      )}
     </div>
   );
 }

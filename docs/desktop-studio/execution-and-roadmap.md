@@ -1,5 +1,7 @@
 # 执行边界与实施路线
 
+2027-01-02，v0.3.12 接入新版引擎和[匿名性能分析](../posthog-release.md#推理性能)。Windows 主包拆出 CUDA、cuDNN 与 ROCm，向导和设置共用按需安装。Mac 双后端试听、RTX 5070 Vulkan 和系统 CUDA 独立进程自检通过。Windows 安装包与 Radeon 桌面验收待完成。
+
 2026-12-31，v0.3.10 统一首启和存储管理中的下载策略。[原生验收](model-progress-validation.md)覆盖自动选源、主源限流和同一文件的跨平台接替。[产品分析与故障诊断](../posthog-release.md)分别授权。发行范围和未测平台见[发行说明](../../.github/release-notes/v0.3.10.md)。
 
 

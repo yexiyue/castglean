@@ -25,6 +25,22 @@ class DevelopmentConfig(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "Unexpected CUDA import"):
                     release.validate_windows_imports(Path("taletwill.exe"))
 
+    def test_hip_is_optional_and_isolated(self):
+        config = {"bundle": {"resources": {}}}
+        with patch.dict(os.environ, {}, clear=True):
+            release.build_rocm()
+            self.assertFalse(config["bundle"]["resources"])
+            os.environ["CANDLE_ROCM_ARCHS"] = "gfx1100,gfx1200"
+            with self.assertRaisesRegex(SystemExit, "real ROCm SDK"):
+                release.build_rocm()
+            os.environ["ROCM_PATH"] = "D:/sdk"
+            with patch.object(release, "command", return_value="  amdhip64_7.dll\n") as cmd:
+                files=release.build_rocm()
+                self.assertIn("taletwill-rocm", cmd.call_args_list[0].args)
+                self.assertEqual([p.name for p in files], ["taletwill-rocm.exe", "candle-rocm-probe.exe"])
+                with self.assertRaisesRegex(SystemExit, "Unexpected GPU"):
+                    release.validate_windows_imports(Path("taletwill.exe"))
+
     def test_brand_and_installer_icons_keep_application_identity(self):
         base = release.read_json(release.TAURI / "tauri.conf.json")
         self.assertEqual(base["productName"], "TaleTwill")
@@ -112,6 +128,7 @@ class DesktopPolicy(unittest.TestCase):
                 patch.object(release, "release_version", return_value=tag[1:]), \
                 patch("gpu_components.collect", return_value=(
                     [Path(f"talechime-{k}-{cap}") for k in ("cuda", "cudnn") for cap in ("86", "120")], [])) as worker, \
+                patch.object(release, "windows_packages", return_value={}), \
                 patch.object(release, "command", side_effect=StopBeforeBuild) as command:
             with self.assertRaises(StopBeforeBuild):
                 release.build(target, Path(temp)/"dist")
@@ -151,14 +168,25 @@ class DesktopPolicy(unittest.TestCase):
             "https://cdn.crabnebula.app/download/yexiyue/taletwill/latest/updater.json?channel=stable"
         ])
 
-    def test_windows_includes_all_workers_without_private_dlls(self):
+    def test_windows_base_excludes_native_components(self):
         config, _ = self.config("v0.3.1", "windows-x86_64")
         resources = config["bundle"]["resources"]
         for kind in ("cuda", "cudnn"):
             for cap in ("86", "120"):
                 name = f"talechime-{kind}-{cap}"
-                self.assertEqual(resources[name], f"engine/{name}")
+                self.assertNotIn(name,resources)
+        self.assertFalse(any(value.startswith("engine/") for value in resources.values()))
         self.assertFalse(any(name.lower().endswith(".dll") for name in resources.values()))
+
+    def test_separate_archives_are_pinned_by_content(self):
+        with TemporaryDirectory() as tmp, patch.object(release, "build_rocm", return_value=None):
+            folder = Path(tmp)
+            worker = folder / "talechime-cuda-86.exe"
+            worker.write_bytes(b"test")
+            pins = release.windows_packages([worker], folder)
+            package = folder / "taletwill-cuda-86-windows-x64.zip"
+            self.assertEqual(pins["cuda-86"]["sha256"], release.digest(package))
+            self.assertEqual(pins["cuda-86"]["files"], {worker.name: release.digest(worker)})
 
     def test_linux_keeps_optional_cuda_outside_the_host_library_scan(self):
         config, env = self.config("v0.3.1", "linux-x86_64")
@@ -213,12 +241,19 @@ class ReleaseAssets(unittest.TestCase):
             staging.mkdir(parents=True)
             installer, update = release.files_by_target("0.1.0", target)
             files = {installer, update, update+".sig"}
+            native = set()
+            if target == "windows-x86_64":
+                native = {f"taletwill-{kind}-{arch}-windows-x64.zip"
+                          for kind in ("cuda", "cudnn") for arch in ("86", "120")}
+                native.add("taletwill-rocm-windows-x64.zip")
+                self.native = native
+                files.update(native)
             for name in files:
                 (staging / name).write_text(name)
             release.write_json(staging / "target.json", {
                 "tag": "v0.1.0", "commit": "a"*40, "run": "42", "talechime": "b"*40,
                 "target": target, "platform": platform, "platformCertificateRequired": False,
-                "updaterPublicKey": self.key,
+                "updaterPublicKey": self.key, "nativePackages": sorted(native),
                 "sha256": {name: release.digest(staging / name) for name in files},
             })
 
@@ -241,7 +276,7 @@ class ReleaseAssets(unittest.TestCase):
             "TaleTwill_0.1.0_amd64.AppImage", "TaleTwill_0.1.0_amd64.AppImage.sig",
             "TaleTwill_0.1.0_x64-setup.exe", "TaleTwill_0.1.0_x64-setup.exe.sig",
             "taletwill.json", "updater.json", "build-manifest.json", "SHA256SUMS",
-            "TaleTwill-LICENSE.txt", "THIRD-PARTY.md",
+            "TaleTwill-LICENSE.txt", "THIRD-PARTY.md", *self.native,
         })
         self.assertEqual(sums, [f"{release.digest(p)}  {p.name}" for p in sorted(self.out.iterdir())
                                 if p.name != "SHA256SUMS"])
@@ -277,6 +312,14 @@ class ReleaseAssets(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(SystemExit):
                 release.write_json(path, {**manifest, field: value})
                 release.assemble(self.inbox, self.out / field)
+
+    def test_missing_native_packages_block_publication(self):
+        path = self.inbox / "windows-x86_64/target.json"
+        manifest = release.read_json(path)
+        manifest["nativePackages"].remove("taletwill-rocm-windows-x64.zip")
+        release.write_json(path, manifest)
+        with self.assertRaisesRegex(SystemExit, "Unexpected native"):
+            release.assemble(self.inbox, self.out)
 
     def test_incomplete_or_changed_assets_fail_before_publication(self):
         directory = self.inbox / "windows-x86_64"

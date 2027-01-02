@@ -175,8 +175,8 @@ fn unit_options(readback: bool, text: &str) -> talechime::SynthesisOptions {
 enum LoadedModel {
     Local(Box<Engine>, HashMap<String, String>, bool),
     #[cfg(any(windows, target_os = "linux"))]
-    Cuda(
-        Box<crate::engine::cuda::GpuSession>,
+    Isolated(
+        Box<crate::engine::gpu_client::GpuSession>,
         HashMap<String, String>,
     ),
 }
@@ -239,7 +239,7 @@ impl ChapterSynth {
                 engine.close().await.map_err(anyhow::Error::from)
             }
             #[cfg(any(windows, target_os = "linux"))]
-            Some((_, LoadedModel::Cuda(session, _))) => session.close().await,
+            Some((_, LoadedModel::Isolated(session, _))) => session.close().await,
             None => Ok(()),
         }
     }
@@ -275,11 +275,12 @@ impl ChapterSynth {
                 "frozen model resources or text processing have changed"
             ));
         }
-        if config.device == InferenceDevice::Cuda {
+        if matches!(config.device, InferenceDevice::Cuda | InferenceDevice::Rocm) {
             #[cfg(not(any(windows, target_os = "linux")))]
             return Err(anyhow::anyhow!("CUDA runtime unavailable"));
             #[cfg(any(windows, target_os = "linux"))]
-            return crate::engine::cuda::load(
+            return crate::engine::gpu_client::load_isolated(
+                config.device,
                 &self.app,
                 &self.registry,
                 &self.voices,
@@ -289,7 +290,7 @@ impl ChapterSynth {
             )
             .await
             .map(Box::new)
-            .map(|session| LoadedModel::Cuda(session, HashMap::new()));
+            .map(|session| LoadedModel::Isolated(session, HashMap::new()));
         }
         let mut options = ModelOptions::new(&config.backend, self.registry.root());
         options.model = Some(config.model.clone());
@@ -367,9 +368,9 @@ impl UnitSynth for ChapterSynth {
                 (RenderEngine::Local(engine), installed, *readback)
             }
             #[cfg(any(windows, target_os = "linux"))]
-            Some(LoadedModel::Cuda(session, installed)) => {
+            Some(LoadedModel::Isolated(session, installed)) => {
                 let readback = session.readback;
-                (RenderEngine::Cuda(session), installed, readback)
+                (RenderEngine::Isolated(session), installed, readback)
             }
             None => anyhow::bail!("no model loaded"),
         };
@@ -415,6 +416,7 @@ async fn drive<S: UnitSynth>(
         .await
         .map_err(|_| ChapterAudioError::WriteFailed)?;
     let run = store::find(db, run_id).await?;
+    let preference = app.and_then(crate::engine::acceleration::preference);
     let started = std::time::Instant::now();
     let wait_ms = if run.completed_units == 0 {
         crate::timestamp::unix_seconds()
@@ -500,6 +502,29 @@ async fn drive<S: UnitSynth>(
         if cancelling {
             continue;
         }
+        let epoch = app.and_then(crate::telemetry::analytics_epoch);
+        let profile = app.filter(|_| epoch.is_some()).and_then(|app| {
+            crate::telemetry::inference::profile(
+                app,
+                config.engine.device,
+                &config.engine.backend,
+                &config.engine.model,
+            )
+        });
+        let capture = |name: &'static str, mut fields: serde_json::Value| {
+            if let (Some(app), Some(epoch)) = (app, epoch.as_ref()) {
+                fields["device_preference"] = preference.map_or("auto", |d| d.as_str()).into();
+                crate::telemetry::inference::dimensions(
+                    &mut fields,
+                    &config.engine.backend,
+                    &config.engine.model,
+                    config.engine.device,
+                    profile.as_ref(),
+                );
+                fields["cold_load"] = needs_load.into();
+                crate::telemetry::capture_owned(app, epoch, name, fields);
+            }
+        };
         let selecting = std::time::Instant::now();
         let selected = if needs_load {
             synth.load(config.engine.clone()).await
@@ -515,6 +540,10 @@ async fn drive<S: UnitSynth>(
             continue;
         }
         if let Err(detail) = selected {
+            capture(
+                "chapter_inference_failed",
+                serde_json::json!({"stage":"load","load_ms":load_ms}),
+            );
             if let Some(app) = app {
                 crate::telemetry::Failure::Load(
                     &config.engine.backend,
@@ -575,14 +604,14 @@ async fn drive<S: UnitSynth>(
         report.directed = u32::from(instruction.is_some());
         // Device routing samples measure speech synthesis only.
         let unit_started = std::time::Instant::now();
-        let result = synth
-            .synthesize(Utterance {
+        let (result, first_pcm_ms) =
+            crate::telemetry::inference::timed(synth.synthesize(Utterance {
                 continuous: config.narration == Some(super::plan::NarrationRevision::ContinuousV2),
                 text: slice,
                 voice: &unit.voice,
                 reference: config.reference.as_ref(),
                 style: instruction,
-            })
+            }))
             .await;
         let synth_ms = unit_started.elapsed().as_secs_f64() * 1000.0;
         let pcm = match result {
@@ -598,6 +627,10 @@ async fn drive<S: UnitSynth>(
                     duration_ms = unit_started.elapsed().as_millis() as u64,
                 );
                 if let Some(app) = app {
+                    capture(
+                        "chapter_inference_failed",
+                        serde_json::json!({"stage":"synthesis","load_ms":load_ms,"synth_ms":synth_ms}),
+                    );
                     crate::telemetry::Failure::Synthesis(&engine.backend, engine.device, &detail)
                         .capture(app);
                 }
@@ -616,6 +649,10 @@ async fn drive<S: UnitSynth>(
         let destination = path.clone();
         let written = tokio::task::spawn_blocking(move || write_wav(&destination, &pcm)).await;
         let Ok(Ok(duration_ms)) = written else {
+            capture(
+                "chapter_inference_failed",
+                serde_json::json!({"stage":"write","load_ms":load_ms,"synth_ms":synth_ms}),
+            );
             tracing::error!(
                 event = "unit_write_failed",
                 run_id,
@@ -663,18 +700,16 @@ async fn drive<S: UnitSynth>(
         );
         // Timestamp the committed clip before notifying a player that can start
         // immediately. A later cancellation does not undo this unit.
-        if let Some(app) = app {
+        if epoch.is_some() {
             let rtf = if duration_ms > 0.0 {
                 (synth_ms / duration_ms * 1000.0).round() / 1000.0
             } else {
                 0.0
             };
-            crate::telemetry::capture_analytics(
-                app,
+            capture(
                 "synthesis_completed",
                 serde_json::json!({
-                    "backend": engine.backend,
-                    "device": engine.device.as_str(),
+                    "synth_ms":synth_ms, "load_ms":load_ms, "first_pcm_ms":first_pcm_ms,
                     "duration_ms": unit_started.elapsed().as_millis() as u64,
                     "audio_duration_ms": duration_ms,
                     "rtf": rtf,

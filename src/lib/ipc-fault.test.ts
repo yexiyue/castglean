@@ -53,7 +53,7 @@ describe("classifyIpcFault", () => {
     ["voice_audio_waveform", "read_failed", "storage"],
     ["window_close_context", "task_status_unavailable", "runtime"],
     ["confirm_window_close", "private OS error", "runtime"],
-    ["cuda_runtime_enable", new Error("bridge failed"), "transport"],
+    ["manage_component", new Error("bridge failed"), "transport"],
     [
       "desktop_update_install",
       "Command desktop_update_install not found",
@@ -158,7 +158,7 @@ describe("classifyIpcFault", () => {
     ["start_voice_recording", ["input_busy", "input_unsupported"]],
     ["confirm_window_close", ["update_in_progress", "cancelled"]],
     ["local_project_list", ["local_data_unavailable"]],
-    ["cuda_runtime_enable", ["cuda_runtime_prepare_failed"]],
+    ["manage_component", ["download", "probe", "cancelled", "unsupported"]],
     ["desktop_update_install", ["update_install_failed"]],
     ["frontend_log", [new Error()]],
     ["telemetry_report", ["write_failed", new Error()]],

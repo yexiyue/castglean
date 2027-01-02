@@ -1091,21 +1091,103 @@ if (params.get("fixture") === "desktop") {
     if (command === "agent_sessions") return { sessions: [], before: null };
     if (command === "desktop_platform") return params.get("platform") === "windows" ? "windows" : "macos";
     if (command === "plugin:opener|open_url") return null;
-    if (command === "cuda_runtime_status") {
-      const override = window.fixture.cudaStatus;
-      if (override === "read_error") throw "read_failed";
-      if (override) return override;
-      const mode = params.get("cuda");
-      if (["runtime_missing", "driver_too_old", "unsupported_gpu", "detection_failed", "failed"].includes(mode ?? "")) return { kind: mode };
-      if (mode === "ready") return { kind: "ready", enabled: true, cudnn: "ready" };
-      if (mode === "ready_disabled") return { kind: "ready", enabled: false, cudnn: "ready" };
-      return { kind: "unsupported" };
+    if (command === "component_progress") {
+      if (args.cancel) window.fixture.cancelComponent?.();
+      return window.fixture.componentProgress ?? null;
     }
-    if (command === "cuda_runtime_enable") {
-      const current = window.fixture.cudaStatus;
-      const cudnn = current?.kind === "ready" ? current.cudnn : "ready";
-      window.fixture.cudaStatus = { kind: "ready", enabled: args.enabled, cudnn };
-      return window.fixture.cudaStatus;
+    if (command === "manage_component") {
+      if (window.fixture.componentError) throw window.fixture.componentError;
+      if (params.has("slow")) {
+        window.fixture.componentProgress = {
+          kind: args.kind,
+          received: 1200000,
+          cancellable: true,
+        };
+        return new Promise((_, reject) => {
+          window.fixture.cancelComponent = () => {
+            window.fixture.componentProgress = null;
+            reject("cancelled");
+          };
+        });
+      }
+      window.fixture.componentInstalled = !args.remove;
+      if (args.kind === "rocm")
+        window.fixture.rocmStatus = args.remove ? "unsupported" : "enabled";
+      else
+        window.fixture.cudaStatus =
+          args.remove && args.kind === "cuda"
+            ? { kind: "runtime_missing" }
+            : {
+                kind: "ready",
+                cudnn:
+                  args.kind === "cudnn" && !args.remove ? "ready" : "missing",
+              };
+      return null;
+    }
+    if (command === "inference_acceleration") {
+      const mode = params.get("cuda") ?? "unsupported";
+      const cuda =
+        window.fixture.cudaStatus ??
+        (mode === "ready" ? { kind: "ready", cudnn: "ready" } : { kind: mode });
+      if (cuda === "read_error") throw "read_failed";
+      const rocm =
+        window.fixture.rocmStatus ?? params.get("rocm") ?? "unsupported";
+      const vulkan = window.fixture.vulkanStatus ?? params.get("vk") ?? "passed";
+      const available = [
+        cuda.kind === "ready" && "Cuda",
+        rocm === "enabled" && "Rocm",
+        vulkan === "passed" && "Vulkan",
+        "Cpu",
+      ].filter(Boolean);
+      if (args.action.kind === "set")
+        sessionStorage.setItem("fixtureDevice", args.action.device ?? "");
+      const preference = sessionStorage.getItem("fixtureDevice") || null;
+      const components = params.has("rocm")
+        ? [
+            {
+              kind: "rocm",
+              installed:
+                window.fixture.componentInstalled ?? params.has("outdated"),
+              update:
+                params.has("outdated") &&
+                window.fixture.componentInstalled == null,
+              bytes: 1440000000,
+            },
+          ]
+        : params.get("platform") === "windows" && params.has("cuda")
+          ? [
+              {
+                kind: "cuda",
+                installed: cuda.kind === "ready",
+                update: false,
+                bytes: 806000000,
+              },
+              ...(cuda.kind === "ready"
+                ? [
+                    {
+                      kind: "cudnn",
+                      installed: cuda.cudnn === "ready",
+                      update: false,
+                      bytes: 350000000,
+                    },
+                  ]
+                : []),
+            ]
+          : [];
+      return {
+        components: params.get("platform") === "windows" ? components : null,
+        cuda,
+        rocm,
+        vulkan,
+        metal: "unsupported",
+        available,
+        preference,
+        selected: preference
+          ? available.includes(preference)
+            ? preference
+            : "Cpu"
+          : available[0],
+      };
     }
     if (command === "plugin:event|listen") return 1;
     if (command === "plugin:event|unlisten") return null;

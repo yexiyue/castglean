@@ -6,7 +6,7 @@ use tokio::sync::watch;
 pub(crate) enum RenderEngine<'a> {
     Local(&'a Engine),
     #[cfg(any(windows, target_os = "linux", test))]
-    Cuda(&'a mut super::cuda_client::GpuSession),
+    Isolated(&'a mut super::gpu_client::GpuSession),
 }
 
 pub(super) struct Request<'a> {
@@ -23,7 +23,7 @@ impl RenderEngine<'_> {
         match self {
             Self::Local(engine) => Ok(engine.capabilities()?),
             #[cfg(any(windows, target_os = "linux", test))]
-            Self::Cuda(session) => Ok(session.capabilities.clone()),
+            Self::Isolated(session) => Ok(session.capabilities.clone()),
         }
     }
 
@@ -34,7 +34,7 @@ impl RenderEngine<'_> {
                 .map(|s| s.library())
                 .ok_or_else(|| anyhow::anyhow!("missing voice library")),
             #[cfg(any(windows, target_os = "linux", test))]
-            Self::Cuda(session) => Ok(&session.library),
+            Self::Isolated(session) => Ok(&session.library),
         }
     }
 
@@ -49,7 +49,7 @@ impl RenderEngine<'_> {
         match self {
             Self::Local(engine) => Ok(engine.install_candidate(candidate).await?),
             #[cfg(any(windows, target_os = "linux", test))]
-            Self::Cuda(session) => session.install(candidate, cancel).await,
+            Self::Isolated(session) => session.install(candidate, cancel).await,
         }
     }
 
@@ -83,13 +83,16 @@ impl RenderEngine<'_> {
                     .map_err(anyhow::Error::msg)
             }
             #[cfg(any(windows, target_os = "linux", test))]
-            Self::Cuda(session) => {
+            Self::Isolated(session) => {
                 let unit =
                     talechime::isolated::Synthesis::new(text, voice, style, planned, options);
                 let pcm = session.synthesize(unit, cancel).await?;
                 budget
                     .check(pcm.samples.len(), pcm.sample_rate, pcm.channels)
                     .map_err(anyhow::Error::msg)?;
+                if !pcm.samples.is_empty() {
+                    crate::telemetry::inference::pcm_ready();
+                }
                 Ok(pcm)
             }
         }

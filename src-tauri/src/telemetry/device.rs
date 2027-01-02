@@ -2,7 +2,7 @@
 use crate::{engine::InferenceDevice, tts_routing::hardware};
 use serde_json::{Value, json};
 
-fn memory_band(bytes: Option<u64>) -> &'static str {
+pub(crate) fn memory_band(bytes: Option<u64>) -> &'static str {
     match bytes {
         None | Some(0) => "unknown",
         Some(value) => match value >> 30 {

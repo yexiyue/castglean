@@ -299,7 +299,7 @@ pub(super) fn fits_device_memory(
     fits_model_memory(&entry.backend, &entry.model, device, ram, vram)
 }
 
-fn fits_model_memory(
+pub(crate) fn fits_model_memory(
     backend: &str,
     model: &str,
     device: InferenceDevice,
@@ -315,9 +315,13 @@ fn fits_model_memory(
         (
             "qwen",
             crate::voice_binding::QWEN_MODEL,
-            InferenceDevice::Metal | InferenceDevice::Cuda,
+            InferenceDevice::Metal | InferenceDevice::Cuda | InferenceDevice::Rocm,
         ) => 10,
-        ("qwen", "1.7b-base", InferenceDevice::Metal | InferenceDevice::Cuda) => 12,
+        (
+            "qwen",
+            "1.7b-base",
+            InferenceDevice::Metal | InferenceDevice::Cuda | InferenceDevice::Rocm,
+        ) => 12,
         ("qwen", "0.6b-customvoice", _) => 4,
         ("qwen", "0.6b-base", _) => 5,
         ("indextts", _, _) => 6,
@@ -327,7 +331,7 @@ fn fits_model_memory(
         ("moss", "nano-candle", _) => 3,
         _ => return true,
     };
-    if device == InferenceDevice::Cuda {
+    if matches!(device, InferenceDevice::Cuda | InferenceDevice::Rocm) {
         return vram.is_none_or(|available| available >= required << 30);
     }
     ram.is_some_and(|available| available >= required << 30)
@@ -369,15 +373,15 @@ fn device_with_evidence(
     preferred: InferenceDevice,
     revision: &str,
 ) -> InferenceDevice {
-    if preferred == InferenceDevice::Metal
-        && entry.available_devices.contains(&InferenceDevice::Cpu)
-        && !verified(entry, language, preferred, revision)
-        && verified(entry, language, InferenceDevice::Cpu, revision)
-    {
-        InferenceDevice::Cpu
-    } else {
-        preferred
+    if verified(entry, language, preferred, revision) {
+        return preferred;
     }
+    entry
+        .available_devices
+        .iter()
+        .copied()
+        .find(|&device| device != preferred && verified(entry, language, device, revision))
+        .unwrap_or(preferred)
 }
 
 pub(crate) fn cuda_available(
@@ -396,23 +400,24 @@ pub(crate) fn preferred_device(
     choice: Option<ChapterAudioDeviceChoice>,
     entry: &ModelEntry,
 ) -> Result<InferenceDevice, ChapterAudioBlockerKind> {
-    let cuda = choice.is_none() && cuda_available(app, &entry.backend, &entry.model, false);
-    select_device(choice, &entry.available_devices, cuda)
+    let available = engine::acceleration::devices(app, entry);
+    select_device(choice, &available)
 }
 
 fn select_device(
     choice: Option<ChapterAudioDeviceChoice>,
     available: &[InferenceDevice],
-    cuda: bool,
 ) -> Result<InferenceDevice, ChapterAudioBlockerKind> {
-    use InferenceDevice::{Cpu, Cuda, Metal};
+    use InferenceDevice::{Cpu, Metal};
     match choice {
         Some(ChapterAudioDeviceChoice::Metal) => available
             .contains(&Metal)
             .then_some(Metal)
             .ok_or(ChapterAudioBlockerKind::MetalUnavailable),
-        None if cuda => Ok(Cuda),
-        None if available.contains(&Metal) => Ok(Metal),
+        None => available
+            .first()
+            .copied()
+            .ok_or(ChapterAudioBlockerKind::ResourceNotReady),
         _ => available
             .contains(&Cpu)
             .then_some(Cpu)
@@ -428,11 +433,13 @@ pub(crate) fn synthesis_device(
     revision: &str,
 ) -> Result<InferenceDevice, ChapterAudioBlockerKind> {
     let preferred = preferred_device(app, choice, entry)?;
-    Ok(if choice.is_none() {
-        device_with_evidence(entry, language, preferred, revision)
-    } else {
-        preferred
-    })
+    Ok(
+        if choice.is_none() && engine::acceleration::preference(app).is_none() {
+            device_with_evidence(entry, language, preferred, revision)
+        } else {
+            preferred
+        },
+    )
 }
 
 fn prepare_entry(
@@ -687,22 +694,19 @@ mod tests {
         use ChapterAudioDeviceChoice as Choice;
         use InferenceDevice::{Cpu, Cuda, Metal};
 
-        assert_eq!(select_device(None, &[Cpu, Metal], false), Ok(Metal));
-        assert_eq!(select_device(None, &[Cpu], true), Ok(Cuda));
-        assert_eq!(select_device(None, &[Cpu], false), Ok(Cpu));
+        assert_eq!(select_device(None, &[Metal, Cpu]), Ok(Metal));
+        assert_eq!(select_device(None, &[Cuda, Cpu]), Ok(Cuda));
+        assert_eq!(select_device(None, &[Cpu]), Ok(Cpu));
+        assert_eq!(select_device(Some(Choice::Cpu), &[Cpu, Metal]), Ok(Cpu));
         assert_eq!(
-            select_device(Some(Choice::Cpu), &[Cpu, Metal], true),
-            Ok(Cpu)
-        );
-        assert_eq!(
-            select_device(Some(Choice::Metal), &[Cpu], false),
+            select_device(Some(Choice::Metal), &[Cpu]),
             Err(MetalUnavailable)
         );
         assert_eq!(
-            select_device(Some(Choice::Cpu), &[Metal], false),
+            select_device(Some(Choice::Cpu), &[Metal]),
             Err(ResourceNotReady)
         );
-        assert_eq!(select_device(None, &[], false), Err(ResourceNotReady));
+        assert_eq!(select_device(None, &[]), Err(ResourceNotReady));
     }
 
     #[test]
@@ -782,7 +786,7 @@ mod tests {
     }
 
     #[test]
-    fn auto_device_uses_the_verified_cpu_pair_when_metal_lacks_language_evidence() {
+    fn auto_device_uses_verified_alternative_when_preferred_lacks_language_evidence() {
         let mut kokoro = model(
             "kokoro",
             "1.1-zh-g2pw",
@@ -792,10 +796,17 @@ mod tests {
         );
         kokoro.available_devices.push(InferenceDevice::Metal);
         let revision = "backend-owned-text-v2:01e7505-runtime-f32-v3-text-v5-loqui-neural-0.4.0:v5";
-        assert_eq!(
-            device_with_evidence(&kokoro, Language::English, InferenceDevice::Metal, revision),
-            InferenceDevice::Cpu
-        );
+        for device in [
+            InferenceDevice::Metal,
+            InferenceDevice::Vulkan,
+            InferenceDevice::Rocm,
+            InferenceDevice::Cuda,
+        ] {
+            assert_eq!(
+                device_with_evidence(&kokoro, Language::English, device, revision),
+                InferenceDevice::Cpu
+            );
+        }
         assert_eq!(
             device_with_evidence(&kokoro, Language::Chinese, InferenceDevice::Metal, revision),
             InferenceDevice::Metal

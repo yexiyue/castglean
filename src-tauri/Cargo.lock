@@ -275,6 +275,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d3fb67a6e08acf24fdeccbac2cb6ac4305825bd1f117462e0e6f2f193345ad56"
 
 [[package]]
+name = "ash"
+version = "0.38.0+1.3.281"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0bb44936d800fea8f016d7f2311c6a4f97aebd5dc86f09906139ec848cf3a46f"
+dependencies = [
+ "libloading 0.8.9",
+]
+
+[[package]]
 name = "assert_type_match"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1309,17 +1318,22 @@ dependencies = [
 [[package]]
 name = "candle-core"
 version = "0.11.1"
-source = "git+https://github.com/yexiyue/candle?rev=9d8617ea724b4cb0d057433cdb1de20e757c53e6#9d8617ea724b4cb0d057433cdb1de20e757c53e6"
+source = "git+https://github.com/yexiyue/candle?rev=4c273d3c8608ae343cff87d158601b4239b73561#4c273d3c8608ae343cff87d158601b4239b73561"
 dependencies = [
  "accelerate-src",
+ "ash",
  "byteorder",
  "candle-metal-kernels",
+ "candle-rocm-kernels",
  "float8",
  "gemm",
  "half",
+ "hip-runtime",
+ "hip-sys",
  "libc",
  "libm",
  "memmap2",
+ "naga",
  "num-traits",
  "num_cpus",
  "objc2-foundation 0.3.2",
@@ -1339,7 +1353,7 @@ dependencies = [
 [[package]]
 name = "candle-metal-kernels"
 version = "0.11.1"
-source = "git+https://github.com/yexiyue/candle?rev=9d8617ea724b4cb0d057433cdb1de20e757c53e6#9d8617ea724b4cb0d057433cdb1de20e757c53e6"
+source = "git+https://github.com/yexiyue/candle?rev=4c273d3c8608ae343cff87d158601b4239b73561#4c273d3c8608ae343cff87d158601b4239b73561"
 dependencies = [
  "block2 0.6.2",
  "half",
@@ -1354,7 +1368,7 @@ dependencies = [
 [[package]]
 name = "candle-nn"
 version = "0.11.1"
-source = "git+https://github.com/yexiyue/candle?rev=9d8617ea724b4cb0d057433cdb1de20e757c53e6#9d8617ea724b4cb0d057433cdb1de20e757c53e6"
+source = "git+https://github.com/yexiyue/candle?rev=4c273d3c8608ae343cff87d158601b4239b73561#4c273d3c8608ae343cff87d158601b4239b73561"
 dependencies = [
  "candle-core",
  "candle-metal-kernels",
@@ -1369,9 +1383,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "candle-rocm-kernels"
+version = "0.1.0"
+source = "git+https://github.com/yexiyue/candle?rev=4c273d3c8608ae343cff87d158601b4239b73561#4c273d3c8608ae343cff87d158601b4239b73561"
+dependencies = [
+ "hip-sys",
+]
+
+[[package]]
 name = "candle-transformers"
 version = "0.11.1"
-source = "git+https://github.com/yexiyue/candle?rev=9d8617ea724b4cb0d057433cdb1de20e757c53e6#9d8617ea724b4cb0d057433cdb1de20e757c53e6"
+source = "git+https://github.com/yexiyue/candle?rev=4c273d3c8608ae343cff87d158601b4239b73561#4c273d3c8608ae343cff87d158601b4239b73561"
 dependencies = [
  "byteorder",
  "candle-core",
@@ -1620,6 +1642,15 @@ name = "cmov"
 version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
+
+[[package]]
+name = "codespan-reporting"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fe6d2e5af09e8c8ad56c969f2157a3d4238cebc7c55f0a517728c38f7b200f81"
+dependencies = [
+ "unicode-width",
+]
 
 [[package]]
 name = "colored"
@@ -3790,6 +3821,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5a9dfcf92104a9752d8dbac1879032a51873d7cebcf7e4cb2bdd0513e069440f"
 
 [[package]]
+name = "hip-runtime"
+version = "0.2.0"
+source = "git+https://github.com/yexiyue/candle?rev=4c273d3c8608ae343cff87d158601b4239b73561#4c273d3c8608ae343cff87d158601b4239b73561"
+dependencies = [
+ "hip-sys",
+]
+
+[[package]]
+name = "hip-sys"
+version = "0.2.0"
+source = "git+https://github.com/yexiyue/candle?rev=4c273d3c8608ae343cff87d158601b4239b73561#4c273d3c8608ae343cff87d158601b4239b73561"
+dependencies = [
+ "libloading 0.8.9",
+]
+
+[[package]]
 name = "hkdf"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4684,6 +4731,16 @@ dependencies = [
 
 [[package]]
 name = "libloading"
+version = "0.8.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55"
+dependencies = [
+ "cfg-if",
+ "windows-link 0.2.1",
+]
+
+[[package]]
+name = "libloading"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a1832accd5a4ca2795ace4d05d15c4039be15b62d3b950eff99746a990e3cc10"
@@ -5078,6 +5135,31 @@ name = "mutants"
 version = "0.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bc0287524726960e07b119cebd01678f852f147742ae0d925e6a520dca956126"
+
+[[package]]
+name = "naga"
+version = "27.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "066cf25f0e8b11ee0df221219010f213ad429855f57c494f995590c861a9a7d8"
+dependencies = [
+ "arrayvec",
+ "bit-set",
+ "bitflags 2.13.2",
+ "cfg-if",
+ "cfg_aliases",
+ "codespan-reporting",
+ "half",
+ "hashbrown 0.16.1",
+ "indexmap 2.14.2",
+ "libm",
+ "log",
+ "num-traits",
+ "once_cell",
+ "pp-rs",
+ "rustc-hash 1.1.0",
+ "spirv",
+ "thiserror 2.0.24",
+]
 
 [[package]]
 name = "naga-types"
@@ -6399,6 +6481,15 @@ name = "powerfmt"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4a6394b9e965e73d0a289ee54f589087e2c676aedf60885baf52c76b771e4958"
+
+[[package]]
+name = "pp-rs"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bb458bb7f6e250e6eb79d5026badc10a3ebb8f9a15d1fff0f13d17c71f4d6dee"
+dependencies = [
+ "unicode-xid",
+]
 
 [[package]]
 name = "ppv-lite86"
@@ -8488,6 +8579,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "spirv"
+version = "0.3.0+sdk-1.3.268.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eda41003dc44290527a59b13432d4a0379379fa074b70174882adfbdfd917844"
+dependencies = [
+ "bitflags 2.13.2",
+]
+
+[[package]]
 name = "spm_precompiled"
 version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9464,7 +9564,7 @@ dependencies = [
 
 [[package]]
 name = "taletwill"
-version = "0.3.11"
+version = "0.3.12"
 dependencies = [
  "ag-ui",
  "anyhow",
@@ -9473,6 +9573,7 @@ dependencies = [
  "base64 0.22.1",
  "bevy_app",
  "bevy_ecs",
+ "candle-core",
  "cc",
  "chrono",
  "cpal",
@@ -9547,6 +9648,17 @@ dependencies = [
  "sha2 0.10.9",
  "thiserror 2.0.24",
  "tokenizers 0.22.2",
+]
+
+[[package]]
+name = "taletwill-rocm"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "candle-core",
+ "hip-runtime",
+ "talechime",
+ "tokio",
 ]
 
 [[package]]

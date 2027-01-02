@@ -171,6 +171,8 @@ pub(crate) fn synthesized(
         "cpu" | "Cpu" => "Cpu",
         "metal" | "Metal" => "Metal",
         "cuda" | "Cuda" => "Cuda",
+        "rocm" | "Rocm" => "Rocm",
+        "vulkan" | "Vulkan" => "Vulkan",
         _ => return,
     };
     submit(

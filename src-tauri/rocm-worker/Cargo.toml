@@ -1,0 +1,25 @@
+[package]
+name = "taletwill-rocm"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "taletwill-rocm"
+path = "src/main.rs"
+required-features = ["hip"]
+
+[features]
+hip = ["dep:hip-runtime", "dep:candle-core", "dep:talechime"]
+
+[dependencies]
+anyhow = "1"
+tokio = { version = "1", features = ["macros", "rt"] }
+hip-runtime = { git = "https://github.com/yexiyue/candle", rev = "4c273d3c8608ae343cff87d158601b4239b73561", optional = true }
+candle-core = { version = "0.11.1", features = ["rocm"], optional = true }
+talechime = { path = "../../../talechime/crates/talechime", default-features = false, optional = true, features = ["isolated", "asr", "qwen-rocm", "voxcpm-rocm", "omnivoice-rocm"] }
+
+[[bin]]
+name = "candle-rocm-probe"
+path = "src/probe.rs"
+required-features = ["hip"]

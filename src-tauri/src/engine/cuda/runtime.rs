@@ -1,4 +1,4 @@
-//! Only system installations participate in worker library search paths.
+//! Discover compatible system libraries for reuse by isolated workers.
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy)]

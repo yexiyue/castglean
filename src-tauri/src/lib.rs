@@ -171,8 +171,9 @@ desktop_commands![
     chapter_audio::commands::chapter_audio_active,
     chapter_audio::commands::chapter_audio_recent_tasks,
     chapter_audio::commands::chapter_audio_cancel,
-    engine::cuda::cuda_runtime_status,
-    engine::cuda::cuda_runtime_enable,
+    engine::acceleration::inference_acceleration,
+    engine::components::manage_component,
+    engine::components::component_progress,
     voice_binding::commands::voice_binding_bindings,
     voice_binding::commands::voice_binding_edit,
     voice_binding::commands::voice_binding_usage,
@@ -376,6 +377,8 @@ pub fn specta_builder() -> SpectaBuilder<tauri::Wry> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Do not initialize drivers in the host before the isolated checks complete.
+    talechime::set_host_gpu_probes(false, false);
     let specta = specta_builder();
 
     let invoke_handler = specta.invoke_handler();
@@ -452,6 +455,10 @@ pub fn run() {
             specta.mount_events(app);
             #[cfg(any(windows, target_os = "linux"))]
             app.manage(engine::cuda::State::default());
+            app.manage(engine::acceleration::State::default());
+            engine::components::recover(app.handle());
+            app.manage(engine::components::State::default());
+            app.manage(engine::rocm::State::default());
             // 日志最先初始化：后续所有阶段（含失败路径）都有地方可记。
             let handle = app.handle();
             let logging = logging::init(handle);

@@ -99,8 +99,9 @@ export const commands = {
 	chapterAudioRecentTasks: (projectId: string) => __TAURI_INVOKE<ChapterAudioTaskView_Serialize[]>("chapter_audio_recent_tasks", { projectId }),
 	/**  取消：先持久化意图；终态任务幂等返回当前状态。 */
 	chapterAudioCancel: (runId: string) => __TAURI_INVOKE<ChapterAudioRunView_Serialize>("chapter_audio_cancel", { runId }),
-	cudaRuntimeStatus: () => __TAURI_INVOKE<CudaStatus>("cuda_runtime_status"),
-	cudaRuntimeEnable: (enabled: boolean) => __TAURI_INVOKE<CudaStatus>("cuda_runtime_enable", { enabled }),
+	inferenceAcceleration: (action: AccelerationAction_Deserialize) => __TAURI_INVOKE<Acceleration_Serialize>("inference_acceleration", { action }),
+	manageComponent: (kind: Accelerator, remove: boolean) => __TAURI_INVOKE<null>("manage_component", { kind, remove }),
+	componentProgress: (cancel: boolean) => __TAURI_INVOKE<ComponentProgress | null>("component_progress", { cancel }),
 	voiceBindingBindings: (projectId: string) => __TAURI_INVOKE<BindingStateView_Serialize[]>("voice_binding_bindings", { projectId }),
 	voiceBindingEdit: (projectId: string, target: BindingTarget, commandId: string, expectedProjectRevision: number, expectedBindingRevision: number, edit: ManualBindingEdit) => __TAURI_INVOKE<CommandResult_Serialize>("voice_binding_edit", { projectId, target, commandId, expectedProjectRevision, expectedBindingRevision, edit }),
 	voiceBindingUsage: (projectId: string, target: BindingTarget) => __TAURI_INVOKE<TargetUsageView>("voice_binding_usage", { projectId, target }),
@@ -298,6 +299,38 @@ export const events = {
 };
 
 /* Types */
+export type Acceleration = Acceleration_Serialize | Acceleration_Deserialize;
+
+export type AccelerationAction = AccelerationAction_Serialize | AccelerationAction_Deserialize;
+
+export type AccelerationAction_Deserialize = { kind: "read" } | { kind: "recheck" } | { kind: "set"; device?: InferenceDevice | null };
+
+export type AccelerationAction_Serialize = { kind: "read" } | { kind: "recheck" } | { kind: "set"; device: InferenceDevice | null };
+
+export type Acceleration_Deserialize = {
+	preference?: InferenceDevice | null,
+	selected: InferenceDevice,
+	available: InferenceDevice[],
+	components?: ComponentOffer[] | null,
+	cuda: CudaStatus,
+	rocm: RocmStatus,
+	vulkan: Check,
+	metal: Check,
+};
+
+export type Acceleration_Serialize = {
+	preference: InferenceDevice | null,
+	selected: InferenceDevice,
+	available: InferenceDevice[],
+	components: ComponentOffer[] | null,
+	cuda: CudaStatus,
+	rocm: RocmStatus,
+	vulkan: Check,
+	metal: Check,
+};
+
+export type Accelerator = "cuda" | "cudnn" | "rocm";
+
 export type ActiveSession = {
 	id: string,
 	title: string,
@@ -1150,6 +1183,8 @@ export type CharacterUsage = {
 	ranges: ByteRange[],
 };
 
+export type Check = "unsupported" | "passed" | "failed" | "timeout";
+
 export type CleanupCandidate = CleanupCandidate_Serialize | CleanupCandidate_Deserialize;
 
 export type CleanupCandidate_Deserialize = {
@@ -1338,6 +1373,19 @@ export type ComparisonView_Serialize = {
 
 export type ComparisonVote = "a" | "b" | "tie";
 
+export type ComponentOffer = {
+	kind: Accelerator,
+	installed: boolean,
+	update: boolean,
+	bytes: number | null,
+};
+
+export type ComponentProgress = {
+	kind: Accelerator,
+	received: number | null,
+	cancellable: boolean,
+};
+
 /**
  *  Coarse compute/bandwidth tier used to pick the highest-quality model that
  *  still synthesizes smoothly on this machine.
@@ -1433,7 +1481,7 @@ export type CreateSession = {
 
 export type CredentialChange = { kind: "keep" } | { kind: "replace"; value: string } | { kind: "remove" };
 
-export type CudaStatus = { kind: "unsupported" } | { kind: "detection_failed" } | { kind: "unsupported_gpu" } | { kind: "driver_too_old" } | { kind: "runtime_missing" } | { kind: "ready"; enabled: boolean; cudnn: CudnnStatus } | { kind: "failed" };
+export type CudaStatus = { kind: "unsupported" } | { kind: "detection_failed" } | { kind: "unsupported_gpu" } | { kind: "driver_too_old" } | { kind: "runtime_missing" } | { kind: "ready"; cudnn: CudnnStatus } | { kind: "failed" };
 
 export type CudnnStatus = "missing" | "failed" | "ready";
 
@@ -1991,7 +2039,7 @@ export type ImportVoiceEntry_Serialize = {
 };
 
 /**  Application device identity; engine-specific device types stay internal. */
-export type InferenceDevice = "Cpu" | "Metal" | "Cuda";
+export type InferenceDevice = "Cpu" | "Metal" | "Cuda" | "Vulkan" | "Rocm";
 
 export type IpcReason = "storage" | "network" | "runtime" | "transport" | "unknown";
 
@@ -3162,6 +3210,8 @@ export type ReviewFinding_Serialize = {
 };
 
 export type ReviewStatus = "unreviewed" | "confirmed";
+
+export type RocmStatus = "unsupported" | "failed" | "enabled";
 
 export type RuleKind = "chapter" | "volume" | "exclude";
 

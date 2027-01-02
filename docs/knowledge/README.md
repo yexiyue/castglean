@@ -1,5 +1,7 @@
 # 项目知识库
 
+[推理引擎与设备实测](decisions/gpu-inference-metrics.md)记录自动选择、隔离自检、Windows 原生组件按需下载和性能分析边界。
+
 [国内平台权重核验](plans/domestic-model-weights.md)按当前清单对比魔搭、GitCode 和魔乐，附[逐文件 SHA-256 与固定提交](plans/domestic-model-weights.csv)。区分整文件、分段和归档内匹配，开发版已按[来源决策](decisions/download-sources.md)接入 29 条可直取权重，支持跨平台续传。
 
 [模型下载架构](plans/model-download-architecture.md)记录 hf-hub-multi 0.1.0 接入，梳理固定文件、Hub 与普通 HTTP、断点与缓存发布的职责。记录 Xet 传输量与文件覆盖量的区别、手选镜像的实测边界，不依赖自建分发。

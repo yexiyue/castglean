@@ -1,0 +1,15 @@
+SELECT properties.app_version AS app_version, properties.engine_rev AS engine_rev,
+       properties.backend AS backend, properties.model_code AS model_code,
+       properties.device AS device, event, properties.stage AS stage,
+       properties.device_preference AS preference, properties.gpu_arch AS gpu_arch,
+       properties.vram_gib_band AS vram_gib_band,
+       uniqExact(distinct_id) AS installs, count() AS occurrences
+FROM events
+WHERE timestamp >= now() - INTERVAL 14 DAY
+  AND properties.channel = 'stable' AND properties.is_internal = false
+  AND properties.engine_rev IS NOT NULL AND event IN
+         ('synthesis_completed','chapter_inference_failed','voice_audition_started',
+          'voice_audition_completed','audition_inference_failed','voice_audition_cancelled')
+GROUP BY 1,2,3,4,5,6,7,8,9,10
+ORDER BY occurrences DESC
+LIMIT 300

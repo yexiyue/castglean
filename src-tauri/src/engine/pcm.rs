@@ -62,7 +62,11 @@ impl PcmBudget {
         let result = async {
             let mut output = Accumulator(None, self);
             while let Some(block) = stream.recv().await {
-                output.push(block.map_err(|e| e.to_string())?.pcm())?;
+                let block = block.map_err(|e| e.to_string())?;
+                output.push(block.pcm())?;
+                if !block.pcm().samples.is_empty() {
+                    crate::telemetry::inference::pcm_ready();
+                }
             }
             if stream.state() != SynthesisState::Completed {
                 return Err("synthesis did not complete".into());

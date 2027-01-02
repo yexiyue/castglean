@@ -1,4 +1,25 @@
 fn main() {
+    println!("cargo:rerun-if-env-changed=TALETWILL_GPU_CATALOG");
+    let catalog = std::env::var("TALETWILL_GPU_CATALOG").map_or_else(
+        |_| "{}".to_owned(),
+        |path| {
+            println!("cargo:rerun-if-changed={path}");
+            std::fs::read_to_string(path).expect("read Windows GPU catalog")
+        },
+    );
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    std::fs::write(out.join("windows-packages.json"), catalog).unwrap();
+    let pins = "../.github/desktop-build.json";
+    println!("cargo:rerun-if-changed={pins}");
+    let pins: serde_json::Value = serde_json::from_slice(&std::fs::read(pins).unwrap()).unwrap();
+    for (key, rev) in [
+        ("SDK_REV", &pins["talechime"]),
+        ("CUDA_REV", &pins["gpu"]["commit"]),
+    ] {
+        let sha = rev.as_str().unwrap();
+        assert!(sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit()));
+        println!("cargo:rustc-env={key}={}", &sha[..12]);
+    }
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").expect("Cargo target OS");
     if target_os == "macos" {
         let tap = "src/voices/studio/capture/tap.m";

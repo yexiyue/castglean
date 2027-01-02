@@ -127,6 +127,8 @@ export function displayModel<
 export function synthesisDeviceLabel(device: InferenceDevice | string): string {
   if (device === "Cpu" || device === "cpu") return "CPU";
   if (device === "Cuda" || device === "cuda") return "CUDA";
+  if (device === "Rocm" || device === "rocm") return "ROCm";
+  if (device === "Vulkan" || device === "vulkan") return "Vulkan";
   if (device === "Metal" || device === "metal") return "Metal";
   return device;
 }

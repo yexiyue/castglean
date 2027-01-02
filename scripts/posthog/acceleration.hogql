@@ -1,0 +1,14 @@
+SELECT properties.app_version AS app_version, properties.engine_rev AS engine_rev,
+       properties.trigger AS check_source, properties.device_preference AS preference,
+       properties.device AS selected, properties.fallback_reason AS fallback,
+       properties.metal AS metal, properties.cuda.kind AS cuda,
+       properties.rocm AS rocm, properties.vulkan AS vulkan,
+       uniqExact(distinct_id) AS installs, count() AS checks,
+       round(quantile(0.95)(toFloat64OrNull(toString(properties.elapsed_ms)))) AS p95_ms
+FROM events
+WHERE timestamp >= now() - INTERVAL 14 DAY
+  AND event = 'inference_acceleration_checked'
+  AND properties.channel = 'stable' AND properties.is_internal = false
+GROUP BY 1,2,3,4,5,6,7,8,9,10
+ORDER BY checks DESC
+LIMIT 300

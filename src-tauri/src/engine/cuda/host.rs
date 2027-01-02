@@ -4,7 +4,7 @@ use super::{
     diagnostics::{Diagnostics, Fault},
     driver::{self, Gpu},
 };
-use crate::engine::cuda_client::{CudaClient, GpuSession};
+use crate::engine::gpu_client::{GpuClient, GpuSession};
 use anyhow::{Context, ensure};
 use std::{path::PathBuf, sync::Mutex};
 use talechime::isolated::{Command, ModelKey, Outcome};
@@ -46,12 +46,6 @@ impl Snapshot {
             })
             .map(|catalog| &catalog.launch)
     }
-
-    fn set_enabled(&mut self, value: bool) {
-        if let CudaStatus::Ready { enabled, .. } = &mut self.status {
-            *enabled = value;
-        }
-    }
 }
 
 #[derive(Default)]
@@ -72,14 +66,8 @@ pub(crate) fn active(app: &tauri::AppHandle) -> bool {
     app.state::<State>().operation.try_lock().is_err()
 }
 
-fn preference(app: &tauri::AppHandle) -> anyhow::Result<PathBuf> {
-    Ok(app.path().app_local_data_dir()?.join("cuda-enabled"))
-}
-
-fn worker_dir(_app: &tauri::AppHandle) -> anyhow::Result<PathBuf> {
-    #[cfg(windows)]
-    let path = _app.path().resource_dir()?.join("engine");
-    #[cfg(not(windows))]
+#[cfg(not(windows))]
+fn worker_dir() -> anyhow::Result<PathBuf> {
     let path = std::env::current_exe()?
         .parent()
         .filter(|dir| dir.ends_with("bin"))
@@ -89,10 +77,10 @@ fn worker_dir(_app: &tauri::AppHandle) -> anyhow::Result<PathBuf> {
     Ok(path)
 }
 
-async fn start(app: &tauri::AppHandle, launch: Launch) -> anyhow::Result<CudaClient> {
+async fn start(app: &tauri::AppHandle, launch: Launch) -> anyhow::Result<GpuClient> {
     let scratch = crate::storage::cache(app).join("cuda-worker");
     tokio::task::spawn_blocking(move || {
-        CudaClient::start(&launch.binary, &launch.runtime, &scratch, &launch.gpu.uuid)
+        GpuClient::start(&launch.binary, &launch.runtime, &scratch, &launch.gpu.uuid)
     })
     .await?
     .context(Fault::new("worker", "start_failed"))
@@ -126,11 +114,81 @@ async fn first_ready<T, U, F: Future<Output = anyhow::Result<U>> + Send>(
     last
 }
 
+#[cfg(windows)]
+use crate::engine::components::{self, Accelerator};
+
+#[cfg(windows)]
+pub(crate) async fn validate(
+    app: &tauri::AppHandle,
+    kind: Accelerator,
+    bin: PathBuf,
+) -> anyhow::Result<()> {
+    let gpu = driver::detect(&mut Diagnostics::default()).await?;
+    let (base, extra) = launches(app, gpu, Some((kind, bin)))?;
+    if kind == Accelerator::Cuda {
+        probe(app, base).await?;
+    } else {
+        first_ready(extra, |launch| probe(app, launch))
+            .await?
+            .context("cuDNN unavailable")?;
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn launches(
+    app: &tauri::AppHandle,
+    gpu: Gpu,
+    staged: Option<(Accelerator, PathBuf)>,
+) -> anyhow::Result<(Launch, Vec<Launch>)> {
+    let directory = |kind| {
+        staged
+            .as_ref()
+            .filter(|(k, _)| *k == kind)
+            .map(|(_, p)| p.clone())
+            .or_else(|| components::bin(app, kind, &gpu.target))
+    };
+    let dir = directory(Accelerator::Cuda).context(Fault::new("runtime", "missing"))?;
+    let cuda = if dir.join("cudart64_13.dll").is_file() {
+        dir.clone()
+    } else {
+        runtime::cuda().context(Fault::new("runtime", "missing"))?
+    };
+    let mut extra = Vec::new();
+    if let Some(dnn) = directory(Accelerator::Cudnn) {
+        let libs = if dnn.join("cudnn64_9.dll").is_file() {
+            vec![dnn.clone()]
+        } else {
+            runtime::cudnn(&cuda)
+        };
+        for lib in libs {
+            extra.push(Launch {
+                binary: dnn.join(Worker::Cudnn.name(&gpu.target)),
+                gpu: gpu.clone(),
+                runtime: vec![lib, cuda.clone()],
+            })
+        }
+    }
+    Ok((
+        Launch {
+            binary: dir.join(Worker::Cuda.name(&gpu.target)),
+            gpu,
+            runtime: vec![cuda],
+        },
+        extra,
+    ))
+}
+
 async fn inspect(app: &tauri::AppHandle, facts: &mut Diagnostics) -> anyhow::Result<Snapshot> {
     let gpu = driver::detect(facts).await?;
-    let dir = worker_dir(app).context(Fault::new("worker", "lookup_failed"))?;
-    let binary = dir.join(Worker::Cuda.name(&gpu.target));
+    #[cfg(windows)]
+    let (base, extra) = {
+        let handle = app.clone();
+        tokio::task::spawn_blocking(move || launches(&handle, gpu, None)).await??
+    };
+    #[cfg(not(windows))]
     let (base, extra) = tokio::task::spawn_blocking(move || {
+        let dir = worker_dir().context(Fault::new("worker", "lookup_failed"))?;
         let cuda = runtime::cuda().context(Fault::new("runtime", "missing"))?;
         let extra = runtime::cudnn(&cuda)
             .into_iter()
@@ -139,11 +197,11 @@ async fn inspect(app: &tauri::AppHandle, facts: &mut Diagnostics) -> anyhow::Res
                 gpu: gpu.clone(),
                 runtime: vec![lib, cuda.clone()],
             })
-            .collect::<Vec<_>>();
+            .collect();
         Ok::<_, anyhow::Error>((
             Launch {
+                binary: dir.join(Worker::Cuda.name(&gpu.target)),
                 gpu,
-                binary,
                 runtime: vec![cuda],
             },
             extra,
@@ -182,9 +240,8 @@ async fn inspect(app: &tauri::AppHandle, facts: &mut Diagnostics) -> anyhow::Res
         Err(error) if catalogs.is_empty() => return Err(error),
         Err(error) => super::report_failure(app, facts, None, base_elapsed, &error),
     }
-    let enabled = tokio::fs::try_exists(preference(app)?).await?;
     Ok(Snapshot {
-        status: CudaStatus::Ready { enabled, cudnn },
+        status: CudaStatus::Ready { cudnn },
         catalogs,
     })
 }
@@ -201,12 +258,9 @@ fn failure_status(error: &anyhow::Error) -> CudaStatus {
     }
 }
 
-async fn check(app: &tauri::AppHandle, force: bool) -> CudaStatus {
+pub(crate) async fn refresh(app: &tauri::AppHandle) -> CudaStatus {
     let state = app.state::<State>();
     let _operation = state.operation.lock().await;
-    if !force && let Some(current) = state.snapshot().as_ref() {
-        return current.status;
-    }
     let gate = app.state::<crate::desktop_updates::InstallGate>();
     let Ok(_permit) = crate::desktop_updates::admit(gate.inner()) else {
         return CudaStatus::Failed;
@@ -228,63 +282,6 @@ async fn check(app: &tauri::AppHandle, force: bool) -> CudaStatus {
     status
 }
 
-pub(crate) async fn refresh(app: &tauri::AppHandle) -> CudaStatus {
-    check(app, true).await
-}
-
-pub(crate) async fn ensure_checked(app: &tauri::AppHandle) {
-    let Some(state) = app.try_state::<State>() else {
-        return;
-    };
-    if state.snapshot().is_some() {
-        return;
-    }
-    let Ok(path) = preference(app) else { return };
-    if !tokio::fs::try_exists(path).await.unwrap_or(false) {
-        return;
-    }
-    check(app, false).await;
-}
-
-pub(super) async fn set_preference(
-    app: &tauri::AppHandle,
-    enabled: bool,
-    facts: &mut Diagnostics,
-) -> anyhow::Result<CudaStatus> {
-    let gate = app.state::<crate::desktop_updates::InstallGate>();
-    let _gate = crate::desktop_updates::admit(gate.inner())
-        .map_err(|()| anyhow::anyhow!(Fault::new("admission", "update_in_progress")))?;
-    let state = app.state::<State>();
-    let _operation = state.operation.lock().await;
-    let path = preference(app)?;
-    if enabled {
-        let mut next = inspect(app, facts).await.inspect_err(|e| {
-            *state.snapshot() = Some(Snapshot::unavailable(failure_status(e)));
-        })?;
-        tokio::fs::create_dir_all(app.path().app_local_data_dir()?).await?;
-        tokio::fs::write(&path, b"1\n")
-            .await
-            .context(Fault::new("preference", "write_failed"))?;
-        next.set_enabled(enabled);
-        *state.snapshot() = Some(next);
-    } else {
-        match tokio::fs::remove_file(&path).await {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                return Err(e).context(Fault::new("preference", "remove_failed"));
-            }
-            _ => {}
-        }
-        if let Some(current) = state.snapshot().as_mut() {
-            current.set_enabled(enabled);
-        }
-    }
-    crate::tts_routing::preferences_changed(app);
-    Ok(state
-        .snapshot()
-        .as_ref()
-        .map_or(CudaStatus::Unsupported, |s| s.status))
-}
-
 pub(crate) fn vram(
     app: &tauri::AppHandle,
     backend: &str,
@@ -294,7 +291,7 @@ pub(crate) fn vram(
     let state = app.try_state::<State>()?;
     let guard = state.snapshot();
     let s = guard.as_ref()?;
-    if !frozen && !matches!(s.status, CudaStatus::Ready { enabled: true, .. }) {
+    if !frozen && !matches!(s.status, CudaStatus::Ready { .. }) {
         return None;
     }
     Some(s.route(backend, model)?.gpu.vram_mib << 20)
@@ -328,6 +325,31 @@ pub(crate) async fn load(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[tokio::test]
+    #[ignore = "requires Windows GPU and TALETWILL_CUDA_TEST_DIR"]
+    async fn private_worker_probe() -> anyhow::Result<()> {
+        let gpu = driver::detect(&mut Diagnostics::default()).await?;
+        let dir =
+            PathBuf::from(std::env::var_os("TALETWILL_CUDA_TEST_DIR").context("worker directory")?);
+        let root = tempfile::tempdir()?;
+        let bin = root.path().join("bin");
+        std::fs::create_dir(&bin)?;
+        let runtime = if std::env::var_os("TALETWILL_TEST_DOWNLOAD_CUDA").is_some() {
+            components::prepare_cuda_test_runtime(root.path()).await?;
+            bin.clone()
+        } else {
+            runtime::cuda().context("system CUDA")?
+        };
+        let binary = bin.join(Worker::Cuda.name(&gpu.target));
+        std::fs::copy(dir.join(Worker::Cuda.name(&gpu.target)), &binary)?;
+        let mut client = GpuClient::start(&binary, &[runtime], root.path(), &gpu.uuid)?;
+        let outcome = client.request(Command::Probe).await;
+        client.close().await?;
+        ensure!(matches!(outcome?, Outcome::Available { models } if !models.is_empty()));
+        Ok(())
+    }
 
     #[tokio::test]
     #[ignore = "requires installed workers, system CUDA and a prepared preset model"]
@@ -386,7 +408,7 @@ mod tests {
                 (asset.id().to_owned(), Some(candidate))
             }
         };
-        let mut client = CudaClient::start(
+        let mut client = GpuClient::start(
             &dir.join(kind.name(&gpu.target)),
             &paths,
             root.path(),
@@ -402,7 +424,7 @@ mod tests {
         let mut session = client
             .load(key, hub_cache, &voices, false, &mut cancel)
             .await?;
-        let mut engine = RenderEngine::Cuda(&mut session);
+        let mut engine = RenderEngine::Isolated(&mut session);
         let voice = if let Some(reference) = reference {
             engine.install(&reference, &mut cancel).await?
         } else {
@@ -446,7 +468,6 @@ mod tests {
         fn assert_send(_: impl Future + Send + 'static) {}
         let _check = |app: tauri::AppHandle| {
             assert_send(async move {
-                ensure_checked(&app).await;
                 refresh(&app).await;
             });
         };
@@ -485,7 +506,6 @@ mod tests {
         };
         let mut snapshot = Snapshot {
             status: CudaStatus::Ready {
-                enabled: true,
                 cudnn: CudnnStatus::Missing,
             },
             catalogs: vec![
@@ -506,18 +526,8 @@ mod tests {
             .catalogs
             .push(catalog(Worker::Cudnn, "indextts", "2.5"));
         snapshot.status = CudaStatus::Ready {
-            enabled: true,
             cudnn: CudnnStatus::Ready,
         };
-        snapshot.set_enabled(false);
-        // A frozen CUDA job still needs the exact model route after disabling new jobs.
-        assert!(matches!(
-            snapshot.status,
-            CudaStatus::Ready {
-                enabled: false,
-                cudnn: CudnnStatus::Ready
-            }
-        ));
         for (backend, model, worker) in [
             ("qwen", "1.7b-base", Worker::Cuda),
             ("moss", "realtime-1.7b", Worker::Cuda),

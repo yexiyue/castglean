@@ -34,14 +34,19 @@ pub(crate) async fn list_models(
     backend: Option<String>,
     model: Option<String>,
 ) -> Result<Vec<ModelEntry>, EngineCommandError> {
+    super::acceleration::ensure(&app).await;
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<EngineState>();
-        if backend.is_none() && model.is_none() {
-            return tauri::async_runtime::block_on(catalog::list_models(&state));
-        }
-        tauri::async_runtime::block_on(catalog::list_matching_models(&state, |b, m, _| {
-            backend.as_deref().is_none_or(|value| value == b)
-                && model.as_deref().is_none_or(|value| value == m)
+        let entries = if backend.is_none() && model.is_none() {
+            tauri::async_runtime::block_on(catalog::list_models(&state))
+        } else {
+            tauri::async_runtime::block_on(catalog::list_matching_models(&state, |b, m, _| {
+                backend.as_deref().is_none_or(|value| value == b)
+                    && model.as_deref().is_none_or(|value| value == m)
+            }))
+        }?;
+        Ok::<_, anyhow::Error>(preview_devices(entries, |e| {
+            super::acceleration::devices(&app, e)
         }))
     })
     .await
@@ -54,6 +59,7 @@ pub(crate) async fn list_models(
 pub(crate) async fn casting_models(
     app: &tauri::AppHandle,
 ) -> Result<std::sync::Arc<[ModelEntry]>, EngineCommandError> {
+    super::acceleration::ensure(app).await;
     if let Some(entries) = catalog::cached_for_casting(&app.state::<EngineState>()) {
         return Ok(entries);
     }
@@ -63,6 +69,7 @@ pub(crate) async fn casting_models(
 pub(crate) async fn routing_models(
     app: &tauri::AppHandle,
 ) -> Result<std::sync::Arc<[ModelEntry]>, EngineCommandError> {
+    super::acceleration::ensure(app).await;
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<EngineState>();
@@ -223,8 +230,7 @@ pub(crate) async fn subscribe_model_resources(
     on_event: tauri::ipc::Channel<super::events::ModelResourceMessage>,
 ) -> Result<u32, EngineCommandError> {
     let app = window.app_handle().clone();
-    #[cfg(any(windows, target_os = "linux"))]
-    super::cuda::ensure_checked(&app).await;
+    super::acceleration::ensure(&app).await;
     let owner = window.label().to_owned();
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<EngineState>();
@@ -238,9 +244,7 @@ pub(crate) async fn subscribe_model_resources(
                 let _ = on_event
                     .send(super::events::ModelResourceMessage::Inventory { checked, total });
             }))?;
-        let entries = preview_devices(entries, |backend, model| {
-            crate::tts_routing::policy::cuda_available(&app, backend, model, false)
-        });
+        let entries = preview_devices(entries, |e| super::acceleration::devices(&app, e));
         state
             .model_stream
             .subscribe(owner, on_event, entries, since)
@@ -274,21 +278,24 @@ pub(crate) async fn open_model_cache(app: tauri::AppHandle) -> Result<(), Engine
     .map_err(EngineCommandError::from)
 }
 
-// Only project worker devices into the UI copy. Local SDK catalog users (e.g.
-// design or model verification) cannot open an out-of-process CUDA engine.
+// Keep isolated devices out of the local design and verification catalogs.
 fn preview_devices(
     mut entries: Vec<ModelEntry>,
-    available: impl Fn(&str, &str) -> bool,
+    devices: impl Fn(&ModelEntry) -> Vec<super::InferenceDevice>,
 ) -> Vec<ModelEntry> {
-    use super::{InferenceDevice::Cuda, ModelPurpose};
-    for entry in &mut entries {
-        if entry.purpose == ModelPurpose::Speech && available(&entry.backend, &entry.model) {
-            if !entry.compiled_devices.contains(&Cuda) {
-                entry.compiled_devices.push(Cuda);
+    use super::ModelPurpose;
+    for entry in entries
+        .iter_mut()
+        .filter(|entry| entry.purpose == ModelPurpose::Speech)
+    {
+        entry.available_devices = devices(entry);
+        for d in &entry.available_devices {
+            if !entry.compiled_devices.contains(d) {
+                entry.compiled_devices.push(*d)
             }
-            entry.available_devices.retain(|d| *d != Cuda);
-            entry.available_devices.insert(0, Cuda);
-            entry.unavailable_reason = None;
+        }
+        if !entry.available_devices.is_empty() {
+            entry.unavailable_reason = None
         }
     }
     entries
@@ -310,10 +317,15 @@ mod preview_tests {
         );
         let mut design = voice.clone();
         design.purpose = ModelPurpose::Design;
-        let local = preview_devices(vec![voice.clone()], |_, _| false);
+        let local = preview_devices(vec![voice.clone()], |_| vec![Cpu]);
         assert_eq!(local[0].available_devices, [Cpu]);
         voice.unavailable_reason = Some(crate::engine::ModelUnavailableReason::NoAvailableDevice);
-        let entries = preview_devices(vec![voice, design], |b, m| b == "omnivoice" && m == "0.6b");
+        let mixed = preview_devices(vec![voice.clone(), design.clone()], |_| {
+            vec![Cuda, Rocm, Cpu]
+        });
+        assert_eq!(mixed[0].available_devices, [Cuda, Rocm, Cpu]);
+        assert_eq!(mixed[1].available_devices, [Cpu]);
+        let entries = preview_devices(vec![voice, design], |_| vec![Cuda, Cpu]);
         assert_eq!(entries[0].available_devices, [Cuda, Cpu]);
         assert_eq!(entries[0].compiled_devices, [Cpu, Cuda]);
         assert!(entries[0].unavailable_reason.is_none());

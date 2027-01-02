@@ -71,7 +71,6 @@ export function wireReason(
   command?: string,
 ): IpcReason | null | undefined {
   switch (error) {
-    case "cuda_runtime_prepare_failed":
     case "update_install_failed":
     case "PreviewExpired":
     case "Unavailable":

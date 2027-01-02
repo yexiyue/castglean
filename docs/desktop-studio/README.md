@@ -1,5 +1,7 @@
 # TaleTwill 桌面有声书工作台企划
 
+v0.3.12 的[推理设备](../knowledge/decisions/gpu-inference-metrics.md)在向导和朗读设置共享选择器。新章节和试听优先原生加速，其次 Vulkan，最后 CPU，手动偏好跨重启保留。Windows 的原生组件按需安装，可取消、修复、更新和移除。Linux 继续使用系统运行库。
+
 开发版的[下载策略](../knowledge/decisions/download-sources.md)由启动向导与「设置 → 存储管理」共用。新安装默认自动，下载时重新检测，限流最多切换一次。匹配的文件允许从魔搭、GitCode 或魔乐下载并校验。用户可改为仅官方、指定镜像或自定义地址，三者均不自动换源。向导继续时保存修改，跳过放弃草稿。存储管理将策略与目录一起保存或放弃。自定义可用同路径 HTTP 文件源，向导会区分入口与样本验证。下载和校验分别显示进度，详见[实测边界](model-progress-validation.md)。[内部测试安装标记](../knowledge/decisions/internal-install-marking.md)只在「设置 → 通用设置」显示。
 
 v0.3.10 的[模型下载](model-progress-validation.md)支持自动选源、限流时切换一次和已核验权重的跨平台续传。首次设置和存储管理共用策略。升级时旧配置保留原主源，可手动开启自动选择。

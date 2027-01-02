@@ -700,6 +700,14 @@ msgstr "Design voices with AI"
 #~ msgid "AI 预审疑点，仅供人工核对"
 #~ msgstr "AI review findings, for manual verification only"
 
+#: src/components/models/rocm-runtime-control.tsx
+#~ msgid "AMD ROCm 加速"
+#~ msgstr "AMD ROCm acceleration"
+
+#: src/components/models/inference-components.tsx
+msgid "AMD 独显加速"
+msgstr "AMD discrete GPU acceleration"
+
 #. Anthropic 协议说明
 #: src/components/settings/llm-connection-dialog.tsx
 msgid "Anthropic Messages API 官方端点或兼容代理。"
@@ -719,18 +727,18 @@ msgstr "API key"
 #~ msgstr "Could not prepare CUDA. Try again or switch to CPU."
 
 #: src/components/models/cuda-runtime-control.tsx
-msgid "CUDA 已启用。cuDNN 自检失败，IndexTTS 暂用 CPU。"
-msgstr "CUDA is enabled. The cuDNN check failed, so IndexTTS will use the CPU."
+#~ msgid "CUDA 已启用。cuDNN 自检失败，IndexTTS 暂用 CPU。"
+#~ msgstr "CUDA is enabled. The cuDNN check failed, so IndexTTS will use the CPU."
 
 #: src/components/models/cuda-runtime-control.tsx
-msgid "CUDA 已启用。IndexTTS 暂用 CPU，安装适用于 CUDA 13 的 cuDNN 9 后可重新检测。"
-msgstr "CUDA is enabled. IndexTTS will use the CPU. Install cuDNN 9 for CUDA 13, then check again."
+#~ msgid "CUDA 已启用。IndexTTS 暂用 CPU，安装适用于 CUDA 13 的 cuDNN 9 后可重新检测。"
+#~ msgstr "CUDA is enabled. IndexTTS will use the CPU. Install cuDNN 9 for CUDA 13, then check again."
 
 #: src/components/models/cuda-runtime-control.tsx
-msgid "CUDA 已就绪，新章节当前使用 CPU。"
-msgstr "CUDA is ready. New chapters currently use the CPU."
+#~ msgid "CUDA 已就绪，新章节当前使用 CPU。"
+#~ msgstr "CUDA is ready. New chapters currently use the CPU."
 
-#: src/components/models/cuda-runtime-control.tsx
+#: src/components/models/acceleration-control.tsx
 msgid "CUDA 自检失败，可继续使用 CPU。"
 msgstr "CUDA self-test failed. You can continue using the CPU."
 
@@ -738,6 +746,10 @@ msgstr "CUDA self-test failed. You can continue using the CPU."
 #: src/components/onboarding/setup-wizard.tsx
 #~ msgid "CUDA 运行库已就绪，章节生成当前使用 CPU。"
 #~ msgstr "The CUDA runtime is ready. Chapter generation currently uses the CPU."
+
+#: src/components/models/acceleration-control.tsx
+msgid "cuDNN 自检失败，IndexTTS 暂用 CPU。"
+msgstr "cuDNN self-test failed. IndexTTS will use CPU for now."
 
 #: src/components/assistant-ui/input/session-input.tsx
 msgid "Enter 发送 · Shift + Enter 换行"
@@ -755,6 +767,10 @@ msgstr "The official Google Gemini API endpoint or a compatible proxy."
 #: src/components/onboarding/setup-wizard.tsx
 #~ msgid "HF 下载源"
 #~ msgstr "HF download source"
+
+#: src/components/models/acceleration-control.tsx
+msgid "IndexTTS 暂用 CPU，可安装适用于 CUDA 13 的 cuDNN 9。"
+msgstr "IndexTTS will use CPU for now. Install cuDNN 9 for CUDA 13 to enable acceleration."
 
 #. Kimi Code 中国区订阅连接预设
 #: src/components/settings/llm-provider-presets.ts
@@ -790,8 +806,12 @@ msgstr "MOSS · Voice Design"
 
 #: src/components/models/cuda-runtime-control.tsx
 #: src/components/onboarding/setup-wizard.tsx
-msgid "NVIDIA CUDA 加速"
-msgstr "NVIDIA CUDA acceleration"
+#~ msgid "NVIDIA CUDA 加速"
+#~ msgstr "NVIDIA CUDA acceleration"
+
+#: src/components/models/inference-components.tsx
+msgid "NVIDIA 显卡加速"
+msgstr "NVIDIA GPU acceleration"
 
 #: src/components/voices/reference-binding-options.tsx
 msgid "Qwen 要求每个情绪版本的录音时长为 1 至 15 秒。"
@@ -825,6 +845,10 @@ msgstr "Qwen3 1.7B · Clone"
 msgid "Qwen3 1.7B · 预置"
 msgstr "Qwen3 1.7B · Preset"
 
+#: src/components/models/acceleration-control.tsx
+msgid "ROCm 自检未通过。请核对驱动、运行库和独显架构，或继续使用 CPU。"
+msgstr "ROCm self-test failed. Check the driver, runtime and discrete GPU architecture, or continue using the CPU."
+
 #: src/routes/new.tsx
 #~ msgid "TXT 字符编码"
 #~ msgstr "TXT encoding"
@@ -833,6 +857,10 @@ msgstr "Qwen3 1.7B · Preset"
 #: src/components/projects/novel-import-page.tsx
 msgid "TXT 导入方式"
 msgstr "TXT import mode"
+
+#: src/components/models/acceleration-control.tsx
+msgid "Vulkan 自检未通过，已回退到 CPU。"
+msgstr "Vulkan self-test failed. Using CPU."
 
 #: src/components/projects/chapter-wav-export.tsx
 #~ msgid "WAV 导出已取消"
@@ -1042,21 +1070,29 @@ msgstr "Download {0} to transcribe automatically, or enter the text yourself."
 #~ msgid "下载 {modelName} 后即可自动按段落情绪调整朗读语气。"
 #~ msgstr "Download {modelName} to automatically adjust narration tone by paragraph emotion."
 
+#: src/components/models/inference-components.tsx
+#~ msgid "下载 {size}"
+#~ msgstr "Download {size}"
+
 #: src/components/voices/listen-studio.tsx
 msgid "下载 Bandit v2 后可减弱背景音乐。也可直接使用原声。"
 msgstr "Download Bandit v2 to reduce background music, or keep the original audio."
 
-#: src/components/models/cuda-runtime-control.tsx
+#: src/components/models/acceleration-control.tsx
 msgid "下载 CUDA Toolkit"
 msgstr "Download CUDA Toolkit"
 
-#: src/components/models/cuda-runtime-control.tsx
+#: src/components/models/acceleration-control.tsx
 msgid "下载 cuDNN"
 msgstr "Download cuDNN"
 
 #: src/components/voices/listen-studio.tsx
 #~ msgid "下载 Qwen3-ASR 即可自动识别参考录音文本，也可以直接手动填写。"
 #~ msgstr "Download Qwen3-ASR to auto-transcribe reference recordings, or enter the transcript manually."
+
+#: src/components/models/acceleration-control.tsx
+#~ msgid "下载 ROCm Core SDK"
+#~ msgstr "Download ROCm Core SDK"
 
 #. placeholder {0}: formatBytes(voice.bytes)
 #: src/components/voices/official-catalog-dialog.tsx
@@ -1121,6 +1157,10 @@ msgstr "Download and play"
 #: src/components/voices/import-voice-dialog.tsx
 msgid "下载并检查（{0}）"
 msgstr "Download and check ({0})"
+
+#: src/components/models/inference-components.tsx
+msgid "下载或校验失败，请检查网络和磁盘空间后重试。"
+msgstr "Download or verification failed. Check your network and free disk space, then retry."
 
 #: src/components/settings/desktop-update-settings.tsx
 msgid "下载更新"
@@ -1577,6 +1617,10 @@ msgstr "Changes only"
 msgid "仅看已选"
 msgstr "Selected only"
 
+#: src/components/models/inference-components.tsx
+msgid "仅移除织声安装的组件，保留模型。"
+msgstr "Only components installed by TaleTwill will be removed. Models will be kept."
+
 #: src/components/voices/clone-application.tsx
 msgid "仅选音色，生成前再确认模型"
 msgstr "Voice only — confirm a model before generating"
@@ -1715,6 +1759,10 @@ msgstr "The task needs your answer"
 #: src/components/models/download-source-select.tsx
 #~ msgid "优先从魔搭、GitCode 或魔乐下载已核对的权重。其他文件仍从上方下载源获取。"
 #~ msgstr "Try ModelScope, GitCode, or Modelers first for verified weights. Other files use the source above."
+
+#: src/components/models/acceleration-control.tsx
+msgid "优先使用原生加速，其次使用 Vulkan。自检未通过时使用 CPU。"
+msgstr "Try native acceleration first, then Vulkan. Use CPU if the checks fail."
 
 #: src/components/onboarding/setup-wizard.tsx
 msgid "优先保证流畅生成与快速起播"
@@ -2056,6 +2104,10 @@ msgstr "Keep draft and edit from current version"
 msgid "信息有差异，保留本地"
 msgstr "Different metadata; keep local"
 
+#: src/components/models/inference-components.tsx
+msgid "修复"
+msgstr "Repair"
+
 #: src/components/onboarding/setup-wizard.tsx
 msgid "修改"
 msgstr "Edit"
@@ -2254,6 +2306,10 @@ msgstr "Stop tracking"
 #: src/components/voices/audition-recovery.tsx
 msgid "停止跟踪「{target}」的试听任务"
 msgstr "Stop tracking the audition for {target}"
+
+#: src/components/models/rocm-runtime-control.tsx
+#~ msgid "停用 ROCm"
+#~ msgstr "Disable ROCm"
 
 #. placeholder {0}: pause.durationMs / 1000
 #: src/components/analysis/role-source-block.tsx
@@ -2668,6 +2724,10 @@ msgstr "At most {0} characters."
 msgid "最多 {0} 字节。"
 msgstr "At most {0} bytes."
 
+#: src/components/models/inference-components.tsx
+msgid "最多下载 {size}"
+msgstr "Download up to {size}"
+
 #. Windows 标题栏：最大化当前应用窗口
 #: src/components/desktop-shell.tsx
 #: src/components/window-controls.tsx
@@ -3079,7 +3139,6 @@ msgstr "Switch conversation: {title}"
 msgid "切换侧栏"
 msgstr "Toggle sidebar"
 
-#: src/components/models/cuda-runtime-control.tsx
 #: src/components/projects/chapter-generation-check.tsx
 #: src/hooks/use-chapter-listening.ts
 msgid "切换到 CPU"
@@ -3895,6 +3954,7 @@ msgstr "Send follow-up"
 #: src/components/assistant-ui/thread/message-queue.tsx
 #: src/components/assistant-ui/tools/casting-approval.tsx
 #: src/components/assistant-ui/tools/result-surfaces/split-result.tsx
+#: src/components/models/inference-components.tsx
 #: src/components/models/inline-model-prompt.tsx
 #: src/components/models/model-preparation-dialog.tsx
 #: src/components/models/model-removal.tsx
@@ -4376,8 +4436,8 @@ msgid "启动本机 Magpie 后获取模型。默认端口为 3425，可在高级
 msgstr "Start Magpie on this device, then fetch the model list. The default port is 3425 and can be changed in Advanced settings."
 
 #: src/components/models/cuda-runtime-control.tsx
-msgid "启用 CUDA"
-msgstr "Enable CUDA"
+#~ msgid "启用 CUDA"
+#~ msgstr "Enable CUDA"
 
 #: src/components/voices/reference-versions.tsx
 msgid "启用情绪切换前，请先选择可用的默认版本并确认听感。"
@@ -4953,6 +5013,10 @@ msgstr "Open the desktop app to manage storage."
 #: src/components/voices/style-instruction-field.tsx
 msgid "存在冲突的风格标签，请检查互斥项。"
 msgstr "Conflicting style tags selected. Remove mutually exclusive items."
+
+#: src/components/models/inference-components.tsx
+msgid "安装 {name}"
+msgstr "Install {name}"
 
 #: src/components/settings/desktop-update-settings.tsx
 msgid "安装后将重启 TaleTwill，你也可以稍后安装。"
@@ -6006,6 +6070,10 @@ msgstr "Already present"
 msgid "已存在 {0}"
 msgstr "Already present {0}"
 
+#: src/components/models/inference-components.tsx
+msgid "已安装"
+msgstr "Installed"
+
 #. Accessible status for a completed task step.
 #. 音色任务的结果已就绪
 #: src/components/assistant-ui/elements/todo-list.tsx
@@ -6998,7 +7066,7 @@ msgstr "Current version"
 msgid "当前版本 {version}"
 msgstr "Current version {version}"
 
-#: src/components/models/cuda-runtime-control.tsx
+#: src/components/models/acceleration-control.tsx
 msgid "当前版本不支持这张显卡的计算能力，可继续使用 CPU。"
 msgstr "This version does not support your GPU architecture. You can continue using the CPU."
 
@@ -7133,6 +7201,10 @@ msgstr "Current voice does not support narration tone instructions. Saved; takes
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "当前章"
 #~ msgstr "Current chapter"
+
+#: src/components/models/acceleration-control.tsx
+msgid "当前首选 {selected}。实际设备取决于模型支持。"
+msgstr "Preferred device: {selected}. Actual device depends on model support."
 
 #: src/components/voices/listen/window.tsx
 msgid "录制中断，请回听并核对首尾。"
@@ -7654,6 +7726,10 @@ msgstr "No audition device is available for the selected model."
 msgid "所选角色不可用"
 msgstr "Selected character unavailable"
 
+#: src/components/models/acceleration-control.tsx
+msgid "所选设备不可用，暂用 CPU。重新检测后可恢复。"
+msgstr "The selected device is unavailable. Using CPU until a new check succeeds."
+
 #: src/components/projects/playback-queue-range.tsx
 msgid "所选章节已在队列中。"
 msgstr "The selection is already in the queue."
@@ -7970,6 +8046,10 @@ msgstr "Exclude"
 #: src/components/voices/listen/capture-controls.tsx
 msgid "推开窗，清晨的阳光正好落在桌上。我翻开昨天没读完的书，慢慢读了起来。"
 msgstr "I opened the window. The morning sun fell across the desk. I picked up the book I had started yesterday and settled down to read."
+
+#: src/components/models/acceleration-control.tsx
+msgid "推理加速"
+msgstr "Inference acceleration"
 
 #: src/components/models/download-source-select.tsx
 #~ msgid "推荐"
@@ -8448,7 +8528,8 @@ msgstr "Actions"
 msgid "操作失败，请检查章节与朗读设置后重试"
 msgstr "The action failed. Check the chapter and narration settings, then try again."
 
-#: src/components/models/cuda-runtime-control.tsx
+#: src/components/models/acceleration-control.tsx
+#: src/components/models/inference-components.tsx
 msgid "操作失败，请重新检测。"
 msgstr "Something went wrong. Check again."
 
@@ -8914,8 +8995,8 @@ msgstr "Create character"
 #~ msgstr "New Kokoro chapter generation jobs will use CUDA."
 
 #: src/components/models/cuda-runtime-control.tsx
-msgid "新章节将为支持的语音模型使用 CUDA。"
-msgstr "New chapters will use CUDA for supported speech models."
+#~ msgid "新章节将为支持的语音模型使用 CUDA。"
+#~ msgstr "New chapters will use CUDA for supported speech models."
 
 #: src/components/projects/production-results.tsx
 msgid "方式"
@@ -9816,6 +9897,7 @@ msgid "更改缓存目录"
 msgstr "Change cache folder"
 
 #. 更新库内音色的声音描述
+#: src/components/models/inference-components.tsx
 #: src/components/voices/library-voice-editor.tsx
 msgid "更新"
 msgstr "Update"
@@ -9852,7 +9934,7 @@ msgstr "Update message"
 msgid "更新计划"
 msgstr "Update plan"
 
-#: src/components/models/cuda-runtime-control.tsx
+#: src/components/models/acceleration-control.tsx
 msgid "更新驱动"
 msgstr "Update driver"
 
@@ -9911,6 +9993,10 @@ msgstr "Update available"
 #: src/components/projects/chapter-recovery-notices.tsx
 msgid "有新的分析候选，查看变化"
 msgstr "New analysis candidate — review changes"
+
+#: src/components/models/inference-components.tsx
+msgid "有更新"
+msgstr "Update available"
 
 #: src/components/voices/clone-results.tsx
 msgid "有杂音"
@@ -10299,7 +10385,7 @@ msgstr "Speech isolation failed. Retry or use the original."
 msgid "未能更新队列，请重试。"
 msgstr "Could not update the queue. Try again."
 
-#: src/components/models/cuda-runtime-control.tsx
+#: src/components/models/acceleration-control.tsx
 msgid "未能检测到 NVIDIA 显卡，可继续使用 CPU。"
 msgstr "Could not detect an NVIDIA GPU. You can continue using the CPU."
 
@@ -10595,6 +10681,10 @@ msgstr "This analysis reached its usage limit."
 #: src/components/models/download-strategy-editor.tsx
 msgid "本次可用 · {0}"
 msgstr "Available now · {0}"
+
+#: src/components/models/rocm-runtime-control.tsx
+#~ msgid "本次启动期间，支持的模型可使用 ROCm。已启用的 CUDA 优先。"
+#~ msgstr "Supported models can use ROCm for this session. CUDA takes priority when enabled."
 
 #: src/components/projects/imported-workspace.tsx
 #~ msgid "本次已按多角色收听，本书默认设置未保存。"
@@ -11176,6 +11266,10 @@ msgstr "Check voice packages"
 msgid "检测失败，请重新检测。"
 msgstr "Check failed. Try again."
 
+#: src/components/models/rocm-runtime-control.tsx
+#~ msgid "检测并启用 ROCm"
+#~ msgstr "Check and enable ROCm"
+
 #: src/components/onboarding/setup-wizard.tsx
 #~ msgid "检测本机环境、缓存空间与下载源连通性，默认推荐使用更快的端点。"
 #~ msgstr "Check this device, free space and download speed to recommend a source."
@@ -11183,6 +11277,10 @@ msgstr "Check failed. Try again."
 #: src/components/models/download-strategy-editor.tsx
 msgid "检测详情"
 msgstr "Check details"
+
+#: src/components/models/rocm-runtime-control.tsx
+#~ msgid "检测通过后，本次启动期间可为新章节和试听使用 AMD 独显。"
+#~ msgstr "Check your AMD GPU to use it for new chapters and previews in this session."
 
 #: src/components/voices/audition-panel.tsx
 msgid "模型"
@@ -11611,6 +11709,10 @@ msgstr "Preparing the narrator voice"
 msgid "正在准备模型"
 msgstr "Preparing models"
 
+#: src/components/models/inference-components.tsx
+msgid "正在准备组件，已下载 {received}"
+msgstr "Preparing component. Downloaded {received}"
+
 #: src/components/generation-details.tsx
 msgid "正在准备角色声音"
 msgstr "Preparing character voice"
@@ -11682,6 +11784,10 @@ msgstr "Deleting…"
 #: src/components/voices/official-catalog-dialog.tsx
 msgid "正在刷新官方音色…"
 msgstr "Refreshing official voices…"
+
+#: src/components/models/inference-components.tsx
+msgid "正在刷新组件状态…"
+msgstr "Refreshing component status…"
 
 #: src/components/assistant-ui/elements/thread.aui.tsx
 msgid "正在加载会话"
@@ -12002,9 +12108,13 @@ msgstr "Checking voice gender…"
 msgid "正在检查"
 msgstr "Checking"
 
+#: src/components/models/rocm-runtime-control.tsx
+#~ msgid "正在检查 AMD 独显和运行库…"
+#~ msgstr "Checking the AMD GPU and runtime…"
+
 #: src/components/models/cuda-runtime-control.tsx
-msgid "正在检查 NVIDIA 显卡和运行库…"
-msgstr "Checking the NVIDIA GPU and CUDA runtime…"
+#~ msgid "正在检查 NVIDIA 显卡和运行库…"
+#~ msgstr "Checking the NVIDIA GPU and CUDA runtime…"
 
 #: src/components/models/model-removal.tsx
 msgid "正在检查…"
@@ -12034,6 +12144,10 @@ msgstr "Checking recording…"
 #: src/components/voices/listen/capture-controls.tsx
 msgid "正在检查录音设备…"
 msgstr "Checking recording devices…"
+
+#: src/components/models/acceleration-control.tsx
+msgid "正在检查推理设备…"
+msgstr "Checking inference devices…"
 
 #: src/components/settings/desktop-update-settings.tsx
 msgid "正在检查更新…"
@@ -13354,6 +13468,10 @@ msgstr "Audio generated"
 msgid "生气"
 msgstr "Angry"
 
+#: src/components/models/inference-components.tsx
+msgid "用于 IndexTTS 音色克隆"
+msgstr "For IndexTTS voice cloning"
+
 #: src/components/models/model-center.tsx
 msgid "用于中文长句的停顿预测。可在朗读设置中选择断句方式，模型不可用时自动改用规则。"
 msgstr "Predicts pauses in long Chinese sentences. Choose a splitting method in Speech settings. Rules take over if the model is unavailable."
@@ -13684,6 +13802,7 @@ msgid "确认清除草稿"
 msgstr "Confirm discarding draft"
 
 #. 确认释放和移除临时候选
+#: src/components/models/inference-components.tsx
 #: src/components/voices/listen-studio.tsx
 #: src/components/voices/voice-candidate-card.tsx
 msgid "确认移除"
@@ -13795,6 +13914,7 @@ msgstr "Move after clip"
 #. 候选目录移除当前章节起点
 #. 删除一条分章规则
 #. 移除尚未导入的 TXT
+#: src/components/models/inference-components.tsx
 #: src/components/projects/heading-rules-editor.tsx
 #: src/components/projects/import-file-row.tsx
 #: src/components/projects/split-proposal.tsx
@@ -14191,6 +14311,10 @@ msgstr "Tense"
 msgid "累计请求 {0} 次"
 msgstr "Total requests: {0}"
 
+#: src/components/models/inference-components.tsx
+msgid "组件操作失败，请在合成结束后重试。"
+msgstr "Could not change the component. Try again after synthesis finishes."
+
 #: src/components/voices/reference-clip-editor.tsx
 msgid "细节波形读取失败，暂时显示概览。"
 msgstr "Couldn't load waveform details. Showing the overview."
@@ -14511,7 +14635,7 @@ msgstr "Readable line length"
 #~ msgid "缩放"
 #~ msgstr "Zoom"
 
-#: src/components/models/cuda-runtime-control.tsx
+#: src/components/models/acceleration-control.tsx
 msgid "缺少 CUDA 13.0 运行库。请从 NVIDIA 官网安装后重新检测。"
 msgstr "CUDA 13.0 libraries are missing. Install them from NVIDIA, then check again."
 
@@ -14605,6 +14729,7 @@ msgstr "Automatic (lowest: {minimumLabel})"
 msgid "自动（最低支持档位）"
 msgstr "Automatic (lowest supported)"
 
+#: src/components/models/acceleration-control.tsx
 #: src/components/projects/chapter-audio-settings.tsx
 msgid "自动（推荐）"
 msgstr "Automatic (recommended)"
@@ -14717,6 +14842,10 @@ msgstr "Custom connection"
 #: src/components/models/download-source-select.tsx
 #~ msgid "自定义镜像地址"
 #~ msgstr "Custom mirror URL"
+
+#: src/components/models/inference-components.tsx
+msgid "自检未通过，请检查显卡和驱动。原有设置已保留。"
+msgstr "Self-test failed. Check your GPU and driver. Your previous settings are unchanged."
 
 #: src/components/voices/clone-results.tsx
 msgid "自然"
@@ -15436,6 +15565,10 @@ msgstr "Stop after the line to keep this take."
 msgid "说话人"
 msgstr "Speaker"
 
+#: src/components/models/acceleration-control.tsx
+#~ msgid "请下载匹配显卡的 Windows ROCm Core SDK，解压后将 ROCM_PATH 设为包含 bin 的目录，重启织声后重新检测。"
+#~ msgstr "Download the Windows ROCm Core SDK for your GPU. Extract it, set ROCM_PATH to the folder containing bin, restart TaleTwill and check again."
+
 #: src/components/projects/imported-workspace.tsx
 msgid "请为本工程尚未绑定音色的角色和旁白，从现有音色目录推荐合适的绑定候选，交给我审阅。"
 msgstr "Suggest suitable voices from the existing catalog for the unbound characters and narrator in this project. Show me the suggestions for review."
@@ -15532,6 +15665,10 @@ msgstr "Check the assistant model and session before submitting."
 #: src/components/projects/playback-queue-range.tsx
 msgid "请先确认本书音频设置已保存。"
 msgstr "Make sure this book’s audio settings are saved first."
+
+#: src/components/models/inference-components.tsx
+msgid "请先移除依赖 CUDA 的 cuDNN 组件。"
+msgstr "Remove cuDNN first. It depends on CUDA."
 
 #: src/components/voices/reference-recorder.tsx
 #~ msgid "请先结束或放弃录音，再离开此页。"
@@ -15637,7 +15774,7 @@ msgstr "Enter a voice description."
 msgid "请填写试听文本。"
 msgstr "Enter audition text."
 
-#: src/components/models/cuda-runtime-control.tsx
+#: src/components/models/acceleration-control.tsx
 msgid "请将 NVIDIA 驱动更新至 580 或更高版本。"
 msgstr "Update your NVIDIA driver to version 580 or later."
 
@@ -17392,15 +17529,15 @@ msgstr "Check devices again"
 #~ msgid "重新检查输出"
 #~ msgstr "Check outputs again"
 
-#: src/components/models/cuda-runtime-control.tsx
+#: src/components/models/acceleration-control.tsx
 #: src/components/models/download-strategy-editor.tsx
 #: src/components/voices/listen-studio.tsx
 msgid "重新检测"
 msgstr "Check again"
 
 #: src/components/onboarding/setup-wizard.tsx
-msgid "重新检测设备"
-msgstr "Check device again"
+#~ msgid "重新检测设备"
+#~ msgstr "Check device again"
 
 #: src/components/assistant-ui/elements/thread.aui.tsx
 msgid "重新生成"

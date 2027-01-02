@@ -159,7 +159,10 @@ fn classify_synth_error(raw: &str) -> &'static str {
         "out_of_memory"
     } else if lower.contains("timeout") || lower.contains("timed out") {
         "timeout"
-    } else if lower.contains("cuda") || lower.contains("metal") || lower.contains("gpu") {
+    } else if ["cuda", "metal", "gpu", "rocm", "vulkan", "hiperror"]
+        .iter()
+        .any(|key| lower.contains(key))
+    {
         "device_error"
     } else if lower.contains("no model loaded") || lower.contains("missing") {
         "model_unavailable"

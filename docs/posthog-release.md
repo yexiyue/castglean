@@ -62,7 +62,7 @@
 | 持续收听 · 06 | 从确认的正文播放到 `listening_milestone` 的 1、5 分钟，窗口 1 天。分钟在单次应用窗口内累计，允许跨书。单句试听和暂停恢复不增加开播 |
 | 正文播放 · 17 | 章节和助手操作在实际提交收听请求时记录 `listening_chapter_selected`。失败按 `listening_playback_failed.reason` 区分请求、播放计划、媒体。批次启动后按播放方式计数，无法将每次开播反推到某个具体入口 |
 | 历史与缺步 · 14–15 | 缺少渠道的桌面播放只列在图 14。图 15 汇总稳定版观察期内的启动缺失与旧版无首次标记。跨期运行、授权变化或丢报都可能影响结果，不从后续动作推算首次启动 |
-| 设备和故障 | `cuda_preference_result` 记录操作意图与结果。实际执行设备读合成事件的 `device`。错误报告可独立关闭，失败报告数不用于直接计算失败率 |
+| 设备和故障 | 开发版 `inference_acceleration_checked` 记录设备选择和回退。实际执行设备读合成事件的 `device`。错误报告可独立关闭，失败报告数不用于直接计算失败率 |
 | 更新 | 按目标版本和系统对照发现、开始下载、下载完成、安装开始与重启成功。目标版本未知的检查失败单列 |
 
 官网的首访提示与隐私页共用统计偏好，同意后才加载 SDK。首个浏览事件记在同意时所在的页面。忽略、拒绝和同意前的操作不进入漏斗，无法据此计算总访问量或同意率。对比首访提示上线前后的数据时，需考虑样本范围的变化。测试使用[本地拦截脚本](../website/scripts/stats.test.cjs)，不向生产项目注入测试事件。发布后新字段需等待真实使用数据。
@@ -71,7 +71,7 @@
 
 ## Rust 宿主故障排查
 
-0.3.3 之后的开发版在有项目配置且开启「自动错误报告」时启用。调试构建、环境禁用、偏好不可用和没有匿名安装标识时不投递。使用分析独立控制 `cuda_preference_result`、更新漏斗和播放行为。WebView 只投影受限字段，由宿主统一检查授权和投递。
+0.3.3 之后的开发版在有项目配置且开启「自动错误报告」时启用。调试构建、环境禁用、偏好不可用和没有匿名安装标识时不投递。使用分析独立控制设备选择事件、更新漏斗和播放行为。WebView 只投影受限字段，由宿主统一检查授权和投递。
 
 1. 在 [Error Tracking](https://us.posthog.com/project/844644/error_tracking) 按来源筛选 `source=rust_host` 或 `source=web_frontend`，并指定目标 `app_version`、`channel`。查看单次异常的 `fault`、`stage`、`reason` 和 `report_id`。宿主按代码位置或故障阶段与原因生成指纹。前端保留 JS 异常栈分组。
 2. 在 [Logs](https://us.posthog.com/project/844644/logs) 查服务 `taletwill`，按日志属性 `report_id` 找同次记录。普通 WARN 仅有日志。普通 ERROR 由 Rust 模块与源码行定位。受控故障使用业务分类。日志不传安装标识，两个目的地独立投递，允许单边缺失。
@@ -118,7 +118,7 @@
 
 ### v0.3.7 检测与试听
 
-使用分析开启时，Windows 和 Linux 的 `cuda_status_checked` 记录状态查询结果，包括设置页自动查询和重新检测，不能作为人工点击数。查看 `kind`、`enabled`、`cudnn`。开关操作的 `cuda_preference_result` 另带成功时的 `status` 对象。只有 `cudnn=ready` 表示可选进程自检通过，开关成功不能证明推理成功。音色中心的 `voice_audition_failed` 由错误报告开关控制，按 `backend`、`device`、`stage`、`reason` 区分。早期版本的同名 tracing 异常缺少这些信息。
+旧版使用分析开启时，Windows 和 Linux 的 `cuda_status_checked` 记录状态查询结果，包括设置页自动查询和重新检测，不能作为人工点击数。查看 `kind`、`enabled`、`cudnn`。开关操作的 `cuda_preference_result` 另带成功时的 `status` 对象。只有 `cudnn=ready` 表示可选进程自检通过，开关成功不能证明推理成功。音色中心的 `voice_audition_failed` 由错误报告开关控制，按 `backend`、`device`、`stage`、`reason` 区分。早期版本的同名 tracing 异常缺少这些信息。
 
 ## 收听恢复（v0.3.8）
 
@@ -169,3 +169,32 @@ GROUP BY 1,2,3,4
 | [保存后是否用于书籍](https://us.posthog.com/project/844644/insights/vinHv7dL) | 7 天内依次保存、绑定、提交正文合成结果、实际开播。沿用宿主的本地归因。完整观察期的持续收听率仍看原有成熟队列。 |
 
 采集、分离、转写沿用[宿主授权](../src-tauri/src/telemetry.rs)。异步操作持有开始时的撤销令牌，入队时与当前授权一起检查。小窗没有分析发送权限。引导与主窗通过[严格字段校验](../src/lib/clone-analytics.ts)和单次传输上报。关闭后不补传。禁止用生产事件模拟转化。
+
+## 推理性能
+
+开发版从[桌面引擎接入](knowledge/decisions/gpu-inference-metrics.md)开始记录。仅在产品分析授权下采集。按匿名安装去重，执行期间撤销授权后即使重新打开也不补发旧任务的性能事件。只上报白名单模型、设备、版本和耗时等维度，不含正文、音色标识、音频、路径或原始异常。
+
+| 事件 | 统计口径 |
+| --- | --- |
+| `synthesis_completed` | 每个已提交的章节单元一次，沿用原事件。按 `char_bucket` 比较相近长度。 |
+| `chapter_inference_failed` | 设备加载、合成或写入失败，按 `stage` 区分。 |
+| `voice_audition_started`、`voice_audition_completed`、`audition_inference_failed`、`voice_audition_cancelled` | 试听任务。取消单列，不能与故障诊断事件相加。 |
+| `inference_acceleration_checked` | 首次检测、重新检测或成功保存选择，按 `trigger` 区分。缓存读取不重复记录。包含各后端检查状态、`elapsed_ms`、宿主首选 `device` 和 `fallback_reason`。 |
+
+`device_preference` 表示操作开始时的全局偏好，自动为 `auto`。检测事件的设备是全局首选。合成事件的设备是任务目标，可能受模型能力、试听单次选择和冻结计划影响。仅使用成功事件统计实际生成。首次检测未获授权时不补发。
+
+`engine_rev` 为构建锁定中的引擎提交前 12 位，独立 CUDA 组件使用其自身版本。按 `backend`、`model_code`、`device` 和 `cold_load` 拆分。ROCm 带已检测的架构与显存分档。冷加载指本次需加载引擎，不能推出磁盘缓存状态。RTF 为合成耗时除以生成的音频时长，≤1 表示合成达到实时速度，另看加载耗时和试听排队时间。章节 `duration_ms` 还包括写盘等工作。
+
+`first_pcm_ms` 从开始调用合成到宿主取得第一段有效 PCM。按 `pcm_delivery` 分开看，`local_stream` 是本地首块，`worker_unit` 是独立程序返回完整单元的时间。这个指标不包含播放设备延迟，不能当作用户实际听到声音的时间。
+
+在仓库根目录运行下面的只读查询。默认最近 14 天，限定 stable、明确非内部安装且有版本标记的样本。分别查看样本数和安装数，高频安装会影响按事件统计的分位数。无结果时先核对构建是否已发布、事件是否入库和授权覆盖。
+
+```sh
+hog query run - < scripts/posthog/acceleration.hogql
+hog query run - < scripts/posthog/inference.hogql
+hog query run - < scripts/posthog/inference-outcomes.hogql
+```
+
+### Windows 组件安装
+
+仅在分析授权有效时记录 `inference_component_result`。按组件、实际引擎修订、操作、结果、耗时和下载字节聚合。安装、更新、修复共用 install，移除为 remove。用户取消单列。事件不含文件路径、下载链接、正文或显卡标识。见[组件查询](../scripts/posthog/components.hogql)。

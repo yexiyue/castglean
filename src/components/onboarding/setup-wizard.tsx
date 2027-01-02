@@ -11,13 +11,9 @@ import {
   FolderIcon,
   LoaderCircleIcon,
   PlusIcon,
-  RotateCcwIcon,
   TriangleAlertIcon,
 } from "@/components/icons";
-import {
-  CudaActions,
-  CudaDetail,
-} from "@/components/models/cuda-runtime-control";
+import { AccelerationControl } from "@/components/models/acceleration-control";
 import {
   DownloadStrategyEditor,
   useStrategyLabels,
@@ -36,9 +32,9 @@ import { LlmConnectionDialog } from "@/components/settings/llm-connection-dialog
 import { TelemetryPrivacyFields } from "@/components/settings/telemetry-privacy-fields";
 import { useLlmConnectionManager } from "@/components/settings/use-llm-connection-manager";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
+
 import { Button, buttonVariants } from "@/components/ui/button";
-import { useCudaRuntime } from "@/hooks/use-cuda-runtime";
+
 import {
   useDownloadDraft,
   useDownloadStrategy,
@@ -62,7 +58,6 @@ import {
   type ModelEntry,
   modelId,
   resourceLabel,
-  synthesisDeviceLabel,
   variantOf,
 } from "@/lib/models";
 import { captureAnalyticsEvent, type SetupAction } from "@/lib/telemetry";
@@ -203,7 +198,7 @@ export function SetupWizard({
     failed: preflightError,
     refresh: runPreflight,
   } = useSetupPreflight();
-  const cuda = useCudaRuntime(step === 0);
+
   const { settings: engineSettings, setSettings: setEngineSettings } =
     useEngineSettings();
   const sourceDraft = useDownloadDraft();
@@ -524,19 +519,6 @@ export function SetupWizard({
                       </Trans>
                     </p>
                   </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={preflightLoading || cuda.busy}
-                    onClick={() => {
-                      void runPreflight();
-                      if (cuda.visible) void cuda.refresh();
-                    }}
-                  >
-                    <RotateCcwIcon data-icon="inline-start" />
-                    <Trans>重新检测设备</Trans>
-                  </Button>
                 </div>
 
                 {preflightError && (
@@ -573,39 +555,7 @@ export function SetupWizard({
                             ? t`未读取`
                             : t`正在读取设备信息…`
                       }
-                      meta={
-                        preflight &&
-                        preflight.deviceProfile.accelerator !== "Cuda" ? (
-                          <Badge
-                            variant={
-                              preflight.deviceProfile.accelerator === "Cpu"
-                                ? "outline"
-                                : "secondary"
-                            }
-                          >
-                            {synthesisDeviceLabel(
-                              preflight.deviceProfile.accelerator,
-                            )}
-                          </Badge>
-                        ) : null
-                      }
                     />
-                    {cuda.visible && (
-                      <CheckRow
-                        tone={
-                          cuda.busy
-                            ? "loading"
-                            : cuda.status?.kind === "failed"
-                              ? "fail"
-                              : cuda.status?.kind === "ready"
-                                ? "pass"
-                                : "warn"
-                        }
-                        label={<Trans>NVIDIA CUDA 加速</Trans>}
-                        detail={<CudaDetail cuda={cuda} />}
-                        action={<CudaActions cuda={cuda} recheck={false} />}
-                      />
-                    )}
                     <CheckRow
                       tone={
                         preflightLoading
@@ -660,6 +610,7 @@ export function SetupWizard({
                   </ul>
                 </section>
 
+                {isTauri() && <AccelerationControl onRefresh={runPreflight} />}
                 <div className="space-y-2">
                   <DownloadStrategyEditor
                     compact
@@ -711,7 +662,6 @@ export function SetupWizard({
                   >
                     {[
                       activeProfile.chipName,
-                      synthesisDeviceLabel(activeProfile.accelerator),
                       activeProfile.gpuVramGb != null
                         ? `${activeProfile.gpuVramGb} GB VRAM`
                         : activeProfile.totalRamGb != null

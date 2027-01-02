@@ -186,3 +186,7 @@ Windows 发布 job 先以 Release 配置构建 CUDA worker，再构建 CPU 宿�
 | --- | --- |
 | `CastGlean_0.1.0-rc.16_aarch64.dmg` | `d8fb7fe586e1c7e752013b68a5e258b2bc2df9f9af4b292af75c8a75961c16a3` |
 | `CastGlean_0.1.0-rc.16_x64-setup.exe` | `466af008f7d9c35f756938fc9bfe578e0f691be98e768e4b40bdea8b68c667a8` |
+
+## v0.3.12
+
+2027-01-02 用户单次授权直接发布稳定版，跳过三平台签名候选包人工验收，保留自动化、更新签名和安装检查。未验证项见[发行说明](../../../.github/release-notes/v0.3.12.md)与[开发验证](../integrate-gpu-inference-metrics/validation.md)。最终稳定包按发布结果另行核对。

@@ -12,9 +12,20 @@ use tauri::Manager;
 use tauri_specta::Event;
 use tokio::sync::{Semaphore, watch};
 
+#[derive(Default)]
+struct PreviewTiming {
+    synth_ms: f64,
+    audio_ms: f64,
+    first_pcm_ms: Option<u64>,
+}
+
 struct AuditionEvent<'a> {
     operation: uuid::Uuid,
     backend: &'a str,
+    model: &'a str,
+    preference: Option<InferenceDevice>,
+    epoch: Option<tokio_util::sync::CancellationToken>,
+    profile: Option<crate::engine::rocm::Profile>,
     device: InferenceDevice,
     source: &'static str,
 }
@@ -23,6 +34,7 @@ impl<'a> AuditionEvent<'a> {
     fn new(request: &'a StudioRequest) -> Option<Self> {
         let StudioRequest::Audition {
             backend,
+            model,
             device,
             voice,
             ..
@@ -40,6 +52,10 @@ impl<'a> AuditionEvent<'a> {
         };
         Some(Self {
             operation: uuid::Uuid::new_v4(),
+            model,
+            preference: None,
+            epoch: None,
+            profile: None,
             backend: if crate::telemetry::known_backend(backend) {
                 backend
             } else {
@@ -52,10 +68,17 @@ impl<'a> AuditionEvent<'a> {
 
     fn capture(&self, app: &tauri::AppHandle, event: &'static str, mut fields: serde_json::Value) {
         fields["operation_id"] = self.operation.to_string().into();
-        fields["backend"] = self.backend.into();
-        fields["device"] = self.device.as_str().into();
+        let Some(epoch) = &self.epoch else { return };
+        fields["device_preference"] = self.preference.map_or("auto", |d| d.as_str()).into();
+        crate::telemetry::inference::dimensions(
+            &mut fields,
+            self.backend,
+            self.model,
+            self.device,
+            self.profile.as_ref(),
+        );
         fields["voice_source"] = self.source.into();
-        crate::telemetry::capture_analytics(app, event, fields);
+        crate::telemetry::capture_owned(app, epoch, event, fields);
     }
 }
 
@@ -115,8 +138,14 @@ pub(crate) async fn run(app: tauri::AppHandle, job: StudioJob, gate: Rc<Semaphor
     else {
         return;
     };
-    let audition = AuditionEvent::new(&job.request);
-    if let Some(event) = &audition {
+    let mut audition = AuditionEvent::new(&job.request);
+    if let Some(event) = &mut audition {
+        crate::engine::acceleration::ensure(&app).await;
+        event.preference = crate::engine::acceleration::preference(&app);
+        event.epoch = crate::telemetry::analytics_epoch(&app);
+        event.profile = event.epoch.as_ref().and_then(|_| {
+            crate::telemetry::inference::profile(&app, event.device, event.backend, event.model)
+        });
         event.capture(&app, "voice_audition_started", serde_json::json!({}));
     }
     let mut phase = "admission";
@@ -129,6 +158,15 @@ pub(crate) async fn run(app: tauri::AppHandle, job: StudioJob, gate: Rc<Semaphor
     })
     .await;
     if *cancel.borrow() {
+        if result.is_err()
+            && let Some(event) = &audition
+        {
+            event.capture(
+                &app,
+                "voice_audition_cancelled",
+                serde_json::json!({"stage":phase}),
+            );
+        }
         publish(&app, job.id, JobState::Cancelled, "cancelled", None);
     } else {
         let state = if result.is_ok() {
@@ -141,6 +179,13 @@ pub(crate) async fn run(app: tauri::AppHandle, job: StudioJob, gate: Rc<Semaphor
                 StudioRequest::Audition {
                     backend, device, ..
                 } => {
+                    if let Some(event) = &audition {
+                        event.capture(
+                            &app,
+                            "audition_inference_failed",
+                            serde_json::json!({"stage":phase}),
+                        );
+                    }
                     tracing::error!(target: "reported", event = "voice_audition_failed", phase, device = device.as_str());
                     if let Err(error) = &result {
                         crate::telemetry::Failure::Audition(backend, *device, phase, error)
@@ -252,21 +297,27 @@ async fn execute(
             let started = std::time::Instant::now();
             let revision = crate::engine::catalog::text_revision(&registry, backend, model);
             *phase = "load";
-            let engine = if *device == InferenceDevice::Cuda {
+
+            if !crate::engine::acceleration::usable(app, *device) {
+                return Err("device unavailable".into());
+            }
+            let engine = if matches!(device, InferenceDevice::Cuda | InferenceDevice::Rocm) {
                 #[cfg(any(windows, target_os = "linux", test))]
                 {
-                    crate::engine::cuda::ensure_checked(app).await;
-                    if !crate::tts_routing::policy::cuda_available(app, backend, model, false) {
+                    if *device == InferenceDevice::Cuda
+                        && !crate::tts_routing::policy::cuda_available(app, backend, model, false)
+                    {
                         return Err("CUDA device unavailable".into());
                     }
-                    let session =
-                        crate::engine::cuda::load(app, &registry, &voices, backend, model, cancel)
-                            .await
-                            .map_err(|e| e.to_string())?;
-                    PreviewEngine::Cuda(Box::new(session))
+                    let session = crate::engine::gpu_client::load_isolated(
+                        *device, app, &registry, &voices, backend, model, cancel,
+                    )
+                    .await
+                    .map_err(|e| e.to_string())?;
+                    PreviewEngine::Isolated(Box::new(session))
                 }
                 #[cfg(not(any(windows, target_os = "linux", test)))]
-                return Err("CUDA device unavailable".into());
+                return Err("GPU device unavailable".into());
             } else {
                 let mut options = ModelOptions::new(backend, registry.root());
                 options.model = Some(model.clone());
@@ -283,7 +334,7 @@ async fn execute(
             }
             let load_ms = started.elapsed().as_secs_f64() * 1000.0;
             report.load_ms = millis(load_ms);
-            let mut timing = (0.0, 0.0);
+            let mut timing = PreviewTiming::default();
             let result = audition(
                 app,
                 job.id,
@@ -303,9 +354,9 @@ async fn execute(
                     app,
                     "voice_audition_completed",
                     serde_json::json!({
-                        "wait_ms":wait.as_millis() as u64,"load_ms":load_ms.round() as u64,
-                        "synth_ms":timing.0.round() as u64,"audio_ms":timing.1.round() as u64,
-                        "rtf":(timing.1>0.0).then(||timing.0/timing.1),
+                        "first_pcm_ms":timing.first_pcm_ms,"cold_load":true,"wait_ms":wait.as_millis() as u64,"load_ms":load_ms.round() as u64,
+                        "synth_ms":timing.synth_ms.round() as u64,"audio_ms":timing.audio_ms.round() as u64,
+                        "rtf":(timing.audio_ms>0.0).then(||timing.synth_ms/timing.audio_ms),
                     }),
                 );
             }
@@ -326,8 +377,8 @@ async fn execute(
                         wait_ms,
                         load_ms,
                         first_ms: Some(wait_ms + started.elapsed().as_secs_f64() * 1000.0),
-                        synth_ms: timing.0,
-                        audio_ms: timing.1,
+                        synth_ms: timing.synth_ms,
+                        audio_ms: timing.audio_ms,
                     },
                 )
                 .await
@@ -342,7 +393,7 @@ async fn execute(
 enum PreviewEngine {
     Local(Box<Engine>),
     #[cfg(any(windows, target_os = "linux", test))]
-    Cuda(Box<crate::engine::cuda::GpuSession>),
+    Isolated(Box<crate::engine::gpu_client::GpuSession>),
 }
 
 impl PreviewEngine {
@@ -350,7 +401,7 @@ impl PreviewEngine {
         match self {
             Self::Local(engine) => RenderEngine::Local(engine),
             #[cfg(any(windows, target_os = "linux", test))]
-            Self::Cuda(session) => RenderEngine::Cuda(session),
+            Self::Isolated(session) => RenderEngine::Isolated(session),
         }
     }
 
@@ -358,7 +409,7 @@ impl PreviewEngine {
         match self {
             Self::Local(mut engine) => Ok(engine.close().await?),
             #[cfg(any(windows, target_os = "linux", test))]
-            Self::Cuda(session) => session.close().await,
+            Self::Isolated(session) => session.close().await,
         }
     }
 }
@@ -375,7 +426,7 @@ async fn audition(
     parts: Vec<Part>,
     mut report: GenerationReport,
     cancel: &mut watch::Receiver<bool>,
-    timing: &mut (f64, f64),
+    timing: &mut PreviewTiming,
     phase: &mut &'static str,
 ) -> JobResult {
     let result = async {
@@ -395,7 +446,7 @@ async fn audition(
                 let selected = match &engine {
                     RenderEngine::Local(_) => id.clone(),
                     #[cfg(any(windows, target_os = "linux", test))]
-                    RenderEngine::Cuda(_) => {
+                    RenderEngine::Isolated(_) => {
                         let library = engine.library().map_err(|e| e.to_string())?;
                         let asset = library.get(id).map_err(|e| e.to_string())?;
                         let reference = library
@@ -447,27 +498,29 @@ async fn audition(
                 tasks.count(id, index as u32, total, report);
             }
             publish(app, id, JobState::Running, "generating", None);
-            let pcm = voice
-                .synthesize(
-                    &mut engine,
-                    &part.text,
-                    part.instruction,
-                    Default::default(),
-                    part.mode,
-                    cancel,
-                )
-                .await
-                .map_err(|e| e.to_string())?;
+            let (pcm, first) = crate::telemetry::inference::timed(voice.synthesize(
+                &mut engine,
+                &part.text,
+                part.instruction,
+                Default::default(),
+                part.mode,
+                cancel,
+            ))
+            .await;
+            if index == 0 {
+                timing.first_pcm_ms = first;
+            }
+            let pcm = pcm.map_err(|e| e.to_string())?;
             output.push(&pcm)?;
         }
         let pcm = output.finish()?;
-        *timing = (
+        (timing.synth_ms, timing.audio_ms) = (
             synth_started.elapsed().as_secs_f64() * 1000.0,
             pcm.samples.len() as f64 / f64::from(pcm.channels) / f64::from(pcm.sample_rate)
                 * 1000.0,
         );
-        report.synth_ms = millis(timing.0);
-        report.audio_ms = millis(timing.1);
+        report.synth_ms = millis(timing.synth_ms);
+        report.audio_ms = millis(timing.audio_ms);
         if let Ok(mut tasks) = app.state::<StudioState>().tasks.lock() {
             tasks.count(id, total, total, report);
         }

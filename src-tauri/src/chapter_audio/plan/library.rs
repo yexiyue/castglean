@@ -32,8 +32,8 @@ fn validate(
     if !revision.is_some_and(|rev| route.matches_model(&entry.backend, &entry.model, rev))
         || !entry.capabilities.reference_cloning
         || entry.resource != ResourceState::Ready
-        // CUDA is admitted by the isolated registry, not the CPU host.
-        || (device != InferenceDevice::Cuda && !entry.available_devices.contains(&device))
+        // Worker inference is admitted by the isolated registry, not the CPU host.
+        || (!matches!(device, InferenceDevice::Cuda | InferenceDevice::Rocm) && !entry.available_devices.contains(&device))
     {
         return Err(unavailable());
     }

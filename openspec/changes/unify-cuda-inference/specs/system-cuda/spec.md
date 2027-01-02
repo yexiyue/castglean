@@ -1,5 +1,7 @@
 # 系统 CUDA 加速
 
+> Windows 的程序交付、仅限系统运行库和安装引导已由 [按需交付推理组件](../../../integrate-gpu-inference-metrics/specs/desktop-operations/spec.md) 取代。Linux 继续适用。
+
 ## Purpose
 
 让用户使用系统安装的 NVIDIA 运行库为支持的本地章节合成任务加速，同时在设备不匹配、依赖缺失或合成失败时保持可诊断的行为。
