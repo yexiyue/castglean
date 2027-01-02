@@ -1,6 +1,6 @@
 # 项目知识库
 
-[推理引擎与设备实测](decisions/gpu-inference-metrics.md)记录自动选择、隔离自检、Windows 原生组件按需下载、就绪判定和性能分析边界。
+[推理引擎与设备实测](decisions/gpu-inference-metrics.md)记录自动选择、隔离自检、Windows 独显识别、组件下载恢复、缓存生命周期、就绪判定和性能分析边界。
 
 [国内平台权重核验](plans/domestic-model-weights.md)按当前清单对比魔搭、GitCode 和魔乐，附[逐文件 SHA-256 与固定提交](plans/domestic-model-weights.csv)。区分整文件、分段和归档内匹配，开发版已按[来源决策](decisions/download-sources.md)接入 29 条可直取权重，支持跨平台续传。
 

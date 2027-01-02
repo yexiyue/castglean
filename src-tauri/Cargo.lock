@@ -9564,7 +9564,7 @@ dependencies = [
 
 [[package]]
 name = "taletwill"
-version = "0.3.13"
+version = "0.3.14"
 dependencies = [
  "ag-ui",
  "anyhow",
@@ -9586,6 +9586,7 @@ dependencies = [
  "keyring",
  "kodecs-pipewire",
  "libc",
+ "libloading 0.8.9",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "opentelemetry-proto",

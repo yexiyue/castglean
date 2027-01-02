@@ -8,9 +8,9 @@ use std::path::Path;
 
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
-pub(super) struct Stage(pub &'static str);
+pub(crate) struct Stage(pub &'static str);
 
-async fn download(
+pub(super) async fn download(
     part: ComponentPart,
     key: &str,
     asset: &Asset,
@@ -18,14 +18,41 @@ async fn download(
     job: &Job,
 ) -> anyhow::Result<()> {
     job.check()?;
-    job.set(ComponentPhase::Download {
-        part,
-        received: 0,
-        total: asset.bytes,
-    });
-    archive::fetch(key, asset, dir, job)
-        .await
-        .context(Stage("download"))
+    job.set(ComponentPhase::Verifying);
+    let (name, pin, stage, task) = (key.to_owned(), asset.clone(), dir.to_owned(), job.clone());
+    if !job.installed.as_os_str().is_empty()
+        && tauri::async_runtime::spawn_blocking(move || {
+            archive::reuse(&name, &pin, &task.installed, &stage, &task)
+        })
+        .await??
+    {
+        job.installed_bytes
+            .fetch_add(asset.bytes, std::sync::atomic::Ordering::Relaxed);
+        return Ok(());
+    }
+    let file = super::transfer::archive(part, asset, job).await?;
+    job.check()?;
+    job.set(ComponentPhase::Unpacking);
+    let (name, pin, stage, task) = (key.to_owned(), asset.clone(), dir.to_owned(), job.clone());
+    tauri::async_runtime::spawn_blocking(move || archive::extract(&name, &pin, file, &stage, &task))
+        .await?
+        .context(Stage("unpack"))
+}
+
+#[cfg(windows)]
+fn probe_error(error: anyhow::Error) -> anyhow::Error {
+    if error.is::<Stage>() {
+        return error;
+    }
+    let fault = crate::engine::cuda::Fault::classify(&error);
+    let reason = match (fault.stage, fault.reason) {
+        (_, "timeout") => "timeout",
+        (_, "unsupported_capability") => "unsupported_arch",
+        ("driver", _) => "driver",
+        ("runtime" | "load", _) | ("worker", "start_failed") => "runtime",
+        _ => "probe",
+    };
+    error.context(Stage(reason))
 }
 
 async fn prepare(app: &tauri::AppHandle, plan: &Plan, dir: &Path, job: &Job) -> anyhow::Result<()> {
@@ -62,19 +89,27 @@ async fn prepare(app: &tauri::AppHandle, plan: &Plan, dir: &Path, job: &Job) -> 
         if plan.kind == Accelerator::Rocm {
             let arch = super::super::rocm::select(&bin)
                 .await
-                .context(Stage("probe"))?
+                .map_err(probe_error)?
                 .2;
             let key = format!("device-{arch}");
-            let asset = runtimes().get(&key).context(Stage("unsupported"))?;
+            let asset = runtimes().get(&key).context(Stage("unsupported_arch"))?;
             download(ComponentPart::Device, &key, asset, dir, job).await?;
             job.set(ComponentPhase::Checking);
-            super::super::rocm::validate(app, bin)
-                .await
-                .context(Stage("probe"))?;
+            tokio::time::timeout(
+                std::time::Duration::from_secs(90),
+                super::super::rocm::validate(app, bin),
+            )
+            .await
+            .context(Stage("timeout"))?
+            .map_err(probe_error)?;
         } else {
-            super::super::cuda::validate(app, plan.kind, bin)
-                .await
-                .context(Stage("probe"))?;
+            tokio::time::timeout(
+                std::time::Duration::from_secs(90),
+                super::super::cuda::validate(app, plan.kind, bin),
+            )
+            .await
+            .context(Stage("timeout"))?
+            .map_err(probe_error)?;
         }
     }
     #[cfg(not(windows))]

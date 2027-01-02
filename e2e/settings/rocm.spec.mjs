@@ -74,7 +74,7 @@ test("Windows setup installs CUDA without leaving the wizard", async ({
     window.fixture.componentError = "download";
   });
   await section.getByRole("button", { name: "下载 CUDA" }).click();
-  await expect(section.getByRole("alert")).toContainText("校验失败");
+  await expect(section.getByRole("alert")).toContainText("下载中断");
   await page.evaluate(() => {
     window.fixture.componentError = null;
   });
@@ -107,9 +107,12 @@ test("cancelling a component keeps Vulkan available", async ({ page }) => {
   await install.click();
   await expect(section).toContainText("1.2 MB");
   await expect(section.getByRole("combobox")).toBeDisabled();
-  await expect(section.getByRole("button", { name: "重新检测" })).toBeDisabled();
+  await expect(
+    section.getByRole("button", { name: "重新检测" }),
+  ).toBeDisabled();
   await section.getByRole("button", { name: "取消" }).click();
-  await expect(install).toBeVisible();
+  await expect(section.getByRole("button", { name: "继续下载" })).toBeVisible();
+  await expect(section).toContainText("已缓存 1.2 MB");
   await expect(section.getByRole("combobox")).toBeEnabled();
   await expect(section).toContainText("当前首选 Vulkan");
 });
@@ -135,7 +138,9 @@ test("ROCm update and failed repair preserve fallback after a failed probe", asy
   await expect(row).not.toContainText("已就绪");
 });
 
-test("CUDA download progress stays distinct from readiness", async ({ page }) => {
+test("CUDA download progress stays distinct from readiness", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 740, height: 700 });
   await page.goto(
     "/settings?section=speech&fixture=desktop&platform=windows&cuda=runtime_missing&slow=1",
@@ -144,6 +149,7 @@ test("CUDA download progress stays distinct from readiness", async ({ page }) =>
   await row.getByRole("button", { name: "下载 CUDA" }).click();
   await expect(row.getByRole("progressbar")).toBeVisible();
   await expect(row).toContainText("1.2 MB / 48.8 MB");
+  await expect(row).toContainText("2.5 MB/s");
   await row.screenshot({ path: test.info().outputPath("progress.png") });
   await page.evaluate(() => {
     window.fixture.componentProgress = {
@@ -185,4 +191,51 @@ test("ready CUDA in Windows settings has no pending download", async ({
   await expect(row).toContainText("使用系统运行库");
   await expect(row).not.toContainText(/MB|修复|下载/);
   await row.screenshot({ path: test.info().outputPath("ready.png") });
+});
+
+test("ROCm failure keeps verified packages across settings visits", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 740, height: 650 });
+  await page.goto(
+    "/settings?fixture=desktop&section=speech&platform=windows&rocm=unsupported&gpuCache=probe",
+  );
+  const row = page.locator('[data-slot="component-rocm"]');
+  await expect(row).toContainText("已缓存 975 MB");
+  await expect(row).not.toContainText("最多下载");
+  await expect(row.getByRole("alert")).toContainText("自检未通过");
+  await row.screenshot({ path: test.info().outputPath("cache.png") });
+  await row.getByRole("button", { name: "重新检测 ROCm" }).click();
+  await expect(row).toContainText("已就绪");
+  await expect(row).not.toContainText(/缓存|重新检测/);
+});
+test("pause retains a partial file and clear needs explicit confirmation", async ({
+  page,
+}) => {
+  await page.goto(
+    "/?fixture=desktop&empty=1&platform=windows&cuda=runtime_missing&slow=1",
+  );
+  const row = page.locator('[data-slot="component-cuda"]');
+  await row.getByRole("button", { name: "下载 CUDA" }).click();
+  await row.getByRole("button", { name: "暂停" }).click();
+  await expect(row).toContainText("已暂停");
+  await row.getByRole("button", { name: "继续下载" }).click();
+  await row.getByRole("button", { name: "取消" }).click();
+  await expect(row).toContainText("已取消");
+  await row.getByRole("button", { name: "清除缓存" }).click();
+  await row.getByRole("button", { name: "确认清除 CUDA 下载缓存" }).click();
+  await expect(row).not.toContainText("已缓存");
+  await expect(row.getByRole("button", { name: "下载 CUDA" })).toBeVisible();
+});
+test("storage can clear only the selected download cache", async ({ page }) => {
+  await page.goto(
+    "/settings?fixture=desktop&storageFixture=1&section=storage&platform=windows&gpuCache=probe&locale=en&theme=dark",
+  );
+  const row = page.locator('[data-slot="component-cache"]');
+  await expect(row).toContainText("975 MB");
+  await row.getByRole("button", { name: "Clear cache" }).click();
+  await row
+    .getByRole("button", { name: "Confirm clearing ROCm downloads" })
+    .click();
+  await expect(row).toHaveCount(0);
 });

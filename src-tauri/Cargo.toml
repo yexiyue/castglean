@@ -1,6 +1,6 @@
 [package]
 name = "taletwill"
-version = "0.3.13"
+version = "0.3.14"
 description = "TaleTwill desktop audiobook studio"
 authors = ["yexiyue"]
 edition = "2024"
@@ -103,8 +103,9 @@ rig-core = { version = "=0.47.1", default-features = false, features = ["test-ut
 sysinfo = { version = "=0.39.6", default-features = false, features = ["system"] }
 
 [target.'cfg(windows)'.dependencies]
+libloading = "0.8.9"
 windows = { version = "0.62.2", features = [
-    "Win32_Devices_FunctionDiscovery", "Win32_Media_Audio", "Win32_System_Com_StructuredStorage",
+    "Win32_Graphics_DXCore", "Win32_Devices_FunctionDiscovery", "Win32_Media_Audio", "Win32_System_Com_StructuredStorage",
     "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem",
 ] }
 windows-registry = "0.6.1"

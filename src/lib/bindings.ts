@@ -100,8 +100,9 @@ export const commands = {
 	/**  取消：先持久化意图；终态任务幂等返回当前状态。 */
 	chapterAudioCancel: (runId: string) => __TAURI_INVOKE<ChapterAudioRunView_Serialize>("chapter_audio_cancel", { runId }),
 	inferenceAcceleration: (action: AccelerationAction_Deserialize) => __TAURI_INVOKE<Acceleration_Serialize>("inference_acceleration", { action }),
+	componentCache: (clear: Accelerator | null) => __TAURI_INVOKE<ComponentCache_Serialize[]>("component_cache", { clear }),
 	manageComponent: (kind: Accelerator, remove: boolean) => __TAURI_INVOKE<null>("manage_component", { kind, remove }),
-	componentProgress: (cancel: boolean) => __TAURI_INVOKE<ComponentProgress | null>("component_progress", { cancel }),
+	componentProgress: (cancel: Accelerator | null, pause: boolean) => __TAURI_INVOKE<ComponentProgress_Serialize | null>("component_progress", { cancel, pause }),
 	voiceBindingBindings: (projectId: string) => __TAURI_INVOKE<BindingStateView_Serialize[]>("voice_binding_bindings", { projectId }),
 	voiceBindingEdit: (projectId: string, target: BindingTarget, commandId: string, expectedProjectRevision: number, expectedBindingRevision: number, edit: ManualBindingEdit) => __TAURI_INVOKE<CommandResult_Serialize>("voice_binding_edit", { projectId, target, commandId, expectedProjectRevision, expectedBindingRevision, edit }),
 	voiceBindingUsage: (projectId: string, target: BindingTarget) => __TAURI_INVOKE<TargetUsageView>("voice_binding_usage", { projectId, target }),
@@ -1373,22 +1374,47 @@ export type ComparisonView_Serialize = {
 
 export type ComparisonVote = "a" | "b" | "tie";
 
+export type ComponentCache = ComponentCache_Serialize | ComponentCache_Deserialize;
+
+export type ComponentCache_Deserialize = {
+	kind: Accelerator,
+	bytes: number | null,
+	status?: string | null,
+};
+
+export type ComponentCache_Serialize = {
+	kind: Accelerator,
+	bytes: number | null,
+	status: string | null,
+};
+
 export type ComponentOffer = {
 	kind: Accelerator,
 	state: ComponentState,
 	system: boolean,
+	uncertain: boolean,
 	worker_bytes: number | null,
 	bytes: number | null,
 };
 
 export type ComponentPart = { kind: "program" } | { kind: "runtime"; index: number; count: number } | { kind: "device" };
 
-export type ComponentPhase = { kind: "preparing" } | { kind: "download"; part: ComponentPart; received: number | null; total: number | null } | { kind: "unpacking" } | { kind: "checking" } | { kind: "applying" } | { kind: "removing" } | { kind: "cancelling" };
+export type ComponentPhase = { kind: "preparing" } | { kind: "download"; part: ComponentPart; received: number | null; total: number | null } | { kind: "verifying" } | { kind: "unpacking" } | { kind: "checking" } | { kind: "applying" } | { kind: "removing" } | { kind: "pausing" } | { kind: "cancelling" };
 
-export type ComponentProgress = {
+export type ComponentProgress = ComponentProgress_Serialize | ComponentProgress_Deserialize;
+
+export type ComponentProgress_Deserialize = {
 	kind: Accelerator,
 	phase: ComponentPhase,
 	cancellable: boolean,
+	bytes_per_second?: number | null,
+};
+
+export type ComponentProgress_Serialize = {
+	kind: Accelerator,
+	phase: ComponentPhase,
+	cancellable: boolean,
+	bytes_per_second: number | null,
 };
 
 export type ComponentState = "missing" | "ready" | "update" | "repair" | "unavailable";

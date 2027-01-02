@@ -197,4 +197,4 @@ hog query run - < scripts/posthog/inference-outcomes.hogql
 
 ### Windows 组件安装
 
-仅在分析授权有效时记录 `inference_component_result`。按组件、实际引擎修订、操作、结果、耗时和下载字节聚合。安装、更新、修复共用 install，移除为 remove。用户取消单列。事件不含文件路径、下载链接、正文或显卡标识。见[组件查询](../scripts/posthog/components.hogql)。
+仅在分析授权有效时记录 `inference_component_result`。按组件、实际引擎修订、操作、结果、耗时和下载字节聚合。安装、更新、修复共用 install，移除为 remove。v0.3.14 起按 `component_stage` 标识安装停止时的步骤。结果区分暂停、取消、下载、摘要校验、解包、存储、无可用独显、架构不支持、驱动、运行库、超时和自检失败。`download_bytes` 累计网络载荷，`cache_bytes` 为验证复用的完整归档，`resumed_bytes` 为最终通过校验的续传前缀，`installed_reuse_bytes` 为从现有安装复用的归档等效大小，均以字节计。旧版缺失字段保留空值。事件不含文件路径、下载链接、正文或显卡标识。见[组件查询](../scripts/posthog/components.hogql)。

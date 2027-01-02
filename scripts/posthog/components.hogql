@@ -1,10 +1,13 @@
 SELECT properties.app_version AS app_version, properties.engine_rev AS engine_rev,
        properties.component AS component, properties.action AS operation,
-       properties.status AS result, uniqExact(distinct_id) AS installs, count() AS attempts,
+       properties.component_stage AS stage, properties.status AS result, uniqExact(distinct_id) AS installs, count() AS attempts,
        round(quantile(0.95)(toFloat64OrNull(toString(properties.elapsed_ms)))) AS p95_ms,
-       round(avg(toFloat64OrNull(toString(properties.download_bytes))) / 1048576, 1) AS avg_mib
+       round(avg(toFloat64OrNull(toString(properties.download_bytes))) / 1048576, 1) AS avg_mib,
+       round(avg(toFloat64OrNull(toString(properties.cache_bytes))) / 1048576, 1) AS cached_mib,
+       round(avg(toFloat64OrNull(toString(properties.resumed_bytes))) / 1048576, 1) AS resumed_mib,
+       round(avg(toFloat64OrNull(toString(properties.installed_reuse_bytes))) / 1048576, 1) AS installed_reuse_mib
 FROM events
 WHERE timestamp >= now() - INTERVAL 14 DAY
   AND event = 'inference_component_result'
-GROUP BY app_version, engine_rev, component, operation, result
+GROUP BY app_version, engine_rev, component, operation, stage, result
 ORDER BY attempts DESC

@@ -18,7 +18,7 @@ TaleChime 02e30e86ae35 和 Candle 4c273d3c8608 用于宿主及可选 AMD 组件�
 
 Windows 发行流水线锁定 AMD Core SDK 10.2.0 和 SHA-256。构建机独立编译推理程序与 rocBLAS 自检程序，已验证的 TaleChime CUDA 与 cuDNN 程序按架构拆包。程序 ZIP 与安装包同版托管于 GitHub Release。构建时通过 TALETWILL_GPU_CATALOG 将下载地址、长度、归档与程序摘要写入宿主。未提供清单的本地构建不提供下载。Linux 保留原有方式。
 
-[组件模块](../../../src-tauri/src/engine/components.rs)负责操作互斥、取消和统计。catalog 选择设备及版本，archive 校验归档并按允许列表解包，install 在同卷临时目录试运行并替换。运行库直接取自[厂商固定清单](../../../src-tauri/src/engine/components/runtime.json)，无需 Python。更换组件版本时校验程序和运行库修订。失败保留原目录，移除仅作用于应用私有目录。修复会重新下载，当前不支持断点续传。
+[组件模块](../../../src-tauri/src/engine/components.rs)负责操作互斥、取消和统计。catalog 选择设备及版本，archive 校验归档并按允许列表解包，install 在同卷临时目录试运行并替换。运行库直接取自[厂商固定清单](../../../src-tauri/src/engine/components/runtime.json)，无需 Python。更换组件版本时校验程序和运行库修订。失败保留原目录，移除仅作用于应用私有目录。v0.3.13 及更早版本修复会重新下载。v0.3.14 的恢复规则见下文。
 
 ## 验证边界
 
@@ -31,3 +31,13 @@ Windows 设置页和向导的浏览器夹具覆盖中英文、安装、取消、
 v0.3.12 在已有 CUDA 13 系统库的 RTX 5070 上仅需下载 48.8 MB 推理程序。旧页面在自检成功后仍显示 828 MB 上限和修复操作，容易被理解为中断。Windows 上核对了推理程序摘要与所需系统库，匿名安装事件的下载量也与此路径一致。
 
 [组件清单](../../../src-tauri/src/engine/components/catalog.rs)结合版本、程序文件与设备自检判定就绪。向导和设置共用[组件行](../../../src/components/models/inference-components.tsx)，下载前分列 NVIDIA 程序和可选运行库大小，ROCm 在选卡前仅给上限。进度条按当前归档计量，多份运行库标序号，解压和自检单独显示。统计仍累计整个任务的实际网络字节。浏览器模拟覆盖状态转换，不能代替安装包实机验收。
+
+## 2027-01-02 · Windows 组件恢复与独显预检（v0.3.14）
+
+v0.3.13 有两次 ROCm 安装在下载 975,145,761 字节后选卡失败。该值等于程序、HIP 核心与数学库的大小之和。旧入口检查 AMD 厂商号，HIP 则排除核显。旧下载文件和临时安装同寿命，失败会一并删除。
+
+- [适配器探测](../../../src-tauri/src/engine/components/adapter.rs)动态读取 DXCore 图形设备的厂商和集成属性。RTX 5070 与 AMD 核显混合机器实测返回无 AMD 独显。属性不可读才回退到注册表并提示不确定性。HIP 进程仍负责最终选卡，不使用图形 API 的序号启动 HIP。
+- [传输](../../../src-tauri/src/engine/components/transfer.rs)在应用缓存目录按组件、归档 SHA-256 保存数据。续传检查 Content-Range、长度和最终摘要。缓存损坏只丢弃对应文件。完整归档在解压前重新校验。下载速率只采样网络数据。
+- [解包](../../../src-tauri/src/engine/components/archive.rs)记录归档对应的文件和摘要。后续更新或修复仅从相同归档修订复用满足允许列表和摘要的文件，程序还须符合发布清单。旧安装无记录时按需重新获取。所有准备工作仍在同卷临时目录，自检和替换前不改写原目录。
+- [缓存](../../../src-tauri/src/engine/components/cache.rs)在成功后回收，失败、暂停和取消保留。启动及空闲查询时按文件最后修改时间清理超过七天的下载。存储设置可清理选定组件，操作期间拒绝清理。缓存与模型、已安装程序及工程数据独立。
+- 本地 HTTP 测试模拟支持续传、忽略 Range、错误范围、416、坏前缀及断网重验。浏览器覆盖暂停、取消、保留和清理。尚未用新版签名安装包在 Radeon 上完成真实 HIP 选卡和推理。

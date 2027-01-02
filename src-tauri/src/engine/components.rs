@@ -1,7 +1,11 @@
 //! The desktop build pins workers. Vendors supply the runtime archives directly.
+#[cfg(windows)]
+mod adapter;
 mod archive;
+pub(crate) mod cache;
 mod catalog;
-mod install;
+pub(super) mod install;
+mod transfer;
 pub(crate) use install::recover;
 
 use anyhow::ensure;
@@ -20,7 +24,13 @@ pub(crate) use catalog::{ComponentOffer, offers};
 
 #[derive(Default, Clone)]
 struct Job {
-    phase: Arc<Mutex<ComponentPhase>>,
+    cache: std::path::PathBuf,
+    installed: std::path::PathBuf,
+    paused: Arc<std::sync::atomic::AtomicBool>,
+    resumed: Arc<AtomicU64>,
+    reused: Arc<AtomicU64>,
+    installed_bytes: Arc<AtomicU64>,
+    meter: Arc<Mutex<Meter>>,
     cancel: CancellationToken,
     done: Arc<AtomicU64>,
     committing: Arc<Mutex<bool>>,
@@ -37,10 +47,12 @@ enum ComponentPhase {
         #[specta(type=f64)]
         total: u64,
     },
+    Verifying,
     Unpacking,
     Checking,
     Applying,
     Removing,
+    Pausing,
     Cancelling,
 }
 #[derive(Clone, Copy, Serialize, specta::Type)]
@@ -54,29 +66,76 @@ enum ComponentPart {
     #[cfg_attr(not(windows), allow(dead_code))]
     Device,
 }
+#[derive(Default)]
+struct Meter {
+    phase: ComponentPhase,
+    // Sample network bytes only. A resumed prefix belongs to progress, never to throughput.
+    rate: Option<(std::time::Instant, u64, super::progress::RateEstimator)>,
+}
 impl Job {
-    fn set(&self, phase: ComponentPhase) {
-        *self
-            .phase
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = phase;
-    }
-    fn snapshot(&self) -> ComponentPhase {
-        if self.cancel.is_cancelled() {
-            return ComponentPhase::Cancelling;
-        }
-        *self
-            .phase
+    fn meter(&self) -> std::sync::MutexGuard<'_, Meter> {
+        self.meter
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+    fn set(&self, phase: ComponentPhase) {
+        let mut meter = self.meter();
+        meter.phase = phase;
+        meter.rate = matches!(phase, ComponentPhase::Download { .. }).then(|| {
+            let mut rate = super::progress::RateEstimator::new();
+            rate.sample(std::time::Duration::ZERO, 0);
+            (
+                std::time::Instant::now(),
+                self.done.load(Ordering::Relaxed),
+                rate,
+            )
+        });
+    }
+    fn snapshot(&self) -> (ComponentPhase, Option<f64>) {
+        if self.cancel.is_cancelled() {
+            return (
+                if self.paused.load(Ordering::Relaxed) {
+                    ComponentPhase::Pausing
+                } else {
+                    ComponentPhase::Cancelling
+                },
+                None,
+            );
+        }
+        let mut meter = self.meter();
+        let speed = meter.rate.as_mut().and_then(|(start, base, rate)| {
+            rate.sample(start.elapsed(), self.done.load(Ordering::Relaxed) - *base)
+                .bytes_per_second
+        });
+        (meter.phase, speed)
     }
 
+    fn stage(&self) -> &'static str {
+        use ComponentPhase::*;
+        match self.meter().phase {
+            Preparing => "prepare",
+            Download {
+                part: ComponentPart::Program,
+                ..
+            } => "program",
+            Download {
+                part: ComponentPart::Runtime { .. },
+                ..
+            } => "runtime",
+            Download {
+                part: ComponentPart::Device,
+                ..
+            } => "device_data",
+            Verifying => "verify",
+            Unpacking => "unpack",
+            Checking => "check",
+            Applying => "apply",
+            Removing => "remove",
+            Pausing | Cancelling => "stop",
+        }
+    }
     fn advance(&self, n: u64) {
-        if let ComponentPhase::Download { received, .. } = &mut *self
-            .phase
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-        {
+        if let ComponentPhase::Download { received, .. } = &mut self.meter().phase {
             *received += n;
         }
         self.done.fetch_add(n, Ordering::Relaxed);
@@ -91,7 +150,7 @@ impl Job {
         Ok(())
     }
 
-    fn cancellable(&self, cancel: bool) -> bool {
+    fn cancellable(&self, cancel: bool, pause: bool) -> bool {
         let committing = self
             .committing
             .lock()
@@ -99,7 +158,8 @@ impl Job {
         if *committing {
             return false;
         }
-        if cancel {
+        if cancel && !self.cancel.is_cancelled() {
+            self.paused.store(pause, Ordering::Relaxed);
             self.cancel.cancel();
         }
         !self.cancel.is_cancelled()
@@ -117,18 +177,25 @@ pub(crate) struct ComponentProgress {
     kind: Accelerator,
     phase: ComponentPhase,
     cancellable: bool,
+    bytes_per_second: Option<f64>,
 }
 #[tauri::command]
 #[specta::specta]
-pub(crate) fn component_progress(app: tauri::AppHandle, cancel: bool) -> Option<ComponentProgress> {
+pub(crate) fn component_progress(
+    app: tauri::AppHandle,
+    cancel: Option<Accelerator>,
+    pause: bool,
+) -> Option<ComponentProgress> {
     let state = app.state::<State>();
     let active = state.0.lock().ok()?;
     let (kind, job) = active.as_ref()?;
+    let cancellable = job.cancellable(cancel == Some(*kind), pause);
+    let (phase, bytes_per_second) = job.snapshot();
     Some(ComponentProgress {
         kind: *kind,
-
-        cancellable: job.cancellable(cancel),
-        phase: job.snapshot(),
+        cancellable,
+        phase,
+        bytes_per_second,
     })
 }
 
@@ -145,7 +212,13 @@ pub(crate) async fn manage_component(
     let state = app.state::<State>();
     let gate = app.state::<crate::desktop_updates::InstallGate>();
     let _permit = crate::desktop_updates::admit(gate.inner()).map_err(|_| "busy")?;
-    let job = Job::default();
+    let job = Job {
+        cache: cache::directory(&app, kind),
+        installed: catalog::root(&app)
+            .map_err(|_| "storage")?
+            .join(kind.name()),
+        ..Job::default()
+    };
     {
         let mut active = state.0.lock().map_err(|_| "busy")?;
         if active.is_some() {
@@ -158,11 +231,15 @@ pub(crate) async fn manage_component(
     let result = install::change(&app, kind, remove, &job).await;
     let status = match &result {
         Ok(_) => "success",
+        Err(_) if job.paused.load(Ordering::Relaxed) => "paused",
         Err(_) if job.cancel.is_cancelled() => "cancelled",
         Err(e) => e
             .downcast_ref::<install::Stage>()
             .map_or("storage", |s| s.0),
     };
+    if !remove {
+        cache::finish(&job.cache, status);
+    }
     if let Some(epoch) = epoch {
         crate::telemetry::capture_owned(
             &app,
@@ -173,6 +250,10 @@ pub(crate) async fn manage_component(
                 "action": if remove { "remove" } else { "install" },
                 "status": status,
                 "elapsed_ms": started.elapsed().as_millis(),
+                "component_stage": job.stage(),
+                "cache_bytes": job.reused.load(Ordering::Relaxed),
+                "resumed_bytes": job.resumed.load(Ordering::Relaxed),
+                "installed_reuse_bytes": job.installed_bytes.load(Ordering::Relaxed),
                 "download_bytes": job.done.load(Ordering::Relaxed),
                 "engine_rev": if kind == Accelerator::Rocm { env!("SDK_REV") } else { env!("CUDA_REV") }
             }),
@@ -192,9 +273,23 @@ pub(crate) async fn manage_component(
 
 #[cfg(all(windows, test))]
 pub(crate) async fn prepare_cuda_test_runtime(root: &std::path::Path) -> anyhow::Result<()> {
-    let job = Job::default();
-    for key in catalog::CUDA_LIBRARIES {
-        archive::fetch(key, &catalog::runtimes()[*key], root, &job).await?;
+    let tmp = tempfile::tempdir()?;
+    let job = Job {
+        cache: tmp.path().into(),
+        ..Job::default()
+    };
+    for (i, key) in catalog::CUDA_LIBRARIES.iter().enumerate() {
+        install::download(
+            ComponentPart::Runtime {
+                index: i as u32 + 1,
+                count: catalog::CUDA_LIBRARIES.len() as u32,
+            },
+            key,
+            &catalog::runtimes()[*key],
+            root,
+            &job,
+        )
+        .await?;
     }
     Ok(())
 }
@@ -203,11 +298,11 @@ pub(crate) async fn prepare_cuda_test_runtime(root: &std::path::Path) -> anyhow:
 #[test]
 fn commit_and_cancel_are_mutually_exclusive() {
     let cancelled = Job::default();
-    assert!(!cancelled.cancellable(true));
+    assert!(!cancelled.cancellable(true, false));
     assert!(cancelled.begin_commit().is_err());
     let committed = Job::default();
     committed.begin_commit().unwrap();
-    assert!(!committed.cancellable(true));
+    assert!(!committed.cancellable(true, false));
     assert!(!committed.cancel.is_cancelled());
 }
 
@@ -223,7 +318,7 @@ fn file_progress_is_separate_from_total_traffic() {
     });
     job.advance(20);
     assert!(matches!(
-        job.snapshot(),
+        job.snapshot().0,
         ComponentPhase::Download {
             received: 20,
             total: 80,
@@ -231,7 +326,7 @@ fn file_progress_is_separate_from_total_traffic() {
         }
     ));
     assert_eq!(job.done.load(Ordering::Relaxed), 120);
-    job.cancellable(true);
+    job.cancellable(true, false);
     job.set(ComponentPhase::Checking);
-    assert!(matches!(job.snapshot(), ComponentPhase::Cancelling));
+    assert!(matches!(job.snapshot().0, ComponentPhase::Cancelling));
 }

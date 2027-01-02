@@ -4,11 +4,9 @@ use anyhow::{Context, ensure};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::{Read, Seek},
+    io::{Read, Seek, Write},
     path::{Path, PathBuf},
-    time::Duration,
 };
-use tokio::io::AsyncWriteExt;
 
 fn destination(key: &str, name: &str, asset: &Asset) -> Option<PathBuf> {
     let base = name.rsplit('/').next()?;
@@ -78,6 +76,8 @@ pub(super) fn extract(
 ) -> anyhow::Result<()> {
     let mut archive = zip::ZipArchive::new(source)?;
     let mut found = 0;
+    let mut inventory = Inventory::new();
+    let mut buffer = vec![0; 256 * 1024];
     let mut budget = 4u64 << 30;
     for i in 0..archive.len() {
         job.check()?;
@@ -85,7 +85,7 @@ pub(super) fn extract(
         if file.is_dir() {
             continue;
         }
-        let name = file.name()?;
+        let name = file.name()?.into_owned();
         ensure!(
             file.is_file()
                 && file.enclosed_name().is_some()
@@ -98,57 +98,97 @@ pub(super) fn extract(
         budget = budget.checked_sub(file.size()).context("expanded size")?;
         let target = root.join(relative);
         fs::create_dir_all(target.parent().context("path")?)?;
-        let mut out = fs::File::create_new(target)?;
-        let size = file.size();
-        let mut remaining = size;
+        let mut out = fs::File::create_new(&target)?;
+        let mut digest = Sha256::new();
+        let mut remaining = file.size();
         while remaining > 0 {
             job.check()?;
-            let n = remaining.min(4 << 20);
-            ensure!(std::io::copy(&mut file.by_ref().take(n), &mut out)? == n);
-            remaining -= n;
+            let n = remaining.min(buffer.len() as u64) as usize;
+            file.read_exact(&mut buffer[..n])?;
+            out.write_all(&buffer[..n])?;
+            digest.update(&buffer[..n]);
+            remaining -= n as u64;
         }
         ensure!(file.read(&mut [0])? == 0);
+        if !asset.sha256.is_empty() {
+            inventory.insert(name, format!("{:x}", digest.finalize()));
+        }
         found += 1;
     }
     ensure!(verified_workers(root, asset));
     ensure!(found > 0 && (asset.files.is_empty() || found == asset.files.len()));
+    if !inventory.is_empty() {
+        fs::create_dir_all(root.join("receipts"))?;
+        fs::write(receipt(root, asset), serde_json::to_vec(&inventory)?)?;
+    }
     Ok(())
 }
 
-pub(super) async fn fetch(key: &str, asset: &Asset, root: &Path, job: &Job) -> anyhow::Result<()> {
-    use rig_reqwest::reqwest;
-    let client = reqwest::Client::builder()
-        .https_only(true)
-        .connect_timeout(Duration::from_secs(20))
-        .read_timeout(Duration::from_secs(60))
-        .build()?;
-    let mut response = tokio::select! {
-        _ = job.cancel.cancelled() => anyhow::bail!("cancelled"),
-        response = client.get(&asset.url).send() => response?.error_for_status()?,
-    };
-    ensure!(response.content_length().is_none_or(|n| n == asset.bytes));
-    let mut file = tokio::fs::File::from_std(tempfile::tempfile_in(root)?);
+type Inventory = std::collections::BTreeMap<String, String>;
+
+fn receipt(root: &Path, asset: &Asset) -> PathBuf {
+    root.join("receipts").join(&asset.sha256)
+}
+
+fn file_digest(path: &Path, job: &Job) -> anyhow::Result<String> {
+    let mut file = fs::File::open(path)?;
     let mut digest = Sha256::new();
-    let mut size = 0;
-    while let Some(chunk) = tokio::select! {
-        _ = job.cancel.cancelled() => anyhow::bail!("cancelled"),
-        chunk = response.chunk() => chunk?,
-    } {
-        size += chunk.len() as u64;
-        ensure!(size <= asset.bytes);
-        digest.update(&chunk);
-        file.write_all(&chunk).await?;
-        job.advance(chunk.len() as u64);
+    loop {
+        job.check()?;
+        if std::io::copy(&mut Read::by_ref(&mut file).take(4 << 20), &mut digest)? == 0 {
+            break;
+        }
     }
-    ensure!(
-        size == asset.bytes && format!("{:x}", digest.finalize()) == asset.sha256,
-        "archive integrity"
-    );
-    job.set(super::ComponentPhase::Unpacking);
-    file.flush().await?;
-    let file = file.into_std().await;
-    let (key, asset, root, job) = (key.to_owned(), asset.clone(), root.to_owned(), job.clone());
-    tauri::async_runtime::spawn_blocking(move || extract(&key, &asset, file, &root, &job)).await?
+    Ok(format!("{:x}", digest.finalize()))
+}
+
+// Reuse the installed payload only when the archive pin is unchanged. Never
+// follow paths from a local receipt without reapplying the archive allowlist.
+pub(super) fn reuse(
+    key: &str,
+    asset: &Asset,
+    source: &Path,
+    stage: &Path,
+    job: &Job,
+) -> anyhow::Result<bool> {
+    let receipt_file = receipt(source, asset);
+    if !receipt_file.is_file() {
+        return Ok(false);
+    }
+    let sources = (|| -> anyhow::Result<Vec<_>> {
+        let inventory: Inventory = serde_json::from_slice(&fs::read(&receipt_file)?)?;
+        ensure!(!inventory.is_empty());
+        let mut paths = vec![];
+        for (name, expected) in inventory {
+            ensure!(
+                !name.contains([':', '\\'])
+                    && !name.split('/').any(|s| matches!(s, "" | "." | ".."))
+            );
+            let relative = destination(key, &name, asset).context("unrecognized entry")?;
+            let from = source.join(&relative);
+            ensure!(fs::symlink_metadata(&from)?.is_file() && file_digest(&from, job)? == expected);
+            paths.push((from, stage.join(relative), expected));
+        }
+        Ok(paths)
+    })();
+    let Ok(paths) = sources else {
+        job.check()?;
+        return Ok(false);
+    };
+    let dir = stage.join("receipts");
+    fs::create_dir_all(&dir)?;
+    // Validate all sources before writing. Copy failures must abort staging.
+    for (from, to, expected) in paths {
+        job.check()?;
+        fs::create_dir_all(to.parent().context("path")?)?;
+        let mut out = fs::File::create_new(&to)?;
+        std::io::copy(&mut fs::File::open(from)?, &mut out)?;
+        drop(out);
+        ensure!(file_digest(&to, job)? == expected);
+    }
+    ensure!(verified_workers(stage, asset));
+    fs::copy(receipt_file, receipt(stage, asset))?;
+    Ok(true)
 }
 
 #[cfg(test)]
@@ -187,6 +227,41 @@ mod tests {
                 expected
             );
         }
+    }
+
+    #[test]
+    fn incremental_reuse_rechecks_every_file_before_copying() {
+        let old = tempfile::tempdir().unwrap();
+        let next = tempfile::tempdir().unwrap();
+        let pin = Asset {
+            url: String::new(),
+            bytes: 6,
+            sha256: "a".repeat(64),
+            files: Default::default(),
+        };
+        fs::create_dir(old.path().join("bin")).unwrap();
+        fs::create_dir(old.path().join("receipts")).unwrap();
+        let file = old.path().join("bin/cudart64_13.dll");
+        fs::write(&file, b"valid").unwrap();
+        let job = Job::default();
+        let files = Inventory::from([(
+            "cuda/bin/cudart64_13.dll".into(),
+            file_digest(&file, &job).unwrap(),
+        )]);
+        let record = receipt(old.path(), &pin);
+        fs::write(&record, serde_json::to_vec(&files).unwrap()).unwrap();
+        let check = || reuse("cuda_cudart", &pin, old.path(), next.path(), &job).unwrap();
+        fs::write(&file, b"wrong").unwrap();
+        assert!(!check());
+        assert!(!next.path().join("bin").exists());
+        fs::write(&file, b"valid").unwrap();
+        assert!(check());
+        assert_eq!(
+            fs::read(next.path().join("bin/cudart64_13.dll")).unwrap(),
+            b"valid"
+        );
+        fs::write(record, b"{}").unwrap();
+        assert!(!check());
     }
 
     #[test]

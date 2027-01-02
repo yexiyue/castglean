@@ -106,6 +106,7 @@ pub(crate) struct ComponentOffer {
     kind: Accelerator,
     state: ComponentState,
     system: bool,
+    uncertain: bool,
     #[specta(type=f64)]
     worker_bytes: u64,
     #[specta(type=f64)]
@@ -114,6 +115,7 @@ pub(crate) struct ComponentOffer {
 
 pub(super) struct Plan {
     pub(super) kind: Accelerator,
+    pub(super) uncertain: bool,
     pub(super) key: String,
     pub(super) worker: &'static Asset,
     pub(super) archives: &'static [&'static str],
@@ -175,6 +177,7 @@ pub(super) async fn plans(app: &tauri::AppHandle) -> Vec<Plan> {
                 {
                     result.push(Plan {
                         kind,
+                        uncertain: false,
                         worker,
                         key,
                         archives,
@@ -188,13 +191,15 @@ pub(super) async fn plans(app: &tauri::AppHandle) -> Vec<Plan> {
                 add(Cudnn, &["cudnn"]);
             }
         }
+        let discrete = super::adapter::discrete_amd();
         if let Some(worker) = workers().get("rocm")
             && runtimes().contains_key("core")
             && runtimes().contains_key("libraries")
-            && amd_display()
+            && discrete.unwrap_or_else(amd_display)
         {
             result.push(Plan {
                 kind: Rocm,
+                uncertain: discrete.is_none(),
                 worker,
                 key: Rocm.key(""),
                 archives: &["core", "libraries"],
@@ -286,6 +291,7 @@ pub(crate) async fn offers(
                 kind,
                 state,
                 system,
+                uncertain: plan.is_some_and(|p| p.uncertain),
                 worker_bytes: plan.map_or(0, |p| p.worker.bytes),
                 bytes: plan.map_or(0, Plan::bytes),
             })

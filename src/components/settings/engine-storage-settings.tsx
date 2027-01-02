@@ -1,6 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
+import { ComponentCacheSettings } from "@/components/models/component-cache";
 import { OpenModelCacheButton } from "@/components/models/open-model-cache-button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -195,6 +196,7 @@ export function EngineStorageSettings({
             )}
           </Button>
         </Field>
+        <ComponentCacheSettings disabled={disabled} />
       </FieldGroup>
       {restartPending && (
         <Alert>

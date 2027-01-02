@@ -14,14 +14,14 @@ pub(crate) struct DownloadMetrics {
 }
 
 /// Five-second byte-progress window, with one-second warm-up and idle expiry.
-struct RateEstimator {
+pub(super) struct RateEstimator {
     samples: std::collections::VecDeque<(Duration, u64)>,
     origin: Option<Duration>,
     last_bytes: u64,
     last_change: Duration,
 }
 impl RateEstimator {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             samples: [(Duration::ZERO, 0)].into(),
             origin: None,
@@ -29,7 +29,7 @@ impl RateEstimator {
             last_change: Duration::ZERO,
         }
     }
-    fn sample(&mut self, now: Duration, downloaded: u64) -> DownloadMetrics {
+    pub(super) fn sample(&mut self, now: Duration, downloaded: u64) -> DownloadMetrics {
         let now = now.saturating_sub(*self.origin.get_or_insert(now));
         let downloaded = downloaded.max(self.last_bytes);
         if downloaded > self.last_bytes {

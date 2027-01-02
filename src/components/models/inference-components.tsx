@@ -1,18 +1,51 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useEffect, useEffectEvent, useState } from "react";
-import { DownloadIcon, SquareIcon } from "@/components/icons";
+import {
+  DownloadIcon,
+  PauseIcon,
+  RefreshCwIcon,
+  SquareIcon,
+} from "@/components/icons";
 import { TaskProgress } from "@/components/task-progress";
 import { Button } from "@/components/ui/button";
 import { StatusIndicator } from "@/components/ui/status-indicator";
-import {
-  type Accelerator,
-  type ComponentOffer,
-  type ComponentProgress,
-  commands,
+import type {
+  Accelerator,
+  ComponentOffer,
+  ComponentProgress,
 } from "@/lib/bindings";
 import { formatBytes } from "@/lib/models";
+import { CacheClear, componentNames as labels } from "./component-cache";
+import { useComponentTask } from "./use-component-task";
 
-const labels = { cuda: "CUDA", cudnn: "cuDNN", rocm: "ROCm" };
+function ComponentFailure({ reason }: { reason: string }) {
+  switch (reason) {
+    case "paused":
+    case "cancelled":
+      return null;
+    case "driver":
+      return <Trans>显卡驱动未就绪，请安装或更新驱动后重新检测。</Trans>;
+    case "no_adapter":
+      return <Trans>未检测到可用的 AMD 独显。请检查设备和驱动。</Trans>;
+    case "unsupported_arch":
+      return <Trans>此版本不支持当前显卡架构，可继续使用其他推理设备。</Trans>;
+    case "runtime":
+      return <Trans>运行库未能加载，请检查显卡驱动后重新检测。</Trans>;
+    case "timeout":
+      return <Trans>设备检测超时，请稍后重新检测。</Trans>;
+    case "probe":
+    case "unsupported":
+      return <Trans>自检未通过，请检查显卡和驱动。原有设置已保留。</Trans>;
+    case "download":
+      return <Trans>下载中断，请检查网络后重试。</Trans>;
+    case "integrity":
+      return <Trans>文件校验失败，仅需重下损坏的文件。</Trans>;
+    case "unpack":
+    case "storage":
+      return <Trans>无法写入或解压组件，请检查磁盘空间和目录权限。</Trans>;
+    default:
+      return <Trans>组件操作失败，请在合成结束后重试。</Trans>;
+  }
+}
 
 function componentPurpose(kind: Accelerator) {
   switch (kind) {
@@ -41,11 +74,18 @@ function ComponentMeter({ progress }: { progress: ComponentProgress | null }) {
         label={label}
         current={received}
         total={total}
+        detail={
+          progress?.bytes_per_second
+            ? `${formatBytes(progress.bytes_per_second)}/s`
+            : null
+        }
         unit="bytes"
       />
     );
   }
   const labels = {
+    verifying: t`正在校验文件…`,
+    pausing: t`正在暂停…`,
     preparing: t`正在准备…`,
     checking: t`正在检测运行环境…`,
     unpacking: t`正在解压…`,
@@ -60,7 +100,7 @@ function downloadSize(offer: ComponentOffer) {
   if (!offer.bytes || offer.state === "ready" || offer.state === "unavailable")
     return null;
   const size = formatBytes(offer.bytes);
-  if (offer.kind === "rocm" || !offer.worker_bytes)
+  if (offer.state !== "missing" || offer.kind === "rocm" || !offer.worker_bytes)
     return <Trans>最多下载 {size}</Trans>;
   const program = formatBytes(offer.worker_bytes);
   const runtime = formatBytes(offer.bytes - offer.worker_bytes);
@@ -69,6 +109,39 @@ function downloadSize(offer: ComponentOffer) {
       程序 {program}，系统运行库不可用时另需 {runtime}
     </Trans>
   );
+}
+
+function componentAction(
+  { kind, state, bytes }: ComponentOffer,
+  reason: string | null | undefined,
+  cached: boolean,
+  retry: boolean,
+) {
+  if (!bytes || state === "ready" || state === "unavailable") return null;
+  const name = labels[kind];
+  switch (reason) {
+    case "unsupported_arch":
+      return null;
+    case "probe":
+    case "runtime":
+    case "driver":
+    case "no_adapter":
+    case "timeout":
+      return { check: true, label: <Trans>重新检测 {name}</Trans> };
+  }
+  if (
+    cached &&
+    (!reason ||
+      reason === "paused" ||
+      reason === "cancelled" ||
+      reason === "download")
+  ) {
+    return { check: false, label: <Trans>继续下载</Trans> };
+  }
+  if (retry || cached) return { check: false, label: <Trans>重试</Trans> };
+  if (state === "update") return { check: false, label: <Trans>更新</Trans> };
+  if (state === "repair") return { check: false, label: <Trans>修复</Trans> };
+  return { check: false, label: <Trans>下载 {name}</Trans> };
 }
 
 export function InferenceComponents({
@@ -82,81 +155,43 @@ export function InferenceComponents({
   refresh: () => Promise<void>;
   disabled: boolean;
 }) {
-  const { t } = useLingui();
-  const [progress, setProgress] = useState<ComponentProgress | null>(null);
-  const [active, setActive] = useState<Accelerator | null>(null);
-  const [confirm, setConfirm] = useState<Accelerator | null>(null);
-  const [error, setError] = useState<{
-    kind: Accelerator;
-    message: string;
-    retry?: boolean;
-  }>();
-  const current = active ?? progress?.kind;
-  const blocked = disabled || !!current;
-  const changing = !!current;
-  useEffect(() => {
-    onChanging(changing);
-    return () => onChanging(false);
-  }, [changing, onChanging]);
-  const onFinished = useEffectEvent(refresh);
-  useEffect(() => {
-    let observed = false;
-    let alive = true;
-    let timer: number;
-    const read = async () => {
-      try {
-        const next = await commands.componentProgress(false);
-        if (!alive) return;
-        if (!next && observed && !active) await onFinished();
-        if (!alive) return;
-        observed = !!next;
-        if (next || !active) setProgress(next);
-        if (next || active) timer = window.setTimeout(read, 600);
-      } catch {
-        if (alive && (observed || active))
-          timer = window.setTimeout(read, 1500);
-      }
-    };
-    void read();
-    return () => {
-      alive = false;
-      window.clearTimeout(timer);
-    };
-  }, [active]);
-  const change = async (kind: Accelerator, remove: boolean) => {
-    setActive(kind);
-    if (remove)
-      setProgress({ kind, phase: { kind: "removing" }, cancellable: false });
-    setConfirm(null);
-    setError(undefined);
-    try {
-      await commands.manageComponent(kind, remove);
-      await refresh();
-    } catch (reason) {
-      if (reason !== "cancelled")
-        setError({
-          kind,
-          retry: !remove,
-          message:
-            reason === "probe" || reason === "unsupported"
-              ? t`自检未通过，请检查显卡和驱动。原有设置已保留。`
-              : reason === "download"
-                ? t`下载或校验失败，请检查网络和磁盘空间后重试。`
-                : t`组件操作失败，请在合成结束后重试。`,
-        });
-    } finally {
-      setProgress(null);
-      setActive(null);
-    }
-  };
+  const {
+    cache,
+    progress,
+    confirm,
+    setConfirm,
+    error,
+    current,
+    blocked: busy,
+    change,
+    stop,
+    clear,
+  } = useComponentTask(refresh, onChanging);
+  const blocked = busy || disabled;
   return (
     <div className="divide-y border-t">
+      {cache.issue && (
+        <p role="alert" className="text-xs text-destructive">
+          <Trans>无法操作下载缓存，请等待组件任务结束后重试。</Trans>
+        </p>
+      )}
       {offers.map((offer) => {
-        const { kind, bytes, state } = offer;
+        const { kind, state } = offer;
         const installed = state !== "missing";
         const size = downloadSize(offer);
         const failure = error?.kind === kind ? error : null;
         const name = labels[kind];
+        const saved = cache.entries.find((item) => item.kind === kind);
+        const reason =
+          failure?.reason ?? (state === "ready" ? null : saved?.status);
+        const stopped = reason === "paused" || reason === "cancelled";
+        const action = componentAction(
+          offer,
+          reason,
+          !!saved,
+          !!failure?.retry && !stopped,
+        );
+        const retained = formatBytes(saved?.bytes);
 
         const working = current === kind;
         const removing = confirm === kind;
@@ -187,7 +222,20 @@ export function InferenceComponents({
                         · <Trans>使用系统运行库</Trans>
                       </>
                     )}
-                    {!working && size && <> · {size}</>}
+                    {!working && saved && (
+                      <>
+                        {" "}
+                        · <Trans>已缓存 {retained}</Trans>
+                      </>
+                    )}
+                    {!working && !saved && size && <> · {size}</>}
+                    {offer.uncertain && state !== "ready" && (
+                      <>
+                        {" "}
+                        ·{" "}
+                        <Trans>无法确认是否为独显，下载后将进一步检测。</Trans>
+                      </>
+                    )}
                   </>
                 )}
               </p>
@@ -195,25 +243,28 @@ export function InferenceComponents({
             <div className="flex flex-wrap items-center gap-2">
               {working ? (
                 progress?.cancellable && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() =>
-                      void commands
-                        .componentProgress(true)
-                        .then(setProgress)
-                        .catch(() =>
-                          setError({
-                            kind,
-                            message: t`操作失败，请重新检测。`,
-                          }),
-                        )
-                    }
-                  >
-                    <SquareIcon data-icon="inline-start" />
-                    <Trans>取消</Trans>
-                  </Button>
+                  <>
+                    {progress.phase.kind === "download" && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void stop(kind, true)}
+                      >
+                        <PauseIcon data-icon="inline-start" />
+                        <Trans>暂停</Trans>
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => void stop(kind, false)}
+                    >
+                      <SquareIcon data-icon="inline-start" />
+                      <Trans>取消</Trans>
+                    </Button>
+                  </>
                 )
               ) : removing ? (
                 <>
@@ -239,6 +290,22 @@ export function InferenceComponents({
                 </>
               ) : (
                 <>
+                  {saved && stopped && (
+                    <StatusIndicator tone="warning">
+                      {reason === "paused" ? (
+                        <Trans>已暂停</Trans>
+                      ) : (
+                        <Trans>已取消</Trans>
+                      )}
+                    </StatusIndicator>
+                  )}
+                  {saved && (
+                    <CacheClear
+                      kind={kind}
+                      disabled={blocked}
+                      onClear={() => clear(kind)}
+                    />
+                  )}
                   {state === "ready" && (
                     <StatusIndicator tone="success">
                       <Trans>已就绪</Trans>
@@ -265,35 +332,34 @@ export function InferenceComponents({
                       <Trans>移除</Trans>
                     </Button>
                   )}
-                  {(bytes ?? 0) > 0 &&
-                    state !== "ready" &&
-                    state !== "unavailable" && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={blocked}
-                        onClick={() => void change(kind, false)}
-                      >
+                  {action && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={blocked}
+                      onClick={() => void change(kind, false)}
+                    >
+                      {action.check ? (
+                        <RefreshCwIcon data-icon="inline-start" />
+                      ) : (
                         <DownloadIcon data-icon="inline-start" />
-                        {failure?.retry ? (
-                          <Trans>重试</Trans>
-                        ) : state === "update" ? (
-                          <Trans>更新</Trans>
-                        ) : installed ? (
-                          <Trans>修复</Trans>
-                        ) : (
-                          <Trans>下载 {name}</Trans>
-                        )}
-                      </Button>
-                    )}
+                      )}
+                      {action.label}
+                    </Button>
+                  )}
                 </>
               )}
             </div>
             {working && <ComponentMeter progress={progress} />}
-            {failure && (
+            {saved && action?.check && !working && !removing && (
+              <p className="w-full text-xs text-muted-foreground">
+                <Trans>重新检测会复用校验通过的文件，仅补齐缺失部分。</Trans>
+              </p>
+            )}
+            {reason && !stopped && !working && !removing && (
               <p role="alert" className="w-full text-xs text-destructive">
-                {failure.message}
+                <ComponentFailure reason={reason} />
               </p>
             )}
           </div>

@@ -1091,25 +1091,41 @@ if (params.get("fixture") === "desktop") {
     if (command === "agent_sessions") return { sessions: [], before: null };
     if (command === "desktop_platform") return params.get("platform") === "windows" ? "windows" : "macos";
     if (command === "plugin:opener|open_url") return null;
+    if (command === "component_cache") {
+      if (args.clear) window.fixture.cachedComponent = null;
+      const cache = window.fixture.cachedComponent === undefined && params.has("gpuCache")
+        ? { kind: "rocm", bytes: 975145761, status: params.get("gpuCache") }
+        : window.fixture.cachedComponent;
+      return cache ? [cache] : [];
+    }
     if (command === "component_progress") {
-      if (args.cancel) window.fixture.cancelComponent?.();
+      if (args.cancel) window.fixture.cancelComponent?.(args.pause);
       return window.fixture.componentProgress ?? null;
     }
     if (command === "manage_component") {
-      if (window.fixture.componentError) throw window.fixture.componentError;
+      if (window.fixture.componentError) {
+        if (window.fixture.componentError === "probe") {
+          window.fixture.cachedComponent = {kind: args.kind, bytes: 975145761, status: "probe"};
+        }
+        throw window.fixture.componentError;
+      }
       if (params.has("slow")) {
         window.fixture.componentProgress = {
           kind: args.kind,
-          phase: {kind: "download",part:{kind:"program"},received:1200000,total:48826449},
+          phase: { kind: "download", part: { kind: "program" }, received: 1200000, total: 48826449 },
+          bytes_per_second: 2500000,
           cancellable: true,
         };
         return new Promise((_, reject) => {
-          window.fixture.cancelComponent = () => {
+          window.fixture.cancelComponent = (pause) => {
+            const status = pause ? "paused" : "cancelled";
+            window.fixture.cachedComponent = {kind: args.kind, bytes: 1200000, status};
             window.fixture.componentProgress = null;
-            reject("cancelled");
+            reject(status);
           };
         });
       }
+      window.fixture.cachedComponent = null;
       window.fixture.componentInstalled = !args.remove;
       if (args.kind === "rocm")
         window.fixture.rocmStatus = args.remove ? "unsupported" : "enabled";
@@ -1146,6 +1162,7 @@ if (params.get("fixture") === "desktop") {
         ? [
             {
               kind: "rocm",
+              uncertain: params.has("uncertain"),
               state: params.has("outdated") && window.fixture.componentInstalled == null
                 ? "update"
                 : rocm === "enabled" ? "ready" : window.fixture.componentInstalled ? "repair" : "missing",

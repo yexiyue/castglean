@@ -121,8 +121,22 @@ pub(super) async fn select(bin: &std::path::Path) -> anyhow::Result<(usize, u64,
         .current_dir(binary.parent().context("invalid worker path")?)
         .arg("--select")
         .kill_on_drop(true);
-    let output = tokio::time::timeout(std::time::Duration::from_secs(20), cmd.output()).await??;
-    ensure!(output.status.success());
+    use super::components::install::Stage;
+    let output = tokio::time::timeout(std::time::Duration::from_secs(20), cmd.output())
+        .await
+        .context(Stage("timeout"))?
+        .context(Stage("runtime"))?;
+    if !output.status.success() {
+        let reason = match output.status.code() {
+            Some(20) => "no_adapter",
+            Some(21) => "driver",
+            Some(22) => "unsupported_arch",
+            Some(23) => "runtime",
+            Some(c) if matches!(c as u32, 0xc0000135 | 0xc0000139 | 0xc000007b) => "runtime",
+            _ => "probe",
+        };
+        anyhow::bail!(Stage(reason));
+    }
     let (index, rest) = std::str::from_utf8(&output.stdout)?
         .trim()
         .split_once(' ')

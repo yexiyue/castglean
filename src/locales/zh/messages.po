@@ -1111,6 +1111,7 @@ msgstr "下载（{0}）"
 msgid "下载中"
 msgstr "下载中"
 
+#: src/components/models/inference-components.tsx
 #: src/components/settings/desktop-update-settings.tsx
 msgid "下载中断，请检查网络后重试。"
 msgstr "下载中断，请检查网络后重试。"
@@ -1163,8 +1164,8 @@ msgid "下载并检查（{0}）"
 msgstr "下载并检查（{0}）"
 
 #: src/components/models/inference-components.tsx
-msgid "下载或校验失败，请检查网络和磁盘空间后重试。"
-msgstr "下载或校验失败，请检查网络和磁盘空间后重试。"
+#~ msgid "下载或校验失败，请检查网络和磁盘空间后重试。"
+#~ msgstr "下载或校验失败，请检查网络和磁盘空间后重试。"
 
 #: src/components/models/inference-components.tsx
 msgid "下载推理程序"
@@ -1211,6 +1212,10 @@ msgstr "下载策略"
 #: src/components/voices/official-catalog-dialog.tsx
 msgid "下载筛选结果（{0}）"
 msgstr "下载筛选结果（{0}）"
+
+#: src/components/models/component-cache.tsx
+msgid "下载缓存保留 7 天。清除后需要重新下载，不影响已安装组件。"
+msgstr "下载缓存保留 7 天。清除后需要重新下载，不影响已安装组件。"
 
 #: src/components/models/inference-components.tsx
 msgid "下载设备数据"
@@ -3980,6 +3985,7 @@ msgstr "发送补充"
 #: src/components/assistant-ui/thread/message-queue.tsx
 #: src/components/assistant-ui/tools/casting-approval.tsx
 #: src/components/assistant-ui/tools/result-surfaces/split-result.tsx
+#: src/components/models/component-cache.tsx
 #: src/components/models/inference-components.tsx
 #: src/components/models/inline-model-prompt.tsx
 #: src/components/models/model-preparation-dialog.tsx
@@ -5999,6 +6005,7 @@ msgstr "已剔除条目（{count}）"
 #. 音色传输任务已经停止
 #: src/components/assistant-ui/elements/todo-list.tsx
 #: src/components/assistant-ui/thread/session-plan.tsx
+#: src/components/models/inference-components.tsx
 #: src/components/voices/listen/status.tsx
 #: src/components/voices/studio-job-feedback.tsx
 #: src/components/voices/voice-transfer-feedback.tsx
@@ -6302,6 +6309,7 @@ msgstr "已是最新版本"
 #~ msgstr "已是最新版本。"
 
 #. 下载已停止，断点保留，可手动继续
+#: src/components/models/inference-components.tsx
 #: src/components/projects/chapter-audio-track.tsx
 #: src/components/projects/chapter-directory.tsx
 #: src/components/ui/progress.tsx
@@ -6435,6 +6443,10 @@ msgstr "已结合录音分析与 AI 生成描述，可按听感微调。"
 #: src/components/assistant-ui/thread/subagent-panel.tsx
 msgid "已结束"
 msgstr "已结束"
+
+#: src/components/models/inference-components.tsx
+msgid "已缓存 {retained}"
+msgstr "已缓存 {retained}"
 
 #: src/components/assistant-ui/input/context-usage.tsx
 msgid "已缓存输入"
@@ -8556,7 +8568,6 @@ msgid "操作失败，请检查章节与朗读设置后重试"
 msgstr "操作失败，请检查章节与朗读设置后重试"
 
 #: src/components/models/acceleration-control.tsx
-#: src/components/models/inference-components.tsx
 msgid "操作失败，请重新检测。"
 msgstr "操作失败，请重新检测。"
 
@@ -8878,6 +8889,10 @@ msgstr "文件已导入，无法刷新工程。请重新读取工程。"
 #~ msgid "文件损坏或格式不支持"
 #~ msgstr "文件损坏或格式不支持"
 
+#: src/components/models/inference-components.tsx
+msgid "文件校验失败，仅需重下损坏的文件。"
+msgstr "文件校验失败，仅需重下损坏的文件。"
+
 #: src/components/voices/voice-creation-page.tsx
 #: src/components/voices/voice-library.tsx
 #: src/lib/voice-origin.ts
@@ -9148,6 +9163,10 @@ msgstr "无法保存更新，请检查磁盘空间和写入权限。"
 msgid "无法保存本机会话，消息未发送。请检查存储权限。"
 msgstr "无法保存本机会话，消息未发送。请检查存储权限。"
 
+#: src/components/models/inference-components.tsx
+msgid "无法写入或解压组件，请检查磁盘空间和目录权限。"
+msgstr "无法写入或解压组件，请检查磁盘空间和目录权限。"
+
 #: src/components/models/model-resource-feedback.tsx
 msgid "无法写入模型目录"
 msgstr "无法写入模型目录"
@@ -9237,6 +9256,11 @@ msgstr "无法推荐试听模型，请手动选择。"
 #~ msgid "无法播放这段音频，请重新选择试听。"
 #~ msgstr "无法播放这段音频，请重新选择试听。"
 
+#: src/components/models/component-cache.tsx
+#: src/components/models/inference-components.tsx
+msgid "无法操作下载缓存，请等待组件任务结束后重试。"
+msgstr "无法操作下载缓存，请等待组件任务结束后重试。"
+
 #: src/components/projects/project-workspace.tsx
 msgid "无法更新工程状态，已有内容保留。请重新读取后继续编辑。"
 msgstr "无法更新工程状态，已有内容保留。请重新读取后继续编辑。"
@@ -9261,6 +9285,10 @@ msgstr "无法检查模型，请重试。"
 #: src/components/projects/chapter-generation-check.tsx
 msgid "无法检查生成条件"
 msgstr "无法检查生成条件"
+
+#: src/components/models/inference-components.tsx
+msgid "无法确认是否为独显，下载后将进一步检测。"
+msgstr "无法确认是否为独显，下载后将进一步检测。"
 
 #: src/components/voices/reference-versions-state.tsx
 msgid "无法确认更改是否保存。请重新读取核对，或重试本次操作。"
@@ -9575,6 +9603,10 @@ msgstr "时间"
 #~ msgid "时间轴缩放"
 #~ msgstr "时间轴缩放"
 
+#: src/components/models/inference-components.tsx
+msgid "显卡驱动未就绪，请安装或更新驱动后重新检测。"
+msgstr "显卡驱动未就绪，请安装或更新驱动后重新检测。"
+
 #: src/components/projects/chapter-directory.tsx
 msgid "显示全部章节"
 msgstr "显示全部章节"
@@ -9671,6 +9703,7 @@ msgstr "暂不应用"
 
 #. 试听播放器暂停按钮
 #. 试听播放器暂停按钮
+#: src/components/models/inference-components.tsx
 #: src/components/models/inline-model-prompt.tsx
 #: src/components/onboarding/setup-model-row.tsx
 #: src/components/projects/chapter-transport.tsx
@@ -10298,6 +10331,10 @@ msgstr "未标注，按默认语气朗读。"
 #: src/components/models/download-strategy-editor.tsx
 msgid "未检测"
 msgstr "未检测"
+
+#: src/components/models/inference-components.tsx
+msgid "未检测到可用的 AMD 独显。请检查设备和驱动。"
+msgstr "未检测到可用的 AMD 独显。请检查设备和驱动。"
 
 #: src/components/voices/reference-clip-editor.tsx
 msgid "未检测到有效声音"
@@ -12086,6 +12123,10 @@ msgstr "正在整理选角建议"
 msgid "正在断句"
 msgstr "正在断句"
 
+#: src/components/models/inference-components.tsx
+msgid "正在暂停…"
+msgstr "正在暂停…"
+
 #: src/components/voices/library-voice-editor.tsx
 msgid "正在更新…"
 msgstr "正在更新…"
@@ -12107,6 +12148,10 @@ msgstr "正在查看当前版本"
 #: src/lib/listening-status.ts
 msgid "正在标注"
 msgstr "正在标注"
+
+#: src/components/models/inference-components.tsx
+msgid "正在校验文件…"
+msgstr "正在校验文件…"
 
 #: src/components/projects/character-voice-picker.tsx
 msgid "正在校验模型资源…"
@@ -12558,6 +12603,10 @@ msgstr "此模型尚未就绪"
 #: src/components/projects/character-voice-picker.tsx
 msgid "此模型没有可用的试听设备。"
 msgstr "此模型没有可用的试听设备。"
+
+#: src/components/models/inference-components.tsx
+msgid "此版本不支持当前显卡架构，可继续使用其他推理设备。"
+msgstr "此版本不支持当前显卡架构，可继续使用其他推理设备。"
 
 #: src/components/projects/chapter-audio-controls.tsx
 msgid "此版本与当前归属或声音不一致，无法采用"
@@ -13141,6 +13190,10 @@ msgstr "清除映射"
 #: src/components/voices/voice-library.tsx
 msgid "清除筛选"
 msgstr "清除筛选"
+
+#: src/components/models/component-cache.tsx
+msgid "清除缓存"
+msgstr "清除缓存"
 
 #: src/components/voices/listen-studio.tsx
 msgid "清除草稿"
@@ -13853,6 +13906,11 @@ msgstr "确认添加"
 msgid "确认清空"
 msgstr "确认清空"
 
+#. placeholder {0}: componentNames[kind]
+#: src/components/models/component-cache.tsx
+msgid "确认清除 {0} 下载缓存"
+msgstr "确认清除 {0} 下载缓存"
+
 #: src/components/voices/listen-save.tsx
 msgid "确认清除草稿"
 msgstr "确认清除草稿"
@@ -14510,6 +14568,7 @@ msgstr "继续"
 #~ msgstr "继续上次的导入，完成后就能开始听。"
 
 #. 从保存的下载断点恢复任务
+#: src/components/models/inference-components.tsx
 #: src/components/models/inline-model-prompt.tsx
 #: src/components/models/prepare-actions.tsx
 #: src/components/onboarding/setup-model-row.tsx
@@ -15158,6 +15217,10 @@ msgstr "设备"
 #: src/components/voices/listen/status.tsx
 msgid "设备已断开或输出发生变化，请重新选择。"
 msgstr "设备已断开或输出发生变化，请重新选择。"
+
+#: src/components/models/inference-components.tsx
+msgid "设备检测超时，请稍后重新检测。"
+msgstr "设备检测超时，请稍后重新检测。"
 
 #. 打开应用设置
 #: src/components/app-header-actions.tsx
@@ -16573,6 +16636,10 @@ msgstr "边界变化可能使相关分析失效；历史与人工记录保留，
 msgid "运行中"
 msgstr "运行中"
 
+#: src/components/models/inference-components.tsx
+msgid "运行库未能加载，请检查显卡驱动后重新检测。"
+msgstr "运行库未能加载，请检查显卡驱动后重新检测。"
+
 #. 模型在本机还是远端运行
 #: src/components/models/model-properties.tsx
 #~ msgid "运行方式"
@@ -17595,6 +17662,14 @@ msgstr "重新检查设备"
 msgid "重新检测"
 msgstr "重新检测"
 
+#: src/components/models/inference-components.tsx
+msgid "重新检测 {name}"
+msgstr "重新检测 {name}"
+
+#: src/components/models/inference-components.tsx
+msgid "重新检测会复用校验通过的文件，仅补齐缺失部分。"
+msgstr "重新检测会复用校验通过的文件，仅补齐缺失部分。"
+
 #: src/components/onboarding/setup-wizard.tsx
 #~ msgid "重新检测设备"
 #~ msgstr "重新检测设备"
@@ -17629,6 +17704,7 @@ msgstr "重新识别"
 #: src/components/assistant-ui/tools/result-surfaces/casting-result.tsx
 #: src/components/assistant-ui/tools/result-surfaces/split-result.tsx
 #: src/components/desktop-shell.tsx
+#: src/components/models/component-cache.tsx
 #: src/components/models/model-preparation-dialog.tsx
 #: src/components/projects/chapter-audio-controls.tsx
 #: src/components/projects/chapter-group-voice-panel.tsx

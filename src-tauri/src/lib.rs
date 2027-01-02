@@ -172,6 +172,7 @@ desktop_commands![
     chapter_audio::commands::chapter_audio_recent_tasks,
     chapter_audio::commands::chapter_audio_cancel,
     engine::acceleration::inference_acceleration,
+    engine::components::cache::component_cache,
     engine::components::manage_component,
     engine::components::component_progress,
     voice_binding::commands::voice_binding_bindings,
@@ -478,6 +479,7 @@ pub fn run() {
                     return Ok(());
                 }
             };
+            engine::components::cache::expire(handle);
             if let Err(error) = stage(handle, "database", database::init) {
                 if let Some(unsupported) = error.downcast_ref::<database::UnsupportedSchema>() {
                     desktop_window::database_incompatible(handle, owner, unsupported.version);
