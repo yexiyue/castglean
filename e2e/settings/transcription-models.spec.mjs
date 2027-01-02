@@ -99,7 +99,7 @@ test("only two ready models expose the saved choice, without overwriting it on f
       await page.getByRole("button", { name: "开始准备" }).click();
     }
     await expect(row).toContainText(flags === "asrReady" ? "Qwen3-ASR" : "SenseVoiceSmall");
-    await expect(row).toContainText("已下载");
+    await expect(row).toContainText("已就绪");
     await expect(row.getByRole("button", { name: /下载/ })).toHaveCount(0);
     expect(await argsFor(page, "transcription_preference")).toEqual([]);
   }

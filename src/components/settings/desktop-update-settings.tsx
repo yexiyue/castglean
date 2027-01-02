@@ -130,7 +130,7 @@ export function DesktopUpdateSettings({
   const primaryBlocker = reasons[blockers?.[0] ?? "other"] ?? reasons.other;
   const errors = {
     check: snap?.pending
-      ? t`已下载，联网确认版本后即可安装。`
+      ? t`发现更新缓存，请联网验证版本和签名。`
       : t`暂时无法检查更新，请检查网络后重试。`,
     download: t`下载中断，请检查网络后重试。`,
     storage: t`无法保存更新，请检查磁盘空间和写入权限。`,

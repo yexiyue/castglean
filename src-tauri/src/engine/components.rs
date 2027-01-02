@@ -20,12 +20,65 @@ pub(crate) use catalog::{ComponentOffer, offers};
 
 #[derive(Default, Clone)]
 struct Job {
+    phase: Arc<Mutex<ComponentPhase>>,
     cancel: CancellationToken,
     done: Arc<AtomicU64>,
     committing: Arc<Mutex<bool>>,
 }
+#[derive(Default, Clone, Copy, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum ComponentPhase {
+    #[default]
+    Preparing,
+    Download {
+        part: ComponentPart,
+        #[specta(type=f64)]
+        received: u64,
+        #[specta(type=f64)]
+        total: u64,
+    },
+    Unpacking,
+    Checking,
+    Applying,
+    Removing,
+    Cancelling,
+}
+#[derive(Clone, Copy, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum ComponentPart {
+    Program,
+    Runtime {
+        index: u32,
+        count: u32,
+    },
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Device,
+}
 impl Job {
+    fn set(&self, phase: ComponentPhase) {
+        *self
+            .phase
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = phase;
+    }
+    fn snapshot(&self) -> ComponentPhase {
+        if self.cancel.is_cancelled() {
+            return ComponentPhase::Cancelling;
+        }
+        *self
+            .phase
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     fn advance(&self, n: u64) {
+        if let ComponentPhase::Download { received, .. } = &mut *self
+            .phase
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        {
+            *received += n;
+        }
         self.done.fetch_add(n, Ordering::Relaxed);
     }
     fn begin_commit(&self) -> anyhow::Result<()> {
@@ -62,8 +115,7 @@ pub(crate) struct State(Mutex<Option<(Accelerator, Job)>>);
 #[derive(Clone, Serialize, specta::Type)]
 pub(crate) struct ComponentProgress {
     kind: Accelerator,
-    #[specta(type=f64)]
-    received: u64,
+    phase: ComponentPhase,
     cancellable: bool,
 }
 #[tauri::command]
@@ -74,8 +126,9 @@ pub(crate) fn component_progress(app: tauri::AppHandle, cancel: bool) -> Option<
     let (kind, job) = active.as_ref()?;
     Some(ComponentProgress {
         kind: *kind,
-        received: job.done.load(Ordering::Relaxed),
+
         cancellable: job.cancellable(cancel),
+        phase: job.snapshot(),
     })
 }
 
@@ -126,6 +179,7 @@ pub(crate) async fn manage_component(
         );
     }
     if result.is_ok() {
+        job.set(ComponentPhase::Checking);
         let _ = super::acceleration::inference_acceleration(
             app.clone(),
             super::acceleration::AccelerationAction::Recheck,
@@ -155,4 +209,29 @@ fn commit_and_cancel_are_mutually_exclusive() {
     committed.begin_commit().unwrap();
     assert!(!committed.cancellable(true));
     assert!(!committed.cancel.is_cancelled());
+}
+
+#[cfg(test)]
+#[test]
+fn file_progress_is_separate_from_total_traffic() {
+    let job = Job::default();
+    job.advance(100);
+    job.set(ComponentPhase::Download {
+        part: ComponentPart::Runtime { index: 1, count: 2 },
+        received: 0,
+        total: 80,
+    });
+    job.advance(20);
+    assert!(matches!(
+        job.snapshot(),
+        ComponentPhase::Download {
+            received: 20,
+            total: 80,
+            ..
+        }
+    ));
+    assert_eq!(job.done.load(Ordering::Relaxed), 120);
+    job.cancellable(true);
+    job.set(ComponentPhase::Checking);
+    assert!(matches!(job.snapshot(), ComponentPhase::Cancelling));
 }

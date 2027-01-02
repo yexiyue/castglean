@@ -1,5 +1,5 @@
 use super::{
-    Job, archive,
+    ComponentPart, ComponentPhase, Job, archive,
     catalog::{Accelerator, Asset, Plan, plans, revision, root, runtimes},
 };
 use anyhow::Context;
@@ -10,8 +10,19 @@ use std::path::Path;
 #[error("{0}")]
 pub(super) struct Stage(pub &'static str);
 
-async fn download(key: &str, asset: &Asset, dir: &Path, job: &Job) -> anyhow::Result<()> {
+async fn download(
+    part: ComponentPart,
+    key: &str,
+    asset: &Asset,
+    dir: &Path,
+    job: &Job,
+) -> anyhow::Result<()> {
     job.check()?;
+    job.set(ComponentPhase::Download {
+        part,
+        received: 0,
+        total: asset.bytes,
+    });
     archive::fetch(key, asset, dir, job)
         .await
         .context(Stage("download"))
@@ -19,7 +30,8 @@ async fn download(key: &str, asset: &Asset, dir: &Path, job: &Job) -> anyhow::Re
 
 async fn prepare(app: &tauri::AppHandle, plan: &Plan, dir: &Path, job: &Job) -> anyhow::Result<()> {
     let worker = plan.worker;
-    download(&plan.key, worker, dir, job).await?;
+    download(ComponentPart::Program, &plan.key, worker, dir, job).await?;
+    job.set(ComponentPhase::Checking);
     // Reuse system libraries only after a real probe, never on file presence alone.
     #[cfg(windows)]
     if plan.kind != Accelerator::Rocm
@@ -30,11 +42,22 @@ async fn prepare(app: &tauri::AppHandle, plan: &Plan, dir: &Path, job: &Job) -> 
         job.check()?;
         return Ok(());
     }
-    for key in plan.archives {
-        download(key, &runtimes()[*key], dir, job).await?;
+    for (i, key) in plan.archives.iter().enumerate() {
+        download(
+            ComponentPart::Runtime {
+                index: i as u32 + 1,
+                count: plan.archives.len() as u32,
+            },
+            key,
+            &runtimes()[*key],
+            dir,
+            job,
+        )
+        .await?;
     }
     #[cfg(windows)]
     {
+        job.set(ComponentPhase::Checking);
         let bin = dir.join("bin");
         if plan.kind == Accelerator::Rocm {
             let arch = super::super::rocm::select(&bin)
@@ -43,7 +66,8 @@ async fn prepare(app: &tauri::AppHandle, plan: &Plan, dir: &Path, job: &Job) -> 
                 .2;
             let key = format!("device-{arch}");
             let asset = runtimes().get(&key).context(Stage("unsupported"))?;
-            download(&key, asset, dir, job).await?;
+            download(ComponentPart::Device, &key, asset, dir, job).await?;
+            job.set(ComponentPhase::Checking);
             super::super::rocm::validate(app, bin)
                 .await
                 .context(Stage("probe"))?;
@@ -114,6 +138,7 @@ pub(super) async fn change(
     let target = root.join(kind.name());
     if remove {
         job.begin_commit()?;
+        job.set(ComponentPhase::Removing);
         if kind == Accelerator::Cuda && root.join("cudnn").exists() {
             return Err(Stage("dependency").into());
         }
@@ -131,6 +156,7 @@ pub(super) async fn change(
         revision(plan.kind, plan.worker),
     )?;
     job.begin_commit()?;
+    job.set(ComponentPhase::Applying);
     replace(&target, Some(stage.path()))
 }
 

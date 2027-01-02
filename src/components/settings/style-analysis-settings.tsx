@@ -1,6 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useId } from "react";
 import { InlineModelPrompt } from "@/components/models/inline-model-prompt";
+import { ResourceStateBadge } from "@/components/models/resource-state-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -13,7 +14,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { StatusIndicator } from "@/components/ui/status-indicator";
 import type { ModelResources } from "@/hooks/use-model-resources";
 import { useStyleAnalysisMode } from "@/hooks/use-style-analysis-mode";
 import { styleAnalysisChoice, styleAnalysisLabel } from "@/lib/narration-style";
@@ -115,9 +115,7 @@ export function StyleAnalysisSettings({ models }: { models: ModelResources }) {
         ) : ready ? (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span>{model.name}</span>
-            <StatusIndicator tone="success">
-              <Trans>已下载</Trans>
-            </StatusIndicator>
+            <ResourceStateBadge resource={model.resource} />
           </div>
         ) : (
           <InlineModelPrompt

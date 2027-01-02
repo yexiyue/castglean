@@ -144,6 +144,7 @@ pub(super) async fn fetch(key: &str, asset: &Asset, root: &Path, job: &Job) -> a
         size == asset.bytes && format!("{:x}", digest.finalize()) == asset.sha256,
         "archive integrity"
     );
+    job.set(super::ComponentPhase::Unpacking);
     file.flush().await?;
     let file = file.into_std().await;
     let (key, asset, root, job) = (key.to_owned(), asset.clone(), root.to_owned(), job.clone());

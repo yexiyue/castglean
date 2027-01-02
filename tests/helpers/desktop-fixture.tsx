@@ -1100,7 +1100,7 @@ if (params.get("fixture") === "desktop") {
       if (params.has("slow")) {
         window.fixture.componentProgress = {
           kind: args.kind,
-          received: 1200000,
+          phase: {kind: "download",part:{kind:"program"},received:1200000,total:48826449},
           cancellable: true,
         };
         return new Promise((_, reject) => {
@@ -1146,11 +1146,11 @@ if (params.get("fixture") === "desktop") {
         ? [
             {
               kind: "rocm",
-              installed:
-                window.fixture.componentInstalled ?? params.has("outdated"),
-              update:
-                params.has("outdated") &&
-                window.fixture.componentInstalled == null,
+              state: params.has("outdated") && window.fixture.componentInstalled == null
+                ? "update"
+                : rocm === "enabled" ? "ready" : window.fixture.componentInstalled ? "repair" : "missing",
+              system: false,
+              worker_bytes: 42000000,
               bytes: 1440000000,
             },
           ]
@@ -1158,16 +1158,18 @@ if (params.get("fixture") === "desktop") {
           ? [
               {
                 kind: "cuda",
-                installed: cuda.kind === "ready",
-                update: false,
-                bytes: 806000000,
+                state: cuda.kind === "ready" ? "ready" : "missing",
+                system: cuda.kind === "ready",
+                worker_bytes: 48826449,
+                bytes: 828000000,
               },
               ...(cuda.kind === "ready"
                 ? [
                     {
                       kind: "cudnn",
-                      installed: cuda.cudnn === "ready",
-                      update: false,
+                      state: cuda.cudnn === "ready" ? "ready" : "missing",
+                      system: false,
+                      worker_bytes: 42000000,
                       bytes: 350000000,
                     },
                   ]

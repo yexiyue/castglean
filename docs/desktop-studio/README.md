@@ -182,3 +182,5 @@ Tauri 2、React 19 + TypeScript、SQLite 工程与音色试听播放器已接入
 个人听书默认从书架导入 TXT，打开章节后用旁白开听。多角色、校对与制作工具按需打开。参见[个人听书工作流](../../openspec/changes/archive/2026-12-07-simplify-personal-listening/design.md)。
 
 2026-12-19 角色中心可为库音色确认朗读模型。AI 推荐按参考录音去重，保留已确认组合和历史试听。展开建议可查看失效音色，剔除原因按当前角色列出。音色中心读取 `voices-v3` 和 v3 音色包，旧库留在原处。旧参考继续合成前，需从原始 WAV 和逐字稿重制并在工程中确认组合。已有录音可直接回听。详见[数据格式](../data-format.md)、[章节复验](chapter-audio-validation.md)及[音色中心验证](voice-center-validation.md)。[独立音色仓库](https://huggingface.co/datasets/yexiyue/castglean-voices)已公开 1.0.0，客户端固定到已回下载复验的 22 声目录。
+
+2027-01-02，v0.3.13 统一设置与模型中心的就绪标记。Windows [推理组件](../knowledge/decisions/gpu-inference-metrics.md)分阶段显示进度，系统库复用通过自检后标明来源。离线更新缓存待联网核验。

@@ -49,6 +49,7 @@ export function AccelerationControl({ onRefresh }: { onRefresh?: () => void }) {
   const { t } = useLingui();
   const [state, setState] = useState<Acceleration>();
   const [busy, setBusy] = useState(true);
+  const [changing, setChanging] = useState(false);
   const [failed, setFailed] = useState(false);
   const request = useRef(0);
   const check = useCallback(
@@ -108,7 +109,7 @@ export function AccelerationControl({ onRefresh }: { onRefresh?: () => void }) {
           <Select
             items={items}
             value={state?.preference ?? "auto"}
-            disabled={busy || !state}
+            disabled={busy || changing || !state}
             onValueChange={(device) => {
               if (device)
                 void check({
@@ -146,7 +147,7 @@ export function AccelerationControl({ onRefresh }: { onRefresh?: () => void }) {
             type="button"
             size="sm"
             variant="outline"
-            disabled={busy}
+            disabled={busy || changing}
             onClick={() => void check({ kind: "recheck" })}
           >
             <Trans>重新检测</Trans>
@@ -186,6 +187,11 @@ export function AccelerationControl({ onRefresh }: { onRefresh?: () => void }) {
                   </p>
                 )}
               {!(managed && state.cuda.kind === "runtime_missing") &&
+                !(
+                  state.cuda.kind === "ready" &&
+                  state.cuda.cudnn === "missing" &&
+                  state.components?.some((o) => o.kind === "cudnn")
+                ) &&
                 state.cuda.kind !== "unsupported" &&
                 !(
                   state.cuda.kind === "detection_failed" &&
@@ -228,9 +234,10 @@ export function AccelerationControl({ onRefresh }: { onRefresh?: () => void }) {
       {!!state?.components?.length && (
         <InferenceComponents
           offers={state.components}
+          onChanging={setChanging}
           disabled={busy}
-          refresh={() => {
-            void check({ kind: "read" });
+          refresh={async () => {
+            await check({ kind: "read" });
             refreshPreviewDevices();
             onRefresh?.();
           }}

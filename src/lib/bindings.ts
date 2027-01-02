@@ -1375,16 +1375,23 @@ export type ComparisonVote = "a" | "b" | "tie";
 
 export type ComponentOffer = {
 	kind: Accelerator,
-	installed: boolean,
-	update: boolean,
+	state: ComponentState,
+	system: boolean,
+	worker_bytes: number | null,
 	bytes: number | null,
 };
 
+export type ComponentPart = { kind: "program" } | { kind: "runtime"; index: number; count: number } | { kind: "device" };
+
+export type ComponentPhase = { kind: "preparing" } | { kind: "download"; part: ComponentPart; received: number | null; total: number | null } | { kind: "unpacking" } | { kind: "checking" } | { kind: "applying" } | { kind: "removing" } | { kind: "cancelling" };
+
 export type ComponentProgress = {
 	kind: Accelerator,
-	received: number | null,
+	phase: ComponentPhase,
 	cancellable: boolean,
 };
+
+export type ComponentState = "missing" | "ready" | "update" | "repair" | "unavailable";
 
 /**
  *  Coarse compute/bandwidth tier used to pick the highest-quality model that

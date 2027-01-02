@@ -64,7 +64,7 @@ macOS 应用使用临时签名，未经 Apple 公证。Windows 应用和安装�
 | Windows · AMD Radeon 独显 | CPU | 带 ROCm 组件的构建优先尝试 ROCm，否则尝试 Vulkan |
 | 其他设备 | 支持 CPU 的模型可用 | 非 Mac 设备目前仅对独显开放 Vulkan |
 
-**Windows v0.3.12**　打开「推理加速」，可以直接使用通过自检的 Vulkan 或 CPU。从旧版升级后也需安装独立加速组件。需要原生加速时，按显卡选择「安装 CUDA」或「安装 ROCm」。织声会显示下载量、准备所需运行库并自动检测。无需安装开发工具或配置环境变量。IndexTTS 2.5 的 NVIDIA 音色克隆可另装 cuDNN。
+**Windows v0.3.12 起**　打开「推理加速」，可以直接使用通过自检的 Vulkan 或 CPU。从 v0.3.11 或更早版本升级后，原生加速需另装组件。需要原生加速时，按显卡下载 CUDA 或 ROCm。织声会优先复用通过自检的系统 CUDA 运行库，缺少可用运行库时才额外下载。ROCm 仅下载匹配显卡的设备数据。无需安装开发工具或配置环境变量。IndexTTS 2.5 的 NVIDIA 音色克隆可另装 cuDNN。
 
 **Linux 和使用系统 CUDA 的旧版 Windows**　按提示安装 [CUDA Toolkit 13.0.2](https://developer.nvidia.com/cuda-13-0-2-download-archive)，需要 IndexTTS 时另装 [cuDNN 9](https://developer.nvidia.com/cudnn-downloads)，然后重新检测。
 
@@ -112,6 +112,7 @@ v0.3.9 增加[听声克隆和本地转写](.github/release-notes/v0.3.9.md)。�
 
 | 进度 | 功能 |
 | --- | --- |
+| [v0.3.13](.github/release-notes/v0.3.13.md) | 推理组件分阶段显示进度，标明系统运行库复用，统一模型就绪提示。 |
 | [v0.3.12](.github/release-notes/v0.3.12.md) | 自动选择推理设备，Windows 按需安装原生加速组件。 |
 | [v0.3.11](.github/release-notes/v0.3.11.md) | 新建反馈和追问可粘贴、拖入或选择图片。可放大查看客服回图和本机缓存的已发送图片，缓存可从存储管理清理。 |
 | [v0.3.10](.github/release-notes/v0.3.10.md) | 首次设置和「设置 → 存储管理」共用[下载策略](docs/knowledge/decisions/download-sources.md)。默认自动，每次下载前检查官方、hf-mirror.com 与 hf-mirror.net，限流最多换源一次。匹配的文件可在魔搭、GitCode、魔乐间续传并校验。仅官方、指定镜像和自定义地址均固定来源。所有请求匿名。自定义源支持[同路径 HTTP 文件](docs/desktop-studio/download-task-design.md)，Xet 接收量和文件进度分开显示，校验独立计数，五秒无新进度只隐藏速度和剩余时间。开发与测试设备可在「设置 → 通用设置」开启[内部安装标记](docs/knowledge/decisions/internal-install-marking.md)。 |

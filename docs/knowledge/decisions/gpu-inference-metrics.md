@@ -25,3 +25,9 @@ Windows 发行流水线锁定 AMD Core SDK 10.2.0 和 SHA-256。构建机独立�
 Mac M4 Pro 的开发构建从 TaleTwill 试听入口共用的 RenderEngine 调用真实模型。设置 `TALETWILL_HUB_CACHE` 指向已准备的资源，`TALETWILL_TEST_GPU` 设为 metal 或 vulkan，运行 `cargo test --locked --lib local_gpu_first_pcm -- --ignored --nocapture`。Vulkan 需配置加载器与 ICD。Qwen 0.6B CustomVoice、VoxCPM2 Q8（固定 cg-v1-m-clear）、OmniVoice 两个设备均验证非空、有限、非静音 PCM 和首块时间。两个进程有并行区间，单句调试结果不作性能排名或人工听评。
 
 Windows 设置页和向导的浏览器夹具覆盖中英文、安装、取消、失败重试和移除。真实厂商归档通过摘要和解包测试。Windows 已用清单中的 Core 包完成五架构调试构建和无设备检查。RTX 5070 已验证系统和私有 CUDA 运行库的独立进程自检，见[验证记录](../../../openspec/changes/integrate-gpu-inference-metrics/validation.md)。仍需验证发行安装包在无 SDK 机器上的完整流程、AMD 独显选卡、三个模型的试听和续跑、音质与实际遥测。历史 TaleChime CLI 的 Radeon 数据不能代替桌面验收。
+
+## 2027-01-02 · Windows 组件下载反馈
+
+v0.3.12 在已有 CUDA 13 系统库的 RTX 5070 上仅需下载 48.8 MB 推理程序。旧页面在自检成功后仍显示 828 MB 上限和修复操作，容易被理解为中断。Windows 上核对了推理程序摘要与所需系统库，匿名安装事件的下载量也与此路径一致。
+
+[组件清单](../../../src-tauri/src/engine/components/catalog.rs)结合版本、程序文件与设备自检判定就绪。向导和设置共用[组件行](../../../src/components/models/inference-components.tsx)，下载前分列 NVIDIA 程序和可选运行库大小，ROCm 在选卡前仅给上限。进度条按当前归档计量，多份运行库标序号，解压和自检单独显示。统计仍累计整个任务的实际网络字节。浏览器模拟覆盖状态转换，不能代替安装包实机验收。

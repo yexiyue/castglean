@@ -1071,6 +1071,10 @@ msgstr "下载 {0} 后可自动生成逐字稿，也可以直接手动填写。"
 #~ msgstr "下载 {modelName} 后即可自动按段落情绪调整朗读语气。"
 
 #: src/components/models/inference-components.tsx
+msgid "下载 {name}"
+msgstr "下载 {name}"
+
+#: src/components/models/inference-components.tsx
 #~ msgid "下载 {size}"
 #~ msgstr "下载 {size}"
 
@@ -1162,6 +1166,10 @@ msgstr "下载并检查（{0}）"
 msgid "下载或校验失败，请检查网络和磁盘空间后重试。"
 msgstr "下载或校验失败，请检查网络和磁盘空间后重试。"
 
+#: src/components/models/inference-components.tsx
+msgid "下载推理程序"
+msgstr "下载推理程序"
+
 #: src/components/settings/desktop-update-settings.tsx
 msgid "下载更新"
 msgstr "下载更新"
@@ -1204,9 +1212,19 @@ msgstr "下载策略"
 msgid "下载筛选结果（{0}）"
 msgstr "下载筛选结果（{0}）"
 
+#: src/components/models/inference-components.tsx
+msgid "下载设备数据"
+msgstr "下载设备数据"
+
 #: src/components/models/model-resource-feedback.tsx
 msgid "下载请求过于频繁"
 msgstr "下载请求过于频繁"
+
+#. placeholder {0}: part.index
+#. placeholder {1}: part.count
+#: src/components/models/inference-components.tsx
+msgid "下载运行库（{0}/{1}）"
+msgstr "下载运行库（{0}/{1}）"
 
 #: src/components/models/model-resource-feedback.tsx
 msgid "下载进度"
@@ -1897,6 +1915,10 @@ msgstr "使用多角色分析前需先配置在线 LLM 连接。"
 #: src/components/settings/settings-panel.tsx
 #~ msgid "使用指南"
 #~ msgstr "使用指南"
+
+#: src/components/models/inference-components.tsx
+msgid "使用系统运行库"
+msgstr "使用系统运行库"
 
 #: src/components/projects/character-voice-assignment.tsx
 msgid "使用统计"
@@ -3904,6 +3926,10 @@ msgstr "发现新版本 {next}"
 msgid "发现新版本 {version}"
 msgstr "发现新版本 {version}"
 
+#: src/components/settings/desktop-update-settings.tsx
+msgid "发现更新缓存，请联网验证版本和签名。"
+msgstr "发现更新缓存，请联网验证版本和签名。"
+
 #. Whether a crowd speaks in unison or an unnamed member speaks
 #: src/components/analysis/group-attribution-dialog.tsx
 msgid "发言方式"
@@ -5015,8 +5041,8 @@ msgid "存在冲突的风格标签，请检查互斥项。"
 msgstr "存在冲突的风格标签，请检查互斥项。"
 
 #: src/components/models/inference-components.tsx
-msgid "安装 {name}"
-msgstr "安装 {name}"
+#~ msgid "安装 {name}"
+#~ msgstr "安装 {name}"
 
 #: src/components/settings/desktop-update-settings.tsx
 msgid "安装后将重启 TaleTwill，你也可以稍后安装。"
@@ -5784,12 +5810,12 @@ msgstr "工程首页"
 #: src/components/settings/sentence-break-settings.tsx
 #: src/components/settings/style-analysis-settings.tsx
 #: src/components/settings/transcription-settings.tsx
-msgid "已下载"
-msgstr "已下载"
+#~ msgid "已下载"
+#~ msgstr "已下载"
 
 #: src/components/settings/desktop-update-settings.tsx
-msgid "已下载，联网确认版本后即可安装。"
-msgstr "已下载，联网确认版本后即可安装。"
+#~ msgid "已下载，联网确认版本后即可安装。"
+#~ msgstr "已下载，联网确认版本后即可安装。"
 
 #: src/components/projects/production-results.tsx
 #: src/lib/listening-status.ts
@@ -6071,8 +6097,8 @@ msgid "已存在 {0}"
 msgstr "已存在 {0}"
 
 #: src/components/models/inference-components.tsx
-msgid "已安装"
-msgstr "已安装"
+#~ msgid "已安装"
+#~ msgstr "已安装"
 
 #. Accessible status for a completed task step.
 #. 音色任务的结果已就绪
@@ -6148,6 +6174,7 @@ msgstr "已导出到 {0}。"
 #~ msgstr "已导出旧版本"
 
 #. 模型资源已全部就绪
+#: src/components/models/inference-components.tsx
 #: src/lib/models.ts
 msgid "已就绪"
 msgstr "已就绪"
@@ -9629,6 +9656,10 @@ msgstr "暂不准备"
 msgid "暂不分析"
 msgstr "暂不分析"
 
+#: src/components/models/inference-components.tsx
+msgid "暂不可用"
+msgstr "暂不可用"
+
 #. 功能尚未提供
 #: src/components/settings/settings-panel.tsx
 #~ msgid "暂不可用。"
@@ -9995,8 +10026,8 @@ msgid "有新的分析候选，查看变化"
 msgstr "有新的分析候选，查看变化"
 
 #: src/components/models/inference-components.tsx
-msgid "有更新"
-msgstr "有更新"
+#~ msgid "有更新"
+#~ msgstr "有更新"
 
 #: src/components/voices/clone-results.tsx
 msgid "有杂音"
@@ -10494,6 +10525,10 @@ msgstr "未选择"
 #: src/components/analysis/candidate-review.tsx
 msgid "未选范围保留当前结果。勾选冲突表示允许替换该范围的人工修改。"
 msgstr "未选范围保留当前结果。勾选冲突表示允许替换该范围的人工修改。"
+
+#: src/components/models/inference-components.tsx
+msgid "未通过检查"
+msgstr "未通过检查"
 
 #: src/components/projects/production-results.tsx
 msgid "未采用"
@@ -11674,6 +11709,10 @@ msgstr "正在停止…"
 #~ msgid "正在准备 CUDA 运行库…"
 #~ msgstr "正在准备 CUDA 运行库…"
 
+#: src/components/models/inference-components.tsx
+msgid "正在准备…"
+msgstr "正在准备…"
+
 #: src/lib/listening-status.ts
 msgid "正在准备分析…"
 msgstr "正在准备分析…"
@@ -11710,8 +11749,8 @@ msgid "正在准备模型"
 msgstr "正在准备模型"
 
 #: src/components/models/inference-components.tsx
-msgid "正在准备组件，已下载 {received}"
-msgstr "正在准备组件，已下载 {received}"
+#~ msgid "正在准备组件，已下载 {received}"
+#~ msgstr "正在准备组件，已下载 {received}"
 
 #: src/components/generation-details.tsx
 msgid "正在准备角色声音"
@@ -11786,8 +11825,8 @@ msgid "正在刷新官方音色…"
 msgstr "正在刷新官方音色…"
 
 #: src/components/models/inference-components.tsx
-msgid "正在刷新组件状态…"
-msgstr "正在刷新组件状态…"
+#~ msgid "正在刷新组件状态…"
+#~ msgstr "正在刷新组件状态…"
 
 #: src/components/assistant-ui/elements/thread.aui.tsx
 msgid "正在加载会话"
@@ -11847,6 +11886,7 @@ msgstr "正在取消，请稍候…"
 #. 等待模型准备 worker 停止
 #. 等待语音模型安全停止
 #: src/components/generation-details.tsx
+#: src/components/models/inference-components.tsx
 #: src/components/projects/chapter-wav-export.tsx
 #: src/components/voices/clone-audition.tsx
 #: src/components/voices/import-voice-dialog.tsx
@@ -11891,6 +11931,10 @@ msgstr "正在处理音色"
 #: src/components/settings/desktop-update-settings.tsx
 msgid "正在安装，即将重启…"
 msgstr "正在安装，即将重启…"
+
+#: src/components/models/inference-components.tsx
+msgid "正在安装…"
+msgstr "正在安装…"
 
 #: src/components/settings/desktop-update-settings.tsx
 #~ msgid "正在安装更新…"
@@ -12181,6 +12225,10 @@ msgstr "正在检查目录…"
 msgid "正在检测…"
 msgstr "正在检测…"
 
+#: src/components/models/inference-components.tsx
+msgid "正在检测运行环境…"
+msgstr "正在检测运行环境…"
+
 #. 向读屏宣布当前模型测试步骤，变量为测试类别
 #. placeholder {0}: t(stepLabels[progress.step])
 #: src/components/settings/llm-model-probe-row.tsx
@@ -12241,6 +12289,10 @@ msgstr "正在确认任务…"
 msgid "正在确认试听任务…"
 msgstr "正在确认试听任务…"
 
+#: src/components/models/inference-components.tsx
+msgid "正在移除…"
+msgstr "正在移除…"
+
 #. 候选正在释放与移除
 #: src/components/voices/voice-candidate-card.tsx
 msgid "正在移除候选…"
@@ -12274,6 +12326,10 @@ msgstr "正在获取模型列表…"
 #: src/components/voices/package-progress.tsx
 msgid "正在获取音色包…"
 msgstr "正在获取音色包…"
+
+#: src/components/models/inference-components.tsx
+msgid "正在解压…"
+msgstr "正在解压…"
 
 #: src/components/generation-details.tsx
 msgid "正在设计音色"
@@ -14009,6 +14065,10 @@ msgstr "移除规则 {0}"
 #: src/components/assistant-ui/input/session-input.tsx
 msgid "移除追问目标"
 msgstr "移除追问目标"
+
+#: src/components/models/inference-components.tsx
+msgid "程序 {program}，系统运行库不可用时另需 {runtime}"
+msgstr "程序 {program}，系统运行库不可用时另需 {runtime}"
 
 #: src/components/settings/desktop-update-settings.tsx
 msgid "稍后"
@@ -17784,6 +17844,7 @@ msgstr "重置选区"
 
 #. 重新读取真实音色库
 #. 重新读取设计引擎目录
+#: src/components/models/inference-components.tsx
 #: src/components/models/inline-model-prompt.tsx
 #: src/components/onboarding/setup-model-row.tsx
 #: src/components/onboarding/setup-wizard.tsx

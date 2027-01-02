@@ -1,4 +1,8 @@
 //! Resolve pinned archives and hardware-specific offers without downloading anything.
+use crate::engine::{
+    cuda::{CudaStatus, CudnnStatus},
+    rocm::RocmStatus,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -100,8 +104,10 @@ fn valid(kind: Accelerator, dir: &Path, asset: &Asset) -> bool {
 #[derive(Clone, Serialize, specta::Type)]
 pub(crate) struct ComponentOffer {
     kind: Accelerator,
-    installed: bool,
-    update: bool,
+    state: ComponentState,
+    system: bool,
+    #[specta(type=f64)]
+    worker_bytes: u64,
     #[specta(type=f64)]
     bytes: u64,
 }
@@ -200,19 +206,87 @@ pub(super) async fn plans(app: &tauri::AppHandle) -> Vec<Plan> {
     result
 }
 
-pub(crate) async fn offers(app: &tauri::AppHandle) -> Vec<ComponentOffer> {
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+enum ComponentState {
+    Missing,
+    Ready,
+    Update,
+    Repair,
+    Unavailable,
+}
+
+fn state(
+    kind: Accelerator,
+    dir: &Path,
+    asset: Option<&Asset>,
+    cuda: CudaStatus,
+    rocm: RocmStatus,
+) -> ComponentState {
+    use ComponentState::*;
+    if !dir.is_dir() {
+        return Missing;
+    }
+    let Some(asset) = asset else {
+        return Unavailable;
+    };
+    if std::fs::read_to_string(dir.join("revision")).is_ok_and(|rev| {
+        rev.len() == 64
+            && rev.bytes().all(|b| b.is_ascii_hexdigit())
+            && rev != revision(kind, asset)
+    }) {
+        return Update;
+    }
+    if !valid(kind, dir, asset) {
+        return Repair;
+    }
+    match kind {
+        Accelerator::Cuda => match cuda {
+            CudaStatus::Ready { .. } => Ready,
+            CudaStatus::RuntimeMissing | CudaStatus::Failed => Repair,
+            _ => Unavailable,
+        },
+        Accelerator::Cudnn => match cuda {
+            CudaStatus::Ready {
+                cudnn: CudnnStatus::Ready,
+            } => Ready,
+            CudaStatus::Ready { .. } => Repair,
+            _ => Unavailable,
+        },
+        Accelerator::Rocm => match rocm {
+            RocmStatus::Enabled => Ready,
+            RocmStatus::Failed | RocmStatus::Unsupported => Repair,
+        },
+    }
+}
+
+pub(crate) async fn offers(
+    app: &tauri::AppHandle,
+    cuda: CudaStatus,
+    rocm: RocmStatus,
+) -> Vec<ComponentOffer> {
     let Ok(root) = root(app) else { return vec![] };
     let plans = plans(app).await;
     [Accelerator::Cuda, Accelerator::Cudnn, Accelerator::Rocm]
         .into_iter()
         .filter_map(|kind| {
             let dir = root.join(kind.name());
-            let installed = dir.is_dir();
             let plan = plans.iter().find(|p| p.kind == kind);
-            (installed || plan.is_some()).then(|| ComponentOffer {
+            let state = state(kind, &dir, plan.map(|p| p.worker), cuda, rocm);
+            if state == ComponentState::Missing && plan.is_none() {
+                return None;
+            }
+            let system = state == ComponentState::Ready
+                && match kind {
+                    Accelerator::Cuda => !dir.join("bin/cudart64_13.dll").is_file(),
+                    Accelerator::Cudnn => !dir.join("bin/cudnn64_9.dll").is_file(),
+                    Accelerator::Rocm => false,
+                };
+            Some(ComponentOffer {
                 kind,
-                installed,
-                update: installed && plan.is_some_and(|p| !valid(kind, &dir, p.worker)),
+                state,
+                system,
+                worker_bytes: plan.map_or(0, |p| p.worker.bytes),
                 bytes: plan.map_or(0, Plan::bytes),
             })
         })
@@ -222,6 +296,37 @@ pub(crate) async fn offers(app: &tauri::AppHandle) -> Vec<ComponentOffer> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn readiness_requires_a_valid_install_and_probe() {
+        use ComponentState::*;
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let asset = &runtimes()["cuda_cudart"];
+        let check = |cuda| {
+            state(
+                Accelerator::Cuda,
+                dir,
+                Some(asset),
+                cuda,
+                RocmStatus::Unsupported,
+            )
+        };
+        let ready = CudaStatus::Ready {
+            cudnn: CudnnStatus::Missing,
+        };
+        assert_eq!(check(ready), Repair);
+        std::fs::write(dir.join("revision"), "0".repeat(64)).unwrap();
+        assert_eq!(check(ready), Update);
+        std::fs::write(dir.join("revision"), revision(Accelerator::Cuda, asset)).unwrap();
+        for name in asset.files.keys() {
+            let path = dir.join("bin").join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, []).unwrap();
+        }
+        assert_eq!(check(ready), Ready);
+        assert_eq!(check(CudaStatus::Failed), Repair);
+        assert_eq!(check(CudaStatus::DriverTooOld), Unavailable);
+    }
     #[test]
     fn pinned_runtime_catalog_covers_supported_devices() {
         let pins = runtimes();

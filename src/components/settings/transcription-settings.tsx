@@ -2,10 +2,10 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useId } from "react";
 import { InlineModelPrompt } from "@/components/models/inline-model-prompt";
 import { ModelSelect } from "@/components/models/model-select";
+import { ResourceStateBadge } from "@/components/models/resource-state-badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Separator } from "@/components/ui/separator";
-import { StatusIndicator } from "@/components/ui/status-indicator";
 import type { ModelResources } from "@/hooks/use-model-resources";
 import { useSpeechPreference } from "@/hooks/use-speech-preference";
 import { commands } from "@/lib/bindings";
@@ -34,9 +34,7 @@ export function TranscriptionSettings({ models }: { models: ModelResources }) {
           {ready && (
             <span className="flex flex-wrap items-center gap-2">
               {recommended.name}
-              <StatusIndicator tone="success">
-                <Trans>已下载</Trans>
-              </StatusIndicator>
+              <ResourceStateBadge resource={recommended.resource} />
             </span>
           )}
         </div>

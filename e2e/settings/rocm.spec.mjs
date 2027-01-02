@@ -16,7 +16,7 @@ for (const en of [false, true]) {
     await expect(section).toContainText("Vulkan");
     await expect(section).not.toContainText("ROCM_PATH");
     const install = section.getByRole("button", {
-      name: en ? "Install ROCm" : "安装 ROCm",
+      name: en ? "Download ROCm" : "下载 ROCm",
     });
     await expect(install).toBeVisible();
     await section.screenshot({ path: test.info().outputPath("rocm.png") });
@@ -69,19 +69,23 @@ test("Windows setup installs CUDA without leaving the wizard", async ({
   const section = page.locator('[data-slot="inference-acceleration"]');
   await expect(section).toContainText("当前首选 Vulkan");
   await expect(section).not.toContainText("Toolkit");
+  await expect(section).toContainText("程序 48.8 MB");
   await page.evaluate(() => {
     window.fixture.componentError = "download";
   });
-  await section.getByRole("button", { name: "安装 CUDA" }).click();
+  await section.getByRole("button", { name: "下载 CUDA" }).click();
   await expect(section.getByRole("alert")).toContainText("校验失败");
   await page.evaluate(() => {
     window.fixture.componentError = null;
   });
-  await section.getByRole("button", { name: "安装 CUDA" }).click();
+  await section.getByRole("button", { name: "重试" }).click();
   await expect(section).toContainText("当前首选 CUDA");
-  await section.getByRole("button", { name: "安装 cuDNN" }).click();
+  const ready = section.locator('[data-slot="component-cuda"]');
+  await expect(ready).toContainText("使用系统运行库");
+  await expect(ready).not.toContainText(/MB|修复/);
+  await section.getByRole("button", { name: "下载 cuDNN" }).click();
   await expect(section.locator('[data-slot="component-cudnn"]')).toContainText(
-    "已安装",
+    "已就绪",
   );
   const cuda = section.locator('[data-slot="component-cuda"]');
   await cuda.getByRole("button", { name: "移除" }).click();
@@ -99,15 +103,18 @@ test("cancelling a component keeps Vulkan available", async ({ page }) => {
     "/settings?section=speech&fixture=desktop&platform=windows&rocm=unsupported&slow=1",
   );
   const section = page.locator('[data-slot="inference-acceleration"]');
-  const install = section.getByRole("button", { name: "安装 ROCm" });
+  const install = section.getByRole("button", { name: "下载 ROCm" });
   await install.click();
   await expect(section).toContainText("1.2 MB");
+  await expect(section.getByRole("combobox")).toBeDisabled();
+  await expect(section.getByRole("button", { name: "重新检测" })).toBeDisabled();
   await section.getByRole("button", { name: "取消" }).click();
   await expect(install).toBeVisible();
+  await expect(section.getByRole("combobox")).toBeEnabled();
   await expect(section).toContainText("当前首选 Vulkan");
 });
 
-test("ROCm update and failed repair preserve the working device", async ({
+test("ROCm update and failed repair preserve fallback after a failed probe", async ({
   page,
 }) => {
   await page.goto(
@@ -119,9 +126,63 @@ test("ROCm update and failed repair preserve the working device", async ({
   await expect(section).toContainText("当前首选 ROCm");
   await page.evaluate(() => {
     window.fixture.componentError = "probe";
+    window.fixture.rocmStatus = "failed";
   });
+  await section.getByRole("button", { name: "重新检测" }).click();
   await row.getByRole("button", { name: "修复" }).click();
   await expect(section.getByRole("alert")).toContainText("原有设置已保留");
-  await expect(section).toContainText("当前首选 ROCm");
-  await expect(row).toContainText("已安装");
+  await expect(section).toContainText("当前首选 Vulkan");
+  await expect(row).not.toContainText("已就绪");
+});
+
+test("CUDA download progress stays distinct from readiness", async ({ page }) => {
+  await page.setViewportSize({ width: 740, height: 700 });
+  await page.goto(
+    "/settings?section=speech&fixture=desktop&platform=windows&cuda=runtime_missing&slow=1",
+  );
+  const row = page.locator('[data-slot="component-cuda"]');
+  await row.getByRole("button", { name: "下载 CUDA" }).click();
+  await expect(row.getByRole("progressbar")).toBeVisible();
+  await expect(row).toContainText("1.2 MB / 48.8 MB");
+  await row.screenshot({ path: test.info().outputPath("progress.png") });
+  await page.evaluate(() => {
+    window.fixture.componentProgress = {
+      ...window.fixture.componentProgress,
+      phase: {
+        kind: "download",
+        part: { kind: "runtime", index: 2, count: 4 },
+        received: 2000000,
+        total: 8000000,
+      },
+    };
+  });
+  await expect(row).toContainText("下载运行库（2/4）");
+  await expect(row).toContainText("2 MB / 8 MB");
+  for (const [kind, label] of [
+    ["unpacking", "正在解压"],
+    ["checking", "正在检测运行环境"],
+    ["cancelling", "正在取消"],
+  ]) {
+    await page.evaluate((kind) => {
+      window.fixture.componentProgress = {
+        ...window.fixture.componentProgress,
+        phase: { kind },
+        cancellable: kind !== "cancelling",
+      };
+    }, kind);
+    await expect(row).toContainText(label);
+    await expect(row).not.toContainText(/已就绪|修复|MB/);
+  }
+});
+test("ready CUDA in Windows settings has no pending download", async ({
+  page,
+}) => {
+  await page.goto(
+    "/settings?section=speech&fixture=desktop&platform=windows&cuda=ready",
+  );
+  const row = page.locator('[data-slot="component-cuda"]');
+  await expect(row).toContainText("已就绪");
+  await expect(row).toContainText("使用系统运行库");
+  await expect(row).not.toContainText(/MB|修复|下载/);
+  await row.screenshot({ path: test.info().outputPath("ready.png") });
 });

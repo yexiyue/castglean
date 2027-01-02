@@ -380,7 +380,7 @@ test("tone model shows one transfer and follows readiness without rewriting pref
   await prompt.getByRole("button", { name: "继续下载" }).click();
   await page.getByRole("button", { name: "开始准备" }).click();
   await expect(prompt).toHaveCount(0);
-  await expect(panel).toContainText("已下载");
+  await expect(panel).toContainText("已就绪");
   await expect(panel).toContainText("Liudev RoBERTa");
   await expect(trigger).toHaveText("本地分析");
   await trigger.click();
@@ -416,7 +416,7 @@ test("tone model read errors stay distinct from missing files and an explicit LL
   await expect(trigger).toHaveText("LLM analysis");
   await expect(panel.getByRole("checkbox")).not.toBeChecked();
   await page.evaluate(() => window.fixture.publishEmotion("Ready"));
-  await expect(panel).toContainText("Downloaded");
+  await expect(panel).toContainText("Ready");
   await expect(trigger).toHaveText("LLM analysis");
   await expect(panel.getByRole("checkbox")).toHaveCount(0);
   await trigger.click();

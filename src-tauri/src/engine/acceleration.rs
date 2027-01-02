@@ -154,7 +154,7 @@ async fn detect(app: &tauri::AppHandle, preference: Option<Device>) -> Accelerat
     talechime::set_host_gpu_probes(metal == Check::Passed, vulkan == Check::Passed);
     let mut result = resolve(preference, cuda, rocm, metal, vulkan);
     if cfg!(windows) {
-        result.components = Some(super::components::offers(app).await);
+        result.components = Some(super::components::offers(app, cuda, rocm).await);
     }
     result
 }

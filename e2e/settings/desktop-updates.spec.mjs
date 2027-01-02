@@ -174,7 +174,7 @@ test("legacy and offline updates have no unsupported actions", async ({ page }) 
       offer: null,
     }),
   );
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("verify the version and signature");
   await expect(button(page, "Install and restart")).toHaveCount(0);
   await page.evaluate(() =>
     window.fixture.publishUpdate({
